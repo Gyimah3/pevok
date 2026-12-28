@@ -13,10 +13,21 @@ MAY_USE: dict[str, set[str]] = {
     "db": {"core"},
     "events": {"db"},
     "jobs": {"db"},
+    "accounts": {"core", "db"},
     "interviews": {"core", "db", "events", "jobs"},
-    "realtime": {"core", "db", "events", "interviews"},
-    "api": {"core", "db", "interviews", "jobs", "providers", "realtime"},
-    "cli": {"core", "db", "api", "jobs", "interviews", "benchmark", "scoring", "providers"},
+    "realtime": {"accounts", "core", "db", "events", "interviews"},
+    "api": {"accounts", "core", "db", "interviews", "jobs", "providers", "realtime"},
+    "cli": {
+        "accounts",
+        "core",
+        "db",
+        "api",
+        "jobs",
+        "interviews",
+        "benchmark",
+        "scoring",
+        "providers",
+    },
 }
 
 

@@ -2,7 +2,7 @@
 
 import { EMPTY, reduce, type ServerMessage, type State } from "./state";
 
-export type Status = "connecting" | "live" | "offline" | "refused";
+export type Status = "connecting" | "live" | "offline" | "refused" | "signed_out";
 
 export interface Pending {
   id: string;
@@ -20,6 +20,7 @@ export interface Snapshot {
 }
 
 const WRONG_KEY = 4401;
+const SIGN_IN_FIRST = 4403;
 const PENDING = "pevok.pending";
 const SAVE_WITHIN = 8_000;
 const LONGEST_WAIT = 5_000;
@@ -34,6 +35,8 @@ export class Connection {
   private retry: ReturnType<typeof setTimeout> | undefined;
   private late: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
+  /** The server will not take this connection again. */
+  private over = false;
 
   constructor(
     private readonly url: string,
@@ -68,7 +71,7 @@ export class Connection {
 
   /** Call when the device says its network is gone. */
   lost = (): void => {
-    if (this.stopped || this.snapshot.status === "refused") return;
+    if (this.stopped || this.over) return;
     this.drop();
     this.change({ status: "offline" });
     this.tryLater();
@@ -76,7 +79,7 @@ export class Connection {
 
   /** Call when the network is back, or the candidate asks to try now. */
   tryNow = (): void => {
-    if (this.stopped || this.ready || this.snapshot.status === "refused") return;
+    if (this.stopped || this.ready || this.over) return;
     this.tries = 0;
     this.connect();
   };
@@ -115,9 +118,10 @@ export class Connection {
     };
     socket.onmessage = (event) => this.receive(JSON.parse(String(event.data)) as ServerMessage);
     socket.onclose = (event) => {
-      if (event.code === WRONG_KEY) {
+      if (event.code === WRONG_KEY || event.code === SIGN_IN_FIRST) {
         this.drop();
-        this.change({ status: "refused" });
+        this.over = true;
+        this.change({ status: event.code === WRONG_KEY ? "refused" : "signed_out" });
       } else {
         this.lost();
       }

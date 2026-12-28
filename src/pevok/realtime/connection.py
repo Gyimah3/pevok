@@ -15,8 +15,10 @@ from uuid import UUID
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from pevok.accounts.accounts import SESSION, state
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions
+from pevok.db.tables import Interview
 from pevok.events.log import read_after
 from pevok.interviews.access import find_open_interview
 from pevok.interviews.run import (
@@ -34,6 +36,7 @@ from pevok.realtime.wake import Wake
 log = logging.getLogger(__name__)
 
 WRONG_KEY = 4401
+SIGN_IN_FIRST = 4403
 NO_HELLO = 4408
 SERVER_ERROR = 1011
 SIGN_OF_LIFE = 4
@@ -82,9 +85,13 @@ class Connection:
             return
         async with self._sessions() as db:
             interview_id = await find_open_interview(db, hello.key)
-        if interview_id is None:
-            await self._ws.close(WRONG_KEY)
-            return
+            if interview_id is None:
+                await self._ws.close(WRONG_KEY)
+                return
+            email = (await db.get_one(Interview, interview_id)).email
+            if await state(db, email, self._ws.cookies.get(SESSION)) != ("ready", True):
+                await self._ws.close(SIGN_IN_FIRST)
+                return
 
         async with self._sessions.begin() as db:
             now = await arrive(db, interview_id)

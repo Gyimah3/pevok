@@ -40,6 +40,8 @@ class Interview(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     key_fingerprint: Mapped[str] = mapped_column(unique=True)
+    email: Mapped[str] = mapped_column(index=True)
+    """The candidate this interview is for. Their account has the same email."""
     plan: Mapped[dict[str, Any]]
     """The questions as they were when the candidate was invited."""
     progress: Mapped[dict[str, Any]] = mapped_column(default=dict)
@@ -91,6 +93,48 @@ class AnswerMessage(Base):
     seq: Mapped[int]
 
     interview: Mapped[Interview] = relationship(back_populates="answers", lazy="raise")
+
+
+class Account(Base):
+    """How a candidate signs in. One account serves all interviews for that email."""
+
+    __tablename__ = "account"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+    authenticator_salt: Mapped[str]
+    """Makes the authenticator secret together with the server's key. Useless on its own."""
+    authenticator_at: Mapped[datetime | None]
+    """When the first code from the app was right."""
+    last_code_step: Mapped[int] = mapped_column(default=0)
+    """The time step of the last code used, so nobody can use it again."""
+    codes_saved_at: Mapped[datetime | None]
+    failures: Mapped[int] = mapped_column(default=0)
+    """Wrong sign-ins since the last right one."""
+    locked_until: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BackupCode(Base):
+    __tablename__ = "backup_code"
+
+    account_id: Mapped[UUID] = mapped_column(
+        ForeignKey("account.id", ondelete="CASCADE"), primary_key=True
+    )
+    fingerprint: Mapped[str] = mapped_column(primary_key=True)
+
+
+class Session(Base):
+    """A signed-in browser."""
+
+    __tablename__ = "session"
+
+    token_fingerprint: Mapped[str] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(
+        ForeignKey("account.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime]
 
 
 class Job(Base):

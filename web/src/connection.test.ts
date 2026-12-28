@@ -99,6 +99,14 @@ test("a wrong key stops for good", () => {
   expect(FakeSocket.all).toHaveLength(1);
 });
 
+test("a missing sign-in stops too, so the page can ask for it", () => {
+  const connection = opened();
+  latest().onclose?.({ code: 4403 });
+  connection.tryNow();
+  expect(connection.read().status).toBe("signed_out");
+  expect(FakeSocket.all).toHaveLength(1);
+});
+
 test("a refused answer is dropped and the reason is kept", () => {
   const connection = opened();
   connection.answer(1, "Mine");

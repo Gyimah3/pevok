@@ -18,11 +18,11 @@ function whoReads(ai: string | null): string {
 interface Props {
   info: Info;
   failed: boolean;
-  onStart: (extraTime: boolean) => Promise<void>;
+  onAgree: (extraTime: boolean) => Promise<void>;
   onPerson: () => Promise<boolean>;
 }
 
-export function Welcome({ info, failed, onStart, onPerson }: Props) {
+export function Welcome({ info, failed, onAgree, onPerson }: Props) {
   const [agreed, setAgreed] = useState(info.agreed);
   const [extraTime, setExtraTime] = useState(info.extra_time);
   const [busy, setBusy] = useState(false);
@@ -102,9 +102,9 @@ export function Welcome({ info, failed, onStart, onPerson }: Props) {
           <button
             className="b p wide"
             disabled={!agreed || busy}
-            onClick={() => void run(() => onStart(extraTime))}
+            onClick={() => void run(() => onAgree(extraTime))}
           >
-            Start
+            Continue
           </button>
           {!info.person_asked && (
             <button className="b g" disabled={busy} onClick={() => void run(onPerson)}>
@@ -112,6 +112,11 @@ export function Welcome({ info, failed, onStart, onPerson }: Props) {
             </button>
           )}
         </div>
+        {info.account === "none" && (
+          <p className="s">
+            Next, you create an account so you can come back and see the decision.
+          </p>
+        )}
         <div role="status">
           {failed && <p className="bad">That did not work. Check your connection and try again.</p>}
           {info.person_asked && (

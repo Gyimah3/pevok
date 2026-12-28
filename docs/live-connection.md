@@ -2,7 +2,7 @@
 
 Connect to `/live`. Every message is JSON.
 
-**1. The browser says who it is**, within 10 seconds. The key is never put in the address, because addresses end up in logs.
+**1. The browser says who it is**, within 10 seconds. The key is never put in the address, because addresses end up in logs. The browser also sends the sign-in cookie by itself.
 
 ```json
 {"type": "hello", "key": "...", "after": 0}
@@ -52,6 +52,7 @@ These take the key in the header `Authorization: Bearer ...`. Each answers with 
 |---|---|
 | `GET /api/candidate` | reads the title, length, what is checked, and the state |
 | `POST /api/candidate/agree` | agrees to an AI interview; `{"extra_time": true}` gives half as much time again |
+| `POST /api/candidate/account...` | see [candidate accounts](accounts.md) |
 | `POST /api/candidate/person` | asks for a person instead |
 
 ## When something is wrong
@@ -68,6 +69,7 @@ These take the key in the header `Authorization: Bearer ...`. Each answers with 
 | Close code | Meaning | Reconnect? |
 |---|---|---|
 | `4401` | Wrong or expired key | No |
+| `4403` | Not signed in, or the account is not finished | After signing in |
 | `4408` | No valid hello in time | Yes |
 | `1009` | Message too large | No |
 | `1011` | Server problem | Yes, waiting longer each time |

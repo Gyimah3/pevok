@@ -4,10 +4,16 @@ const url = process.env.PEVOK_TEST_DATABASE_URL;
 if (!url) throw new Error("These tests need a database. Run them with: make e2e");
 
 export const SERVER = "http://127.0.0.1:8711";
+export const SERVER_ENV = {
+  PEVOK_DATABASE_URL: url,
+  PEVOK_SECRET_KEY: "only-for-tests-only-for-tests-only",
+};
 const chrome = process.env.CI ? {} : { channel: "chrome" };
 
 export default defineConfig({
   testDir: "e2e",
+  fullyParallel: true,
+  workers: 4,
   forbidOnly: !!process.env.CI,
   use: { baseURL: SERVER, ...chrome },
   projects: [
@@ -17,7 +23,7 @@ export default defineConfig({
   webServer: {
     command: "uv run pevok serve --port 8711",
     cwd: "..",
-    env: { PEVOK_DATABASE_URL: url },
+    env: SERVER_ENV,
     url: `${SERVER}/health/ready`,
   },
 });

@@ -14,7 +14,7 @@ from pevok.core.config import Settings
 from pevok.db.engine import Sessions
 from pevok.events.log import append
 from tests.integration.conftest import StartServer
-from tests.integration.helpers import begun
+from tests.integration.helpers import COOKIE, begun
 
 
 async def get(ws: ClientConnection) -> dict[str, Any]:
@@ -58,7 +58,7 @@ async def test_an_answer_is_saved_before_it_is_confirmed(
     start_server: StartServer, sessions: Sessions
 ) -> None:
     _, key = await begun(sessions)
-    async with connect(f"ws://{await start_server()}/live") as ws:
+    async with connect(f"ws://{await start_server()}/live", additional_headers=COOKIE) as ws:
         ready = await hello(ws, key)
         assert (ready["type"], ready["after"]) == ("ready", 0)
         await ws.send(answer("m1"))
@@ -70,13 +70,13 @@ async def test_reconnecting_brings_back_only_what_was_missed(
 ) -> None:
     uid, key = await begun(sessions)
     host = await start_server()
-    async with connect(f"ws://{host}/live") as ws:
+    async with connect(f"ws://{host}/live", additional_headers=COOKIE) as ws:
         await hello(ws, key)
         await ws.send(answer("m1"))
         await until(ws, "saved")
     async with sessions.begin() as db:
         await append(db, uid, "note", {"text": "Hi"}, "candidate")
-    async with connect(f"ws://{host}/live") as ws:
+    async with connect(f"ws://{host}/live", additional_headers=COOKIE) as ws:
         await hello(ws, key, after=3)
         event = await get(ws)
         assert (event["seq"], event["kind"], event["data"]) == (4, "note", {"text": "Hi"})
@@ -89,7 +89,10 @@ async def test_two_servers_share_one_interview(
 ) -> None:
     _, key = await begun(sessions)
     one, two = await start_server(), await start_server()
-    async with connect(f"ws://{one}/live") as a, connect(f"ws://{two}/live") as b:
+    async with (
+        connect(f"ws://{one}/live", additional_headers=COOKIE) as a,
+        connect(f"ws://{two}/live", additional_headers=COOKIE) as b,
+    ):
         await hello(a, key)
         await hello(b, key, after=1)
         await a.send(answer("m1"))
@@ -97,19 +100,23 @@ async def test_two_servers_share_one_interview(
 
 
 async def test_a_wrong_key_is_turned_away(start_server: StartServer) -> None:
-    async with connect(f"ws://{await start_server()}/live") as ws:
+    async with connect(f"ws://{await start_server()}/live", additional_headers=COOKIE) as ws:
         await ws.send(json.dumps({"type": "hello", "key": "wrong", "after": 0}))
         assert await close_code(ws) == 4401
 
 
 async def test_silence_is_turned_away(start_server: StartServer) -> None:
-    async with connect(f"ws://{await start_server()}/live") as ws:
+    async with connect(f"ws://{await start_server()}/live", additional_headers=COOKIE) as ws:
         assert await close_code(ws) == 4408
 
 
 async def test_other_websites_are_turned_away(start_server: StartServer) -> None:
     with pytest.raises(InvalidStatus):
-        async with connect(f"ws://{await start_server()}/live", origin="https://evil.test"):  # type: ignore[arg-type]
+        async with connect(
+            f"ws://{await start_server()}/live",
+            additional_headers=COOKIE,
+            origin="https://evil.test",
+        ):  # type: ignore[arg-type]
             pass
 
 
@@ -129,7 +136,7 @@ async def test_a_bad_message_gets_an_error_and_the_line_stays_open(
     start_server: StartServer, sessions: Sessions, bad: str | bytes
 ) -> None:
     _, key = await begun(sessions)
-    async with connect(f"ws://{await start_server()}/live") as ws:
+    async with connect(f"ws://{await start_server()}/live", additional_headers=COOKIE) as ws:
         await hello(ws, key)
         await ws.send(bad)
         assert (await until(ws, "error"))["code"] == "bad_message"
@@ -139,7 +146,7 @@ async def test_a_bad_message_gets_an_error_and_the_line_stays_open(
 
 async def test_a_refused_answer_says_why(start_server: StartServer, sessions: Sessions) -> None:
     _, key = await begun(sessions)
-    async with connect(f"ws://{await start_server()}/live") as ws:
+    async with connect(f"ws://{await start_server()}/live", additional_headers=COOKIE) as ws:
         await hello(ws, key)
         await ws.send(answer("m1", "One"))
         await until(ws, "saved")

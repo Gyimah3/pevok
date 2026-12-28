@@ -24,9 +24,10 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 | `events` | the ordered record of an interview | db |
 | `jobs` | slow work that survives a crash | db |
 | `interviews` | who may enter, what happens next, and saving it | core, db, events, jobs |
-| `realtime` | the live connection | core, db, events, interviews |
-| `api` | puts the web server and worker together | core, db, interviews, jobs, providers, realtime |
-| `cli` | the `pevok` command | core, db, api, interviews, jobs, benchmark, scoring, providers |
+| `accounts` | how a candidate signs in | core, db |
+| `realtime` | the live connection | accounts, core, db, events, interviews |
+| `api` | puts the web server and worker together | accounts, core, db, interviews, jobs, providers, realtime |
+| `cli` | the `pevok` command | accounts, core, db, api, interviews, jobs, benchmark, scoring, providers |
 
 ## How one answer moves
 
@@ -58,8 +59,9 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 5. A score needs the candidate's exact words. No proof means no score.
 6. Our code controls the clock and the order of questions. The AI does not.
 7. No interview starts before the candidate agrees to an AI interviewer.
-8. Nothing is remembered from one candidate to another.
+8. The private link alone never opens an interview. The candidate must be signed in.
+9. Nothing is remembered from one candidate to another.
 
 ## Not built yet
 
-`scoring` is not connected to an interview. Accounts, the employer's pages and connection limits do not exist yet. Agreeing, extra time and asking for a person are saved, but an employer cannot see them until those pages exist.
+`scoring` is not connected to an interview. The employer's pages and connection limits do not exist yet. Agreeing, extra time and asking for a person are saved, but an employer cannot see them until those pages exist.

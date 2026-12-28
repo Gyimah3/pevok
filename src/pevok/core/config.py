@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="PEVOK_", env_file=".env", extra="ignore")
 
     database_url: str = Field(repr=False)
+    secret_key: str = Field(min_length=32, repr=False)
+    """Protects authenticator secrets and backup codes. Keep it out of database backups."""
     allowed_origins: list[str] = ["http://localhost:3000"]
     """Websites whose pages may open a live connection."""
     public_url: str = "http://127.0.0.1:8700"

@@ -46,10 +46,12 @@ export function Room({
   interviewKey,
   info,
   start,
+  onSignIn,
 }: {
   interviewKey: string;
   info: Info;
   start: boolean;
+  onSignIn: () => void;
 }) {
   const [connection, { status, state, pending, problem }] = useConnection(interviewKey, start);
   const [transcript, setTranscript] = useState(false);
@@ -57,12 +59,17 @@ export function Room({
   const leaving = useRef<HTMLDialogElement>(null);
   const { question } = state;
 
+  useEffect(() => {
+    if (status === "signed_out") onSignIn();
+  }, [status, onSignIn]);
+
   if (status === "refused")
     return (
       <Notice title="This link has ended">
         <p>The answers you sent are saved.</p>
       </Notice>
     );
+  if (status === "signed_out") return <Notice title="Sign in to continue" />;
   if (state.finished)
     return (
       <Notice title="Answers submitted">

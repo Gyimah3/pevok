@@ -35,6 +35,7 @@ async def ten(sessions: Sessions) -> Sessions:
     async with sessions.begin() as db:
         for n in range(10):
             row = Interview(
+                email="sam@example.com",
                 key_fingerprint=f"k{n}",
                 plan={},
                 last_seq=n,
@@ -98,7 +99,10 @@ async def test_filtering_from_an_answer_to_its_interview(ten: Sessions) -> None:
 
 async def test_exclude_and_either_or(ten: Sessions) -> None:
     assert await keys(ten, Q.exclude(last_seq__lt=9)) == ["k9"]
-    either = or_(where(Interview, last_seq=1), where(Interview, key_fingerprint="k6"))
+    either = or_(
+        where(Interview, last_seq=1),
+        where(Interview, key_fingerprint="k6"),
+    )
     assert await keys(ten, Q.filter(either)) == ["k1", "k6"]
 
 
@@ -199,7 +203,7 @@ async def test_a_new_row_does_not_shift_the_next_page(ten: Sessions) -> None:
     newest = Q.order_by("-created_at")
     async with ten.begin() as db:
         first = await newest.page(db, size=4)
-        db.add(Interview(key_fingerprint="new", plan={}, expires_at=START))
+        db.add(Interview(email="sam@example.com", key_fingerprint="new", plan={}, expires_at=START))
         await db.flush()
         second = await newest.page(db, size=6, after=first.next)
     assert len({r.id for r in [*first.rows, *second.rows]}) == 10

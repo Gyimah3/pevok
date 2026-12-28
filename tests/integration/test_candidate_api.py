@@ -7,13 +7,14 @@ from websockets.asyncio.client import connect
 from pevok.db.engine import Sessions
 from pevok.interviews.access import new_interview
 from tests.integration.conftest import StartServer
-from tests.integration.helpers import plan
+from tests.integration.helpers import COOKIE, EMAIL, plan, sign_in_test_browser
 from tests.integration.test_live import hello, until
 
 
 async def invited(sessions: Sessions) -> str:
     async with sessions.begin() as db:
-        return (await new_interview(db, plan(), timedelta(hours=1)))[1]
+        await sign_in_test_browser(db)
+        return (await new_interview(db, plan(), timedelta(hours=1), EMAIL))[1]
 
 
 async def test_only_the_key_opens_the_page(start_server: StartServer, sessions: Sessions) -> None:
@@ -36,6 +37,9 @@ async def test_only_the_key_opens_the_page(start_server: StartServer, sessions: 
         "agreed": False,
         "extra_time": False,
         "person_asked": False,
+        "email": EMAIL,
+        "account": "ready",
+        "signed_in": False,
     }
 
 
@@ -44,7 +48,9 @@ async def test_nothing_starts_before_the_candidate_agrees(
 ) -> None:
     host = await start_server()
     key = await invited(sessions)
-    async with connect(f"ws://{host}/live", origin=f"http://{host}") as ws:  # type: ignore[arg-type]
+    async with connect(
+        f"ws://{host}/live", additional_headers=COOKIE, origin=f"http://{host}"
+    ) as ws:  # type: ignore[arg-type]
         await hello(ws, key)
         await ws.send(json.dumps({"type": "start"}))
         assert (await until(ws, "error"))["code"] == "agree_first"

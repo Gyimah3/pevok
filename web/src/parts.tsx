@@ -16,11 +16,22 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
 }
 
 /** One calm message in the middle of the page. */
-export function Notice({ title, children }: { title: string; children?: ReactNode }) {
+export function Notice({
+  title,
+  above,
+  children,
+}: {
+  title: string;
+  above?: string;
+  children?: ReactNode;
+}) {
   return (
     <main className="solo">
       <div>
-        <h1>{title}</h1>
+        <div>
+          {above && <p className="m">{above}</p>}
+          <h1>{title}</h1>
+        </div>
         {children}
       </div>
     </main>

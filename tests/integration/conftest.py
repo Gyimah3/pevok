@@ -38,6 +38,7 @@ def database_url() -> str:
 def settings(database_url: str) -> Settings:
     return Settings(
         database_url=database_url,
+        secret_key="only-for-tests-" * 3,
         allowed_origins=["http://localhost:3000"],
         hello_seconds=0.5,
         poll_seconds=0.2,

@@ -16,7 +16,7 @@ from pevok.interviews.follow_up import Exchange, FollowUps
 from pevok.interviews.run import Refused, arrive, begin, end, handlers, pass_on, submit_answer
 from pevok.jobs.worker import Worker
 from tests.integration.conftest import StartServer
-from tests.integration.helpers import begun, plan
+from tests.integration.helpers import COOKIE, EMAIL, begun, plan, sign_in_test_browser
 from tests.integration.test_live import answer, get, hello, until
 
 
@@ -64,11 +64,12 @@ async def test_a_whole_interview_over_the_live_connection(
 ) -> None:
     made = plan({}, {}, follow_ups=1)
     async with sessions.begin() as db:
-        uid, key = await new_interview(db, made, timedelta(hours=1))
+        await sign_in_test_browser(db)
+        uid, key = await new_interview(db, made, timedelta(hours=1), EMAIL)
         await agree(db, uid)
     ai = Always()
     asked = []
-    async with connect(f"ws://{await start_server(ai)}/live") as ws:
+    async with connect(f"ws://{await start_server(ai)}/live", additional_headers=COOKIE) as ws:
         await hello(ws, key)
         await ws.send(json.dumps({"type": "start"}))
         while (event := await until(ws, "event"))["kind"] != "finished":
@@ -181,7 +182,7 @@ async def test_skipped_questions_are_told_to_the_employer_only(sessions: Session
 
 async def test_starting_in_time_keeps_the_link_open_to_the_end(sessions: Sessions) -> None:
     async with sessions.begin() as db:
-        uid, _ = await new_interview(db, plan(), timedelta(seconds=30))
+        uid, _ = await new_interview(db, plan(), timedelta(seconds=30), EMAIL)
         await agree(db, uid)
         before = (await db.get_one(Interview, uid)).expires_at
         await begin(db, uid)
@@ -193,7 +194,7 @@ async def test_reconnecting_shows_the_open_question_and_the_right_time(
     start_server: StartServer, sessions: Sessions
 ) -> None:
     _, key = await begun(sessions)
-    async with connect(f"ws://{await start_server()}/live") as ws:
+    async with connect(f"ws://{await start_server()}/live", additional_headers=COOKIE) as ws:
         ready = await hello(ws, key)
         event = await get(ws)
     assert event["kind"] == "question"

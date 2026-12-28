@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from fastapi import FastAPI, Request, Response, WebSocket
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -65,6 +66,11 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     app = FastAPI(title="Pevok", lifespan=lifespan, docs_url=None, redoc_url=None)
 
     app.include_router(candidate_routes(sessions, settings))
+
+    @app.exception_handler(RequestValidationError)
+    async def not_understood(_: Request, __: Exception) -> JSONResponse:
+        # The usual reply repeats what was sent, which may be a password.
+        return JSONResponse({"detail": "bad_request"}, 422)
 
     @app.middleware("http")
     async def protect(request: Request, go_on: RequestResponseEndpoint) -> Response:

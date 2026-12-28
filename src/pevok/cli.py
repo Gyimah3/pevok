@@ -10,12 +10,14 @@ from pathlib import Path
 import uvicorn
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from pevok.accounts.accounts import remove_account
 from pevok.api.app import create_app, open_follow_ups, run_jobs
 from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
 from pevok.benchmark.run import Verdict, benchmark, calls_needed
 from pevok.benchmark.sheet import add_scores, write_sheet
 from pevok.core.config import Settings
+from pevok.core.email import clean_email
 from pevok.db.engine import make_engine
 from pevok.interviews.access import new_interview
 from pevok.interviews.conductor import Plan
@@ -37,12 +39,20 @@ async def _work(settings: Settings, tasks: int) -> None:
         await engine.dispose()
 
 
-async def _new_interview(settings: Settings, plan: Plan, hours: float) -> None:
+async def _new_interview(settings: Settings, plan: Plan, hours: float, email: str) -> None:
     engine = make_engine(settings.database_url)
     async with async_sessionmaker(engine).begin() as db:
-        interview_id, key = await new_interview(db, plan, timedelta(hours=hours))
+        interview_id, key = await new_interview(db, plan, timedelta(hours=hours), email)
     await engine.dispose()
     print(f"interview {interview_id}\nlink      {settings.public_url}/interview#{key}")
+
+
+async def _reset_sign_in(settings: Settings, email: str) -> bool:
+    engine = make_engine(settings.database_url)
+    async with async_sessionmaker(engine).begin() as db:
+        found = await remove_account(db, email)
+    await engine.dispose()
+    return found
 
 
 def _bench(args: argparse.Namespace) -> int:
@@ -82,7 +92,12 @@ def main() -> int:
     serve.add_argument("--port", type=int, default=8700)
     new = commands.add_parser("new-interview", help="make one interview and its secret key")
     new.add_argument("plan", type=Path, help="the questions, like data/sample-interview.json")
+    new.add_argument("--email", type=clean_email, required=True, help="the candidate's email")
     new.add_argument("--hours", type=float, default=24)
+    reset = commands.add_parser(
+        "reset-sign-in", help="let a candidate who lost their password or phone sign up again"
+    )
+    reset.add_argument("email", type=clean_email)
     work = commands.add_parser("worker", help="run only the saved jobs, on another machine")
     work.add_argument("--tasks", type=int, default=8)
     sheet = commands.add_parser("sheet", help="make a spreadsheet for one person to score")
@@ -127,7 +142,10 @@ def main() -> int:
         )
     elif args.command == "worker":
         asyncio.run(_work(settings, args.tasks))
+    elif args.command == "reset-sign-in":
+        found = asyncio.run(_reset_sign_in(settings, args.email))
+        print("Done. They can create a new account." if found else "There is no such account.")
     else:
         plan = Plan.model_validate_json(args.plan.read_text(encoding="utf-8"))
-        asyncio.run(_new_interview(settings, plan, args.hours))
+        asyncio.run(_new_interview(settings, plan, args.hours, args.email))
     return 0

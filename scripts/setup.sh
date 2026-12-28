@@ -15,3 +15,7 @@ elif [ ! -f .env ]; then
   sed "s/CHANGE_ME/$password/g" .env.example > .env
   echo "Made .env with a new database password."
 fi
+if ! grep -q '^PEVOK_SECRET_KEY=' .env; then
+  printf '\n# Sign-in depends on this. If it changes, every authenticator app must be set up again.\nPEVOK_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
+  echo "Added a new secret key to .env."
+fi
