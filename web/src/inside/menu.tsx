@@ -4,6 +4,7 @@ import {
   useState,
   type HTMLAttributes,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
 } from "react";
 import { explain } from "../api";
@@ -29,9 +30,9 @@ export function useOpener() {
       ref: button,
       "aria-expanded": open,
       onPointerDown: () => (wasOpen.current = open),
-      onClick: () => {
-        setOpen(!open && !wasOpen.current);
-        wasOpen.current = false;
+      onClick: (event: MouseEvent) => {
+        // A key press is a click without a count, and closes nothing on the way down.
+        setOpen(!open && !(wasOpen.current && event.detail > 0));
       },
     },
   };
@@ -147,7 +148,7 @@ export function More({ of, items }: { of: string; items: Item[] }) {
         className="dots"
         {...press}
         // Not disabled while it works, because that would take the keyboard away from it.
-        onClick={() => busy || press.onClick()}
+        onClick={(event) => busy || press.onClick(event)}
         aria-haspopup="menu"
         aria-label={`More for ${of}`}
         aria-busy={busy || undefined}
