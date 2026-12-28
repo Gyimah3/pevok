@@ -19,6 +19,8 @@ const SAID: Record<string, string> = {
   employer_joined: "Created an employer account",
   sign_in_reset: "Reset a sign-in",
   settings_changed: "Changed the settings",
+  watched: "Watched an interview",
+  hint_sent: "Sent the AI a hint",
 };
 
 const WHO: Record<string, string> = {

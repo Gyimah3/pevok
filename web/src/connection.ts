@@ -18,6 +18,8 @@ export interface Snapshot {
   pending: Pending | null;
   /** Why the last answer was not accepted, if it was not. */
   problem: string | null;
+  /** Who watches now. The page shows a sign, and only then sends words before they are sent. */
+  watchers: string[];
 }
 
 const WRONG_KEY = 4401;
@@ -25,6 +27,7 @@ const SIGN_IN_FIRST = 4403;
 const PENDING = "pevok.pending";
 const SAVE_WITHIN = 8_000;
 const LONGEST_WAIT = 5_000;
+const SHOW_TYPING_EVERY = 250;
 
 export class Connection {
   private snapshot: Snapshot;
@@ -35,6 +38,8 @@ export class Connection {
   private tries = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private late: ReturnType<typeof setTimeout> | undefined;
+  private writing: { turn: number; text: string } | null = null;
+  private soon: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   /** The server will not take this connection again. */
   private over = false;
@@ -50,6 +55,7 @@ export class Connection {
       state: EMPTY,
       pending: saved ? (JSON.parse(saved) as Pending) : null,
       problem: null,
+      watchers: [],
     };
   }
 
@@ -101,6 +107,21 @@ export class Connection {
     this.sendPending();
   }
 
+  /** What stands in the answer box. It leaves this device only while someone watches. */
+  typing(turn: number, text: string): void {
+    this.writing = { turn, text: text.replaceAll("\0", "").toWellFormed() };
+    this.showTyping();
+  }
+
+  private showTyping(): void {
+    if (this.soon || !this.snapshot.watchers.length) return;
+    this.soon = setTimeout(() => {
+      this.soon = undefined;
+      if (this.writing && this.snapshot.watchers.length)
+        this.send({ type: "typing", ...this.writing });
+    }, SHOW_TYPING_EVERY);
+  }
+
   pass(turn: number): void {
     this.send({ type: "pass", turn });
   }
@@ -132,7 +153,10 @@ export class Connection {
   private drop(): void {
     clearTimeout(this.retry);
     clearTimeout(this.late);
+    clearTimeout(this.soon);
+    this.soon = undefined;
     this.ready = false;
+    if (this.snapshot.watchers.length) this.change({ watchers: [] });
     const socket = this.socket;
     this.socket = null;
     if (!socket) return;
@@ -154,6 +178,9 @@ export class Connection {
       this.change({ status: "live", state });
       if (this.wantsStart && !state.started) this.send({ type: "start" });
       this.sendPending();
+    } else if (message.type === "watched") {
+      this.change({ watchers: message.by });
+      this.showTyping();
     } else if (message.type === "saved" && message.message_id === pending?.id) {
       this.settle(null);
     } else if (

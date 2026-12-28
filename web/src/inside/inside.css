@@ -1579,3 +1579,8 @@ label.swr {
   color: var(--ink);
   font-weight: 600;
 }
+
+.watchable small {
+  display: block;
+  color: var(--ink3);
+}

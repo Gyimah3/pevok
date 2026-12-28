@@ -1,6 +1,7 @@
 """What the browser and the server may say to each other. See docs/live-connection.md."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -53,6 +54,21 @@ class SendAnswer(_Message):
     text: Text
 
 
-FromCandidate: TypeAdapter[Start | SendAnswer | PassOn | End] = TypeAdapter(
-    Annotated[Start | SendAnswer | PassOn | End, Field(discriminator="type")]
+class NowTyping(_Message):
+    """Words that are not sent yet. Shown to a watcher, and never saved."""
+
+    type: Literal["typing"]
+    turn: int = Field(ge=1, lt=2**31)
+    text: str = Field(max_length=20_000, repr=False)
+
+
+class Watch(_Message):
+    """An employer's first message: which interview they want to watch."""
+
+    type: Literal["watch"]
+    interview: UUID
+
+
+FromCandidate: TypeAdapter[Start | SendAnswer | PassOn | End | NowTyping] = TypeAdapter(
+    Annotated[Start | SendAnswer | PassOn | End | NowTyping, Field(discriminator="type")]
 )

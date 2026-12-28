@@ -23,6 +23,7 @@ Saying "um", or using simple words, should change nothing. Only the facts count.
 - Write the interview yourself, or give the job description and let the AI suggest a plan. You review and approve it before anyone is invited.
 - Connect OpenAI, Claude, Gemini, OpenRouter, your own server, or a free model on your own computer with Ollama. Set a backup and a monthly limit.
 - Invite people with a private link, read their answers, decide, and tell them.
+- Watch an interview live, and give the AI a hint. The candidate is told before, and sees a sign while you watch.
 - Show your own name and logo.
 
 **For candidates**

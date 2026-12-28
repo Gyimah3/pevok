@@ -14,6 +14,8 @@ import { api, setupApi, SIGNED_OUT, useLoad, type Me, type Overview } from "./cl
 import { wantsCompany, YourCompany } from "./Company";
 import { Dashboard } from "./Dashboard";
 import { Interviews, NewInterview } from "./Interviews";
+import { Live } from "./Live";
+import { Watch } from "./Watch";
 import { AccountPage } from "../inside/account";
 import { go, Link, Moved, usePath } from "./parts";
 import { CompanySettings } from "./Settings";
@@ -117,6 +119,7 @@ export default function Hire({ setupKey }: { setupKey: string | null }) {
 
 const NAV: [section: string, name: string, icon: IconName][] = [
   ["dashboard", "Dashboard", "home"],
+  ["live", "Live", "live"],
   ["interviews", "Interviews", "chat"],
   ["candidates", "Candidates", "people"],
   ["changes", "Changes", "clock"],
@@ -146,10 +149,12 @@ function Workspace({
   useEffect(() => void reload(), [path, reload]);
 
   const lists = { overview: overview.data, onChange: () => void reload() };
+  if (section === "live" && id) return <Watch key={id} id={id} />;
   let page;
   if (section === "candidates" && id)
     page = <ReportPage key={id} id={id} onChange={lists.onChange} />;
   else if (section === "candidates") page = <Candidates {...lists} />;
+  else if (section === "live") page = <Live />;
   else if (section === "changes") page = <Changes />;
   else if (section === "account")
     page = (
@@ -182,6 +187,9 @@ function Workspace({
             >
               <Icon name={icon} />
               {name}
+              {key === "live" && !!overview.data?.live && (
+                <i title="Going on now">{overview.data.live}</i>
+              )}
               {key === "candidates" && !!waiting && <i title="Waiting for you">{waiting}</i>}
             </Link>
           ))}

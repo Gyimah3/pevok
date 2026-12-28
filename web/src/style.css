@@ -1007,6 +1007,34 @@ details b {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* Someone is watching now */
+.eye {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+.eye svg {
+  width: 18px;
+  height: 18px;
+  color: var(--fern);
+}
+.told {
+  display: flex;
+  gap: 14px;
+}
+.told svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--vio);
+}
+.told b {
+  display: block;
+}
 .pb {
   display: flex;
   gap: 5px;
@@ -1150,6 +1178,18 @@ details b {
   .room .badge,
   .of {
     display: none;
+  }
+  .room > header:has(.eye:not(:empty)) {
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+  .ans .row {
+    justify-content: flex-end;
+  }
+  .room > header .eye:not(:empty) {
+    order: 1;
+    width: 100%;
+    padding-bottom: 8px;
   }
   .room > header .b {
     padding: 0 10px;

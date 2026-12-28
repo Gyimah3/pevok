@@ -28,7 +28,8 @@ from pevok.interviews.privacy import delete_old
 from pevok.interviews.run import handlers
 from pevok.jobs.worker import Worker
 from pevok.realtime.connection import Connection
-from pevok.realtime.wake import Wake
+from pevok.realtime.wake import Typing, Wake
+from pevok.realtime.watching import Watching
 
 HEADERS = {
     "Content-Security-Policy": (
@@ -70,7 +71,7 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     ai = ChosenAI(sessions, settings)
     follow_ups = follow_ups or ai
-    wake = Wake()
+    wake, typing = Wake(), Typing()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -117,7 +118,11 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
 
     @app.websocket("/live")
     async def live_connection(ws: WebSocket) -> None:
-        await Connection(ws, sessions, wake, settings, ai.warm).run()
+        await Connection(ws, sessions, wake, typing, settings, ai.warm).run()
+
+    @app.websocket("/watch")
+    async def watch_connection(ws: WebSocket) -> None:
+        await Watching(ws, sessions, wake, typing, settings).run()
 
     if settings.web_dir.is_dir():
         page = settings.web_dir / "index.html"

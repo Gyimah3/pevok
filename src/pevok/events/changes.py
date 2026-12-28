@@ -26,6 +26,8 @@ Action = Literal[
     "exported",
     "candidate_deleted",
     "settings_changed",
+    "watched",
+    "hint_sent",
 ]
 
 

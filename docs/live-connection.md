@@ -44,6 +44,29 @@ Until `saved` arrives, keep the answer and send it again with the **same** `mess
 {"type": "end"}
 ```
 
+**6. The browser shows who watches.** The server says it at each change, with first names. A name may be empty.
+
+```json
+{"type": "watched", "by": ["Maya"]}
+{"type": "typing", "turn": 1, "text": "Our search page took"}
+```
+
+While `by` is not empty, the browser sends what stands in the answer box, at most four times a second. When `by` is empty, or the line drops, it sends nothing. These words are passed on in memory. They are never saved, logged or given to an AI.
+
+## Watching
+
+An employer's page connects to `/watch` with its sign-in cookie and says which interview.
+
+```json
+{"type": "watch", "interview": "..."}
+```
+
+The server answers with a whole `view` at each change: the question, the time left, the answers, what the candidate has shown, hints and what happened. `typing` messages come between. After a view with `finished`, the line closes.
+
+`POST /api/employer/interviews/{id}/hint` gives the AI a hint. `GET /api/employer/live` lists the interviews that are going on.
+
+Typed words reach watchers on the same server process only. If you run several, a watcher on another one sees each answer once it is sent. The sign works across all of them.
+
 ## Before the live connection
 
 These take the key in the header `Authorization: Bearer ...`. Each answers with what the welcome page shows.
@@ -72,7 +95,9 @@ These take the key in the header `Authorization: Bearer ...`. Each answers with 
 |---|---|---|
 | `4401` | Wrong or expired key | No |
 | `4403` | Not signed in, or the account is not finished | After signing in |
+| `4404` | `/watch` only: this interview is not going on | No |
 | `4408` | No valid hello in time | Yes |
+| `4409` | `/watch` only: the candidate was not told that someone may watch | No |
 | `1009` | Message too large | No |
 | `1011` | Server problem | Yes, waiting longer each time |
 

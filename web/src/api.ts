@@ -23,6 +23,8 @@ export interface Info extends Who {
   decision: { forward: boolean; message: string } | null;
   /** Answers are deleted this many days after the end. Empty when nobody set a day. */
   keep_days: number | null;
+  /** Whether a person at the company may watch while the candidate answers. */
+  watch: boolean;
   /** Where the company's logo is, if it has one. */
   logo: string | null;
 }
@@ -173,6 +175,14 @@ export function explain(error: unknown): string {
       return "This model answered, but not in the form we need. Try a stronger model.";
     case "ai_unknown":
       return "The AI did not work, and did not say why. Try another model.";
+    case "unfair_hint":
+      return "We cannot use that. Ask about the work, not about the person, and ask one thing.";
+    case "no_ai":
+      return "No AI takes part in this interview, so nobody can use a hint.";
+    case "no_room":
+      return "There is no follow-up left for this question. Try again at the next one.";
+    case "enough_hints":
+      return "Three hints is the most for one question. Try again at the next one.";
     case "account_exists":
       return "This email already has an account. Sign in instead.";
     case "time_up":

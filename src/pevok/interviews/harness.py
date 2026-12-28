@@ -17,6 +17,16 @@ from pevok.interviews.evidence import locate, points
 from pevok.interviews.follow_up import MAX_LENGTH, Exchange, Focus, LeadDecision
 from pevok.interviews.question_checks import normalized, private, unfair
 
+HINTS_FROM = 101
+"""A watcher's hints are numbered from here, so the other points keep their numbers."""
+MOST_HINTS = 3
+"""For each question."""
+
+
+def numbered(question: PlanQuestion) -> dict[int, str]:
+    """What the employer wants a follow-up about comes first, then what a good answer shows."""
+    return dict(enumerate(points(f"{question.follow_up_about}\n{question.looking_for}"), 1))
+
 
 @checked(frozen=True)
 class Hint:
@@ -71,12 +81,13 @@ class Notebook:
     thinking: bool
     probed: frozenset[int]
     """Points we already asked about. Each one gets one chance."""
+    asked_for: tuple[str, ...] = field(default=(), repr=False)
+    """What a watcher asked for in this question."""
 
     def points(self) -> dict[int, str]:
-        """What the employer wants a follow-up about comes first, then what a good answer shows."""
+        """A watcher's hints come first."""
         current = next(q for q in self.areas if q.id == self.question_id)
-        both = f"{current.follow_up_about}\n{current.looking_for}"
-        return dict(enumerate(points(both), 1))
+        return dict(enumerate(self.asked_for, HINTS_FROM)) | numbered(current)
 
     def before_model(self, notes: Sequence[Hint] = ()) -> Focus:
         """Keep the approved probe in ask_about. Expose no IDs or other areas."""
@@ -176,6 +187,7 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
     asked: dict[int, Turn] = {}
     hooks = []
     probed: set[int] = set()
+    asked_for: list[str] = []
     current = plan.questions[progress.question] if progress.question >= 0 else None
     for event in events:
         if event.interview_id != uid:
@@ -203,6 +215,9 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
         elif event.kind == "lead_review":
             if current and turn in asked and asked[turn].question_id == current.id:
                 probed.add(data["asked"])
+        elif event.kind == "hint":
+            if current and data["question_id"] == current.id:
+                asked_for.append(data["text"])
         elif event.kind in ("finished", "time_up", "passed", "skipped", "not_asked"):
             hooks.append(event.kind)
     left = max(0.0, plan.seconds - progress.used)
@@ -222,11 +237,12 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
         tuple(ApprovedArea(**q.model_dump()) for q in plan.questions),
         progress.status == "thinking",
         frozenset(probed - {None}),
+        tuple(asked_for[:MOST_HINTS]),
     )
 
 
 async def notebook(db: AsyncSession, uid: UUID, plan: Plan, progress: Progress) -> Notebook:
-    # At most 50 areas x 4 turns, with up to three rows per turn.
+    # At most 50 areas x 4 turns, with up to three rows per turn, and 3 hints for each area.
     history = await (
         Query(Event)
         .filter(
@@ -234,6 +250,7 @@ async def notebook(db: AsyncSession, uid: UUID, plan: Plan, progress: Progress) 
             kind__in=[
                 "question",
                 "lead_review",
+                "hint",
                 "answer",
                 "finished",
                 "time_up",
@@ -243,6 +260,6 @@ async def notebook(db: AsyncSession, uid: UUID, plan: Plan, progress: Progress) 
             ],
         )
         .order_by("seq")
-        .list(db, limit=650)
+        .list(db, limit=800)
     )
     return replay(uid, plan, progress, history)

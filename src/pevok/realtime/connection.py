@@ -6,14 +6,12 @@ connection, a slow phone or a restarted server cannot lose one.
 
 import asyncio
 import contextlib
-import logging
 from collections.abc import Callable, Coroutine, Sequence
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket
 from pydantic import ValidationError
 
 from pevok.accounts.accounts import SESSION, state
@@ -22,6 +20,7 @@ from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
 from pevok.events.log import read_after
 from pevok.interviews.access import find_open_interview
+from pevok.interviews.conductor import Plan
 from pevok.interviews.run import (
     Refused,
     arrive,
@@ -31,54 +30,29 @@ from pevok.interviews.run import (
     still_here,
     submit_answer,
 )
-from pevok.realtime.messages import End, FromCandidate, Hello, PassOn, SendAnswer, Start
-from pevok.realtime.wake import Wake
-
-log = logging.getLogger(__name__)
+from pevok.interviews.watch import watchers
+from pevok.realtime.line import NO_HELLO, SIGN_IN_FIRST, SIGN_OF_LIFE, Line, until_one_ends
+from pevok.realtime.messages import End, FromCandidate, Hello, NowTyping, PassOn, SendAnswer, Start
+from pevok.realtime.wake import Typing, Wake
 
 WRONG_KEY = 4401
-SIGN_IN_FIRST = 4403
-NO_HELLO = 4408
-SERVER_ERROR = 1011
-SIGN_OF_LIFE = 4
 
 
-class Connection:
+class Connection(Line):
     def __init__(
         self,
         ws: WebSocket,
         sessions: Sessions,
         wake: Wake,
+        typing: Typing,
         settings: Settings,
         warm: Callable[[Sequence[str]], Coroutine[Any, Any, None]] | None = None,
     ) -> None:
-        self._ws = ws
+        super().__init__(ws, sessions, settings)
         self._warm = warm
         self._warming: asyncio.Task[None] | None = None
-        self._sessions = sessions
         self._wake = wake
-        self._settings = settings
-        self._sending = asyncio.Lock()
-
-    async def run(self) -> None:
-        if not self._from_our_page():
-            await self._ws.close()
-            return
-        await self._ws.accept()
-        try:
-            await self._talk()
-        except WebSocketDisconnect:
-            pass
-        except Exception:
-            log.exception("Live connection failed")
-            with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-                await self._ws.close(SERVER_ERROR)
-
-    def _from_our_page(self) -> bool:
-        origin = self._ws.headers.get("origin")
-        if origin is None or origin in self._settings.allowed_origins:
-            return True
-        return urlsplit(origin).netloc == self._ws.headers.get("host")
+        self._typing = typing
 
     async def _still_here(self, interview_id: UUID) -> None:
         while True:
@@ -98,8 +72,9 @@ class Connection:
             if interview_id is None:
                 await self._ws.close(WRONG_KEY)
                 return
-            email = (await db.get_one(Interview, interview_id)).email
-            if await state(db, "candidate", email, self._ws.cookies.get(SESSION)) != (
+            row = await db.get_one(Interview, interview_id)
+            told = Plan.model_validate(row.plan).watch
+            if await state(db, "candidate", row.email, self._ws.cookies.get(SESSION)) != (
                 "ready",
                 True,
             ):
@@ -118,20 +93,33 @@ class Connection:
             }
         )
         tasks = [
-            asyncio.create_task(self._send_events(interview_id, hello.after)),
-            asyncio.create_task(self._listen(interview_id)),
-            asyncio.create_task(self._still_here(interview_id)),
+            self._send_events(interview_id, hello.after),
+            self._listen(interview_id, told),
+            self._still_here(interview_id),
         ]
+        if told:
+            tasks.append(self._send_sign(interview_id))
         try:
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            await until_one_ends(*map(asyncio.create_task, tasks))
         finally:
             if self._warming:
-                tasks.append(self._warming)
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-        for task in done:
-            task.result()
+                self._warming.cancel()
+                await asyncio.gather(self._warming, return_exceptions=True)
+
+    async def _send_sign(self, interview_id: UUID) -> None:
+        """Who is watching, first and again whenever it changes."""
+        before = None
+        with self._wake.listen(interview_id) as bell:
+            while True:
+                bell.clear()
+                async with self._sessions() as db:
+                    now = await watchers(db, interview_id)
+                if now != before:
+                    names = list(dict.fromkeys(name for _, name in now))
+                    await self._send({"type": "watched", "by": names})
+                    before = now
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(bell.wait(), self._settings.poll_seconds)
 
     async def _send_events(self, interview_id: UUID, after: int) -> None:
         with self._wake.listen(interview_id) as bell:
@@ -155,12 +143,16 @@ class Connection:
                     with contextlib.suppress(TimeoutError):
                         await asyncio.wait_for(bell.wait(), self._settings.poll_seconds)
 
-    async def _listen(self, interview_id: UUID) -> None:
+    async def _listen(self, interview_id: UUID, told: bool) -> None:
         while True:
             try:
                 message = FromCandidate.validate_json(await self._receive())
             except ValidationError:
                 await self._send({"type": "error", "code": "bad_message"})
+                continue
+            if isinstance(message, NowTyping):
+                if told:
+                    self._typing.pass_on(interview_id, message.turn, message.text)
                 continue
             about = {"message_id": message.message_id} if isinstance(message, SendAnswer) else {}
             try:
@@ -187,14 +179,3 @@ class Connection:
             if isinstance(message, SendAnswer):
                 await self._send({"type": "saved", "seq": seq, **about})
             self._wake.ring(interview_id)
-
-    async def _receive(self) -> str | bytes:
-        message = await self._ws.receive()
-        if message["type"] == "websocket.disconnect":
-            raise WebSocketDisconnect(message.get("code", 1000))
-        content: str | bytes | None = message.get("text")
-        return content if content is not None else message.get("bytes") or b""
-
-    async def _send(self, message: dict[str, Any]) -> None:
-        async with self._sending:
-            await self._ws.send_json(message)

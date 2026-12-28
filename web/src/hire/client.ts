@@ -42,6 +42,8 @@ export interface Draft {
   follow_ups: number;
   /** Years of experience: 0 to 1, 2 to 4, or 5 and more. */
   level: number;
+  /** Whether colleagues may watch while it goes on. */
+  watch: boolean;
   questions: DraftQuestion[];
 }
 
@@ -97,7 +99,27 @@ export interface Report extends Candidate {
 
 export interface Overview {
   counts: Record<Show, number>;
+  /** How many interviews are going on now. */
+  live: number;
   requests: { id: string; name: string; email: string; title: string; wants: "person" | "link" }[];
+}
+
+export interface LiveCard {
+  id: string;
+  name: string;
+  title: string;
+  company: string;
+  number: number;
+  questions: number;
+  question: string | null;
+  /** Seconds left of the whole interview. */
+  left: number;
+  running: boolean;
+  /** Seconds since the connection was lost, if it is. */
+  away: number | null;
+  asked_for_person: boolean;
+  /** Only when the candidate was told before they agreed. */
+  may_watch: boolean;
 }
 
 export interface Settings {

@@ -17,7 +17,7 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, 
 from fastapi import Query as Query_
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts import accounts as people
@@ -37,7 +37,7 @@ from pevok.db.query import BadQuery, Page, Query
 from pevok.db.tables import Base, Change, Interview, Template
 from pevok.events.changes import note
 from pevok.interviews import dashboard as numbers
-from pevok.interviews import hiring, privacy, templates
+from pevok.interviews import hiring, privacy, templates, watch
 from pevok.interviews.company import Choices, Model, choices, choose, logo, set_logo
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.report import QuestionReport, conversation
@@ -230,6 +230,8 @@ class CandidateRequest(BaseModel):
 class Overview(BaseModel):
     counts: dict[hiring.Show, int]
     requests: list[CandidateRequest]
+    live: int
+    """How many interviews are going on now."""
 
 
 class NewDecision(BaseModel):
@@ -250,6 +252,19 @@ class Report(InterviewRow):
     decision: Decision | None
     delete_at: datetime | None
     """When it goes away by itself, if it does."""
+
+
+class LivePage(BaseModel):
+    rows: list[watch.LiveCard]
+
+
+class NewHint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: Annotated[
+        Storable,
+        BeforeValidator(lambda text: " ".join(text.split()) if isinstance(text, str) else text),
+        Field(min_length=1, max_length=300, repr=False),
+    ]
 
 
 class ChangeRow(BaseModel):
@@ -598,6 +613,7 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
     async def overview(_: Employer) -> Overview:
         async with sessions() as db:
             counted = await hiring.counts(db)
+            live = await watch.count_going_on(db)
             rows = await hiring.waiting_requests(db, limit=MOST_REQUESTS)
         requests = []
         for row in rows:
@@ -613,7 +629,17 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
                 )
                 for want in wants
             ]
-        return Overview(counts=counted, requests=requests)
+        return Overview(counts=counted, requests=requests, live=live)
+
+    @routes.get("/live")
+    async def going_on(_: Employer) -> LivePage:
+        async with sessions() as db:
+            return LivePage(rows=await watch.going_on(db))
+
+    @routes.post("/interviews/{interview_id}/hint", status_code=204)
+    async def hint(by: Employer, interview_id: UUID, given: NewHint) -> None:
+        async with database() as db:
+            await watch.give_hint(db, interview_id, given.text, by)
 
     @routes.get("/interviews")
     async def list_interviews(

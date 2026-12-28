@@ -7,7 +7,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
-    proxy: { "/api": server, "/logo": server, "/live": { target: server, ws: true } },
+    proxy: {
+      "/api": server,
+      "/logo": server,
+      "/live": { target: server, ws: true },
+      "/watch": { target: server, ws: true },
+    },
   },
   test: { include: ["src/**/*.test.ts"] },
 });

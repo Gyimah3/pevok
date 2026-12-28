@@ -61,6 +61,8 @@ class Draft(BaseModel):
     """The most follow-ups for each question."""
     level: int = Field(default=1, ge=0, le=2)
     """Years of experience: 0 to 1, 2 to 4, or 5 and more."""
+    watch: bool = True
+    """Whether colleagues may watch while it goes on."""
     preparation: Preparation | None = None
     questions: list[DraftQuestion] = Field(default=[], max_length=50)
 
@@ -115,6 +117,7 @@ def plan_of(draft: Draft) -> Plan:
         title=draft.title.strip(),
         company=draft.company.strip(),
         seconds=draft.minutes * 60,
+        watch=draft.watch,
         questions=[
             PlanQuestion(**q.model_dump(), max_follow_ups=draft.follow_ups) for q in draft.questions
         ],

@@ -77,6 +77,27 @@ const CHANGES = [
   change("candidate_deleted", { by: "candidate", about: "" }),
   change("employer_invited", { by: "command line", about: "x".repeat(120) + "@example.com" }),
 ];
+const live = (id: string, name: string, more: object) => ({
+  id,
+  name,
+  title: "Backend engineer",
+  company: "Northwind",
+  number: 3,
+  questions: 6,
+  question: "You said the page became 80% faster. How did you measure that?",
+  left: 1112,
+  running: true,
+  away: null,
+  asked_for_person: false,
+  may_watch: true,
+  ...more,
+});
+const LIVE = [
+  live("l1", "Ama Mensah", {}),
+  live("l2", "Luis Ortega", { asked_for_person: true, title: "Customer support lead" }),
+  live("l3", "Noah Klein", { away: 20, running: false, questions: 50, number: 12 }),
+  live("l4", "Superlongname".repeat(9), { may_watch: false, question: "Superlong".repeat(40) }),
+];
 const REQUESTS = [
   { ...PEOPLE[5], wants: "link" },
   { ...PEOPLE[0], wants: "person" },
@@ -95,18 +116,27 @@ async function lists(page: Page) {
   await give("/overview", {
     counts: { all: 6, invited: 3, review: 1, decided: 2 },
     requests: REQUESTS,
+    live: LIVE.length,
   });
+  await give("/live", { rows: LIVE });
 }
 
 async function settled(page: Page) {
   // Not the page that shows while Pevok itself is still opening.
   await expect(page.locator(".inside h1:visible")).toHaveCount(1);
   await expect(page.locator(".wait")).toHaveCount(0);
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => {
+    // The caret on the Live page blinks for ever, so there is no end to wait for.
+    const ending = document
+      .getAnimations()
+      .filter((a) => a.effect?.getTiming().iterations !== Infinity);
+    return Promise.allSettled(ending.map((a) => a.finished));
+  });
 }
 
 const PAGES = [
   "/hire/dashboard",
+  "/hire/live",
   "/hire/interviews",
   "/hire/candidates",
   "/hire/candidates/c3",

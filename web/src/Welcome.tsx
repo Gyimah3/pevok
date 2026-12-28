@@ -88,6 +88,8 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
                 {info.ai.length
                   ? `I agree to be interviewed by an AI. ${whoReads(info.ai)}`
                   : `I agree to be interviewed online by ${info.company}. No AI reads my answers.`}
+                {info.watch &&
+                  ` Someone at ${info.company} may watch while I answer, and sees my typing.`}
               </span>
             </label>
             <label className="ck">

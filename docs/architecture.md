@@ -71,7 +71,9 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 13. A candidate's copy exists only after they finish, because it shows every question.
 14. Answers go only to the AI companies the candidate agreed to, the backup included. A company the employer picks later gets nothing from that candidate, and neither does an address that a redirect or a setting of a library points to. If none of the agreed ones is chosen any more, there are no follow-up questions.
 15. Practice is kept in its own tables. No employer page or request can reach it.
+16. Nobody watches a candidate who was not told before agreeing, or without a sign on the candidate's screen. Words that are not sent yet leave their device only while that sign shows, and are never saved, logged or given to an AI.
+17. A watcher's hint goes through the same fairness checks as the AI's own questions. The candidate never sees it, and the change log says who sent one.
 
 ## Not built yet
 
-`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account. Practice has no AI, so it gives no marks. No real speech provider is included, and Pevok does not speak or listen yet. A coding agent cannot be used as the AI.
+Watching shows words only: there is no camera, screen sharing or recording. `scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account. Practice has no AI, so it gives no marks. No real speech provider is included, and Pevok does not speak or listen yet. A coding agent cannot be used as the AI.

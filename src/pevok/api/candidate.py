@@ -62,6 +62,8 @@ class Info(BaseModel):
     signed_in: bool
     keep_days: int | None
     """Answers are deleted this long after the end. None means nobody set a day."""
+    watch: bool
+    """Whether a person at the company may watch."""
     logo: str | None
     """Where the company's logo is, when this interview is for that company."""
     decision: Decision | None
@@ -126,6 +128,7 @@ def candidate_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> AP
             signed_in=signed_in,
             decision=decision,
             keep_days=row.keep_days,
+            watch=plan.watch,
             logo=address(logo),
         )
 

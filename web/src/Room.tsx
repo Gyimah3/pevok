@@ -58,7 +58,10 @@ export function Room({
   /** Shown once the answers are in. */
   myData: ReactNode;
 }) {
-  const [connection, { status, state, pending, problem }] = useConnection(interviewKey, start);
+  const [connection, { status, state, pending, problem, watchers }] = useConnection(
+    interviewKey,
+    start,
+  );
   const [transcript, setTranscript] = useState(false);
   const left = useTimeLeft(state.endsAt);
   const leaving = useRef<HTMLDialogElement>(null);
@@ -132,6 +135,14 @@ export function Room({
             </small>
           )}
         </div>
+        <span className="eye" role="status">
+          {watchers.length > 0 && (
+            <>
+              <Icon name="live" />
+              {whoWatches(watchers, info.company)}
+            </>
+          )}
+        </span>
         {question && !offline && (
           <span className={`clock${left < 30_000 ? " warn" : ""}`} role="timer">
             <span className="hide">Time left for this question: </span>
@@ -202,6 +213,7 @@ export function Room({
                 problem={problem}
                 offline={offline}
                 timeUp={!offline && state.endsAt !== null && Date.now() >= state.endsAt}
+                onType={(text) => connection.typing(question.turn, text)}
                 onSend={(text) => connection.answer(question.turn, text)}
                 onPass={() => {
                   skipped.current = question.turn;
@@ -246,12 +258,21 @@ export function Room({
   );
 }
 
+function whoWatches(names: string[], company: string): string {
+  const known = names.filter(Boolean);
+  if (!known.length) return `Someone from ${company} is watching`;
+  if (known.length === 1 && names.length === 1) return `${known[0]} is watching`;
+  if (known.length === 2 && names.length === 2) return `${known.join(" and ")} are watching`;
+  return `${known[0]} and others are watching`;
+}
+
 function Answer({
   question,
   sending,
   problem,
   timeUp,
   offline,
+  onType,
   onSend,
   onPass,
 }: {
@@ -260,6 +281,7 @@ function Answer({
   problem: string | null;
   timeUp: boolean;
   offline: boolean;
+  onType: (text: string) => void;
   onSend: (text: string) => void;
   onPass: () => void;
 }) {
@@ -270,6 +292,7 @@ function Answer({
   const skipping = useRef<HTMLDialogElement>(null);
 
   useEffect(() => box.current?.focus(), []);
+  useEffect(() => onType(text), [text]);
 
   function send() {
     if (!text.trim() || sending || offline || sent.current) return;

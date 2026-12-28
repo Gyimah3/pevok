@@ -21,10 +21,10 @@ const EVERY = 20_000;
  * Makes the hook that reads from one side of Pevok.
  *
  * It reads now, and again when the person returns to this tab. With `live` also every
- * 20 seconds while they look at it, for what candidates change.
+ * 20 seconds while they look at it, for what candidates change. A number is another pace.
  */
 export const loader = (api: Api) =>
-  function useLoad<T>(path: string, live = false) {
+  function useLoad<T>(path: string, live: boolean | number = false) {
     const [found, setFound] = useState<{ path: string; data: T } | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const load = useCallback(async () => {
@@ -44,7 +44,9 @@ export const loader = (api: Api) =>
       void load();
       const again = () => void load();
       addEventListener("focus", again);
-      const timer = live ? setInterval(() => document.hidden || again(), EVERY) : undefined;
+      const timer = live
+        ? setInterval(() => document.hidden || again(), live === true ? EVERY : live)
+        : undefined;
       return () => {
         removeEventListener("focus", again);
         clearInterval(timer);

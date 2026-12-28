@@ -131,3 +131,43 @@ test("start is asked again if the line dropped before the first question", () =>
   latest().ready();
   expect(latest().sent.map((m) => m.type)).toEqual(["hello", "start"]);
 });
+
+const typed = (socket: FakeSocket) => socket.sent.filter((m) => m.type === "typing");
+
+test("unsent words stay on this device until someone watches, and stop when they leave", () => {
+  const connection = opened();
+  connection.typing(1, "Private so far");
+  vi.advanceTimersByTime(1000);
+  expect(typed(latest())).toEqual([]);
+
+  latest().say({ type: "watched", by: ["Maya"] });
+  expect(connection.read().watchers).toEqual(["Maya"]);
+  vi.advanceTimersByTime(1000);
+  expect(typed(latest())).toEqual([{ type: "typing", turn: 1, text: "Private so far" }]);
+
+  latest().say({ type: "watched", by: [] });
+  connection.typing(1, "Private again");
+  vi.advanceTimersByTime(1000);
+  expect(typed(latest())).toHaveLength(1);
+});
+
+test("fast typing is sent as a few messages, and the last words always arrive", () => {
+  const connection = opened();
+  latest().say({ type: "watched", by: [""] });
+  for (let n = 1; n <= 50; n++) connection.typing(1, "x".repeat(n));
+  vi.advanceTimersByTime(1000);
+  expect(typed(latest()).length).toBeLessThan(5);
+  expect(typed(latest()).at(-1)?.text).toHaveLength(50);
+});
+
+test("after a dropped line nothing is sent until the sign is back", () => {
+  const connection = opened();
+  latest().say({ type: "watched", by: ["Maya"] });
+  latest().onclose?.({ code: 1006 });
+  expect(connection.read().watchers).toEqual([]);
+  vi.advanceTimersByTime(1000);
+  latest().ready();
+  connection.typing(1, "Not yet");
+  vi.advanceTimersByTime(1000);
+  expect(typed(latest())).toEqual([]);
+});

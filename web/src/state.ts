@@ -15,6 +15,8 @@ export type ServerMessage =
   | { type: "event"; seq: number; at: string; kind: "answer"; data: { turn: number; text: string } }
   | { type: "event"; seq: number; at: string; kind: "time_up" | "passed"; data: object }
   | { type: "event"; seq: number; at: string; kind: "finished"; data: { early: boolean } }
+  /** First names of who watches now. A name may be empty. */
+  | { type: "watched"; by: string[] }
   | { type: "saved"; message_id: string; seq: number }
   | { type: "error"; code: string; message_id?: string };
 

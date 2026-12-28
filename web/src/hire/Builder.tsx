@@ -324,6 +324,20 @@ function Editor({
                     onChange={(level) => change({ level })}
                   />
                 </div>
+                <label className="ck watchable">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={draft.watch}
+                    onChange={(e) => change({ watch: e.target.checked })}
+                  />
+                  <span>
+                    Your team may watch live
+                    <small>
+                      Candidates are told before they agree, and see a sign while someone watches.
+                    </small>
+                  </span>
+                </label>
               </div>
             </Section>
             <Section

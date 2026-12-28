@@ -4,7 +4,7 @@ import { candidateApi, LinkEnded, type Info } from "./api";
 import { Brand, Notice, type Company } from "./brand";
 import { MyData } from "./MyData";
 import { Do, Loading } from "./feedback";
-import { plural } from "./parts";
+import { Icon, plural } from "./parts";
 import { Room } from "./Room";
 import { Welcome } from "./Welcome";
 
@@ -140,6 +140,16 @@ function Candidate({
         {plural(info.extra_time ? Math.round(info.minutes * 1.5) : info.minutes, "minute")}. The
         clock starts when you press Start. If your connection drops, you get back up to 2 minutes.
       </p>
+      {info.watch && (
+        <div className="told">
+          <Icon name="live" />
+          <p>
+            <b>A person may watch</b>
+            You will see a sign while they do. They see your typing, even words you delete
+            {info.ai.length > 0 && ", and may suggest something for the AI to ask"}.
+          </p>
+        </div>
+      )}
       <div className="row">
         <button className="b p wide" onClick={() => setStep("room")}>
           Start

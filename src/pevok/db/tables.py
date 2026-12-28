@@ -78,6 +78,11 @@ class Interview(Base):
             "finished_at",
             postgresql_where=text("finished_at IS NOT NULL"),
         ),
+        Index(
+            "ix_interview_going_on",
+            "created_at",
+            postgresql_where=text("finished_at IS NULL AND agreed_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -133,6 +138,20 @@ class Event(Base):
     data: Mapped[dict[str, Any]]
     audience: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Watcher(Base):
+    """Someone who watches an interview now. The row goes away when they stop."""
+
+    __tablename__ = "watcher"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    interview_id: Mapped[UUID] = mapped_column(
+        ForeignKey("interview.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str]
+    """The first name the candidate sees. It may be empty."""
+    last_seen_at: Mapped[datetime]
 
 
 class AnswerMessage(Base):
