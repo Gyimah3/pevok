@@ -61,9 +61,9 @@ An employer's page connects to `/watch` with its sign-in cookie and says which i
 {"type": "watch", "interview": "..."}
 ```
 
-The server answers with a whole `view` at each change: the question, the time left, the answers, what the candidate has shown, hints and what happened. `typing` messages come between. After a view with `finished`, the line closes.
+The server answers with a whole `view` at each change: the question, the time left, the answers, what the candidate has shown, hints and what happened. `typing` messages come between. `{"type": "here"}` comes every 4 seconds; after 10 seconds without a word, the line is dead. After a view with `finished`, it closes.
 
-`POST /api/employer/interviews/{id}/hint` gives the AI a hint. `GET /api/employer/live` lists the interviews that are going on.
+`POST /api/employer/interviews/{id}/hint` gives the AI a hint: `{"question": "...", "text": "..."}`, with the id of the question it was written for. `GET /api/employer/live` lists the interviews that are going on.
 
 Typed words reach watchers on the same server process only. If you run several, a watcher on another one sees each answer once it is sent. The sign works across all of them.
 

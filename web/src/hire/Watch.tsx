@@ -23,7 +23,13 @@ const useWatch = (id: string) => {
   });
   useEffect(() => {
     line.open();
-    return line.close;
+    addEventListener("offline", line.lost);
+    addEventListener("online", line.open);
+    return () => {
+      removeEventListener("offline", line.lost);
+      removeEventListener("online", line.open);
+      line.close();
+    };
   }, [line]);
   return [line, useSyncExternalStore(line.subscribe, line.read)] as const;
 };
@@ -31,6 +37,8 @@ const useWatch = (id: string) => {
 export function Watch({ id }: { id: string }) {
   const [line, now] = useWatch(id);
   const [panel, setPanel] = useState<Panel>("shown");
+  // Kept here, so looking at another panel does not lose it.
+  const [draft, setDraft] = useState<Draft>({ text: "", question: "" });
   const { status, view } = now;
   useEffect(() => {
     if (status === "signed_out") dispatchEvent(new Event(SIGNED_OUT));
@@ -69,7 +77,7 @@ export function Watch({ id }: { id: string }) {
         <aside aria-label={PANELS.find(([key]) => key === panel)?.[1]}>
           {panel === "shown" && <Shown view={view} />}
           {panel === "answers" && <Answers view={view} />}
-          {panel === "hint" && <Hint id={id} view={view} />}
+          {panel === "hint" && <Hint id={id} view={view} draft={draft} onDraft={setDraft} />}
           {panel === "activity" && <Activity view={view} />}
         </aside>
       </div>
@@ -115,6 +123,11 @@ function Apart({ id, now, onTry }: { id: string; now: Snapshot; onTry: () => voi
         </>
       ) : status === "signed_out" ? (
         <h1>Sign in to go on watching</h1>
+      ) : status === "lost" ? (
+        <>
+          <h1>We cannot reach Pevok</h1>
+          <p role="status">Trying again by itself.</p>
+        </>
       ) : (
         <Loading rows={2} />
       )}
@@ -247,15 +260,33 @@ const HINT = {
   not_used: "Not used",
 } as const;
 
-function Hint({ id, view }: { id: string; view: View }) {
-  const [text, setText] = useState("");
+interface Draft {
+  text: string;
+  /** The question that was open when they began to write. */
+  question: string;
+}
+
+function Hint({
+  id,
+  view,
+  draft,
+  onDraft,
+}: {
+  id: string;
+  view: View;
+  draft: Draft;
+  onDraft: (draft: Draft) => void;
+}) {
+  const open = view.shown[view.number - 1]?.id ?? "";
   const { busy, problem, run } = useRun();
   const given = view.shown.flatMap((q) => q.hints).reverse();
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (await run(() => api.post(`/interviews/${id}/hint`, { text }))) {
-      setText("");
+    if (await run(() => api.post(`/interviews/${id}/hint`, draft))) {
+      onDraft({ text: "", question: "" });
       say("Hint sent to the AI");
+    } else {
+      onDraft({ ...draft, question: open });
     }
   }
   return (
@@ -268,15 +299,17 @@ function Hint({ id, view }: { id: string; view: View }) {
           <textarea
             aria-label="Hint"
             placeholder="Something to ask about, like: how they tested it"
-            value={text}
+            value={draft.text}
             maxLength={300}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) =>
+              onDraft({ text: e.target.value, question: draft.text ? draft.question : open })
+            }
           />
           <p className="s">
             Only the AI sees it, never the candidate. It is checked for fairness first.
           </p>
           <Problem text={problem} />
-          <Button className="b p" busy={busy} doing="Sending" disabled={!text.trim()}>
+          <Button className="b p" busy={busy} doing="Sending" disabled={!draft.text.trim()}>
             Send Hint
           </Button>
         </form>

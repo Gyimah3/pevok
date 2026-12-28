@@ -260,7 +260,10 @@ export function Room({
 
 function whoWatches(names: string[], company: string): string {
   const known = names.filter(Boolean);
-  if (!known.length) return `Someone from ${company} is watching`;
+  if (!known.length)
+    return names.length > 1
+      ? `People from ${company} are watching`
+      : `Someone from ${company} is watching`;
   if (known.length === 1 && names.length === 1) return `${known[0]} is watching`;
   if (known.length === 2 && names.length === 2) return `${known.join(" and ")} are watching`;
   return `${known[0]} and others are watching`;

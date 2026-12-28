@@ -89,6 +89,8 @@ class Watching(Line):
             async with self._sessions.begin() as db:
                 if not await still_watching(db, watcher):
                     return
+            # The page counts on this to notice a line that died without a word.
+            await self._send({"type": "here"})
 
     async def _listen(self) -> None:
         """A watcher has nothing to say here. Reading notices when they leave."""

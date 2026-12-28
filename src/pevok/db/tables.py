@@ -149,6 +149,7 @@ class Watcher(Base):
     interview_id: Mapped[UUID] = mapped_column(
         ForeignKey("interview.id", ondelete="CASCADE"), index=True
     )
+    account: Mapped[str]
     name: Mapped[str]
     """The first name the candidate sees. It may be empty."""
     last_seen_at: Mapped[datetime]

@@ -181,6 +181,8 @@ export function explain(error: unknown): string {
       return "No AI takes part in this interview, so nobody can use a hint.";
     case "no_room":
       return "There is no follow-up left for this question. Try again at the next one.";
+    case "next_question":
+      return "They are at the next question now. Send it again if it still fits.";
     case "enough_hints":
       return "Three hints is the most for one question. Try again at the next one.";
     case "account_exists":

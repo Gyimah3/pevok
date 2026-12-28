@@ -118,8 +118,6 @@ export interface LiveCard {
   /** Seconds since the connection was lost, if it is. */
   away: number | null;
   asked_for_person: boolean;
-  /** Only when the candidate was told before they agreed. */
-  may_watch: boolean;
 }
 
 export interface Settings {

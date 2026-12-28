@@ -59,7 +59,9 @@ function Card({ row, since }: { row: LiveCard; since: number }) {
         </div>
       </div>
       <div className="body">
-        <h2>{row.may_watch ? <Link href={`/hire/live/${row.id}`}>{row.name}</Link> : row.name}</h2>
+        <h2>
+          <Link href={`/hire/live/${row.id}`}>{row.name}</Link>
+        </h2>
         <p className="s">{row.title}</p>
         <Steps number={row.number} of={row.questions} />
         <div className="foot">
@@ -71,9 +73,6 @@ function Card({ row, since }: { row: LiveCard; since: number }) {
             row.asked_for_person && <span className="tag wait-for">Asked for a person</span>
           )}
         </div>
-        {!row.may_watch && (
-          <p className="s">Not open for watching, because this candidate was not told about it.</p>
-        )}
       </div>
     </article>
   );

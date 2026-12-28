@@ -89,14 +89,13 @@ const live = (id: string, name: string, more: object) => ({
   running: true,
   away: null,
   asked_for_person: false,
-  may_watch: true,
   ...more,
 });
 const LIVE = [
   live("l1", "Ama Mensah", {}),
   live("l2", "Luis Ortega", { asked_for_person: true, title: "Customer support lead" }),
   live("l3", "Noah Klein", { away: 20, running: false, questions: 50, number: 12 }),
-  live("l4", "Superlongname".repeat(9), { may_watch: false, question: "Superlong".repeat(40) }),
+  live("l4", "Superlongname".repeat(9), { question: "Superlong".repeat(40) }),
 ];
 const REQUESTS = [
   { ...PEOPLE[5], wants: "link" },

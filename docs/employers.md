@@ -34,14 +34,14 @@ A candidate can ask for a person, or for a new link when theirs has ended. Both 
 
 ## Watching live
 
-**Live** shows the interviews that are going on. Press one to watch.
+**Live** shows the interviews that are going on, if the candidate was told that someone may watch. Press one to watch.
 
 - You see the question, the time left, and the words as the candidate types them. Nothing is recorded.
 - The candidate is told before they agree, and sees "Maya is watching" while you do. They see your first name, or the company's name if you gave none.
 - **Shown** lists what the AI has found in their words. It can miss things, and it is not a score.
 - **Hint** asks the AI to bring something up. It is checked for fairness first. The AI may leave it out when the time is short or the candidate already said it. Three hints is the most for one question.
 - **Changes** lists who watched and who sent a hint.
-- To turn watching off, use **Your team may watch live** while you write the interview. Candidates invited before this existed were not told, so nobody can watch them.
+- To turn watching off, use **Your team may watch live** while you write the interview. Candidates invited before this existed were not told, so they are not on this page and nobody can watch them.
 
 ## Settings
 

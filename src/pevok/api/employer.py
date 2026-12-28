@@ -260,6 +260,8 @@ class LivePage(BaseModel):
 
 class NewHint(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    question: Annotated[Storable, Field(min_length=1, max_length=100)]
+    """The question it was written for. The candidate may have moved on meanwhile."""
     text: Annotated[
         Storable,
         BeforeValidator(lambda text: " ".join(text.split()) if isinstance(text, str) else text),
@@ -639,7 +641,7 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
     @routes.post("/interviews/{interview_id}/hint", status_code=204)
     async def hint(by: Employer, interview_id: UUID, given: NewHint) -> None:
         async with database() as db:
-            await watch.give_hint(db, interview_id, given.text, by)
+            await watch.give_hint(db, interview_id, given.question, given.text, by)
 
     @routes.get("/interviews")
     async def list_interviews(

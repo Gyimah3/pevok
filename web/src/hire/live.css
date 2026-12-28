@@ -92,9 +92,6 @@
 .livecard .foot .tag {
   margin-left: auto;
 }
-.livecard .foot + .s {
-  margin-top: 8px;
-}
 .steps {
   display: flex;
   gap: 4px;

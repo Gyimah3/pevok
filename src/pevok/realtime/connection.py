@@ -30,7 +30,7 @@ from pevok.interviews.run import (
     still_here,
     submit_answer,
 )
-from pevok.interviews.watch import watchers
+from pevok.interviews.watch import sign_of, watchers
 from pevok.realtime.line import NO_HELLO, SIGN_IN_FIRST, SIGN_OF_LIFE, Line, until_one_ends
 from pevok.realtime.messages import End, FromCandidate, Hello, NowTyping, PassOn, SendAnswer, Start
 from pevok.realtime.wake import Typing, Wake
@@ -115,8 +115,7 @@ class Connection(Line):
                 async with self._sessions() as db:
                     now = await watchers(db, interview_id)
                 if now != before:
-                    names = list(dict.fromkeys(name for _, name in now))
-                    await self._send({"type": "watched", "by": names})
+                    await self._send({"type": "watched", "by": sign_of(now)})
                     before = now
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(bell.wait(), self._settings.poll_seconds)
