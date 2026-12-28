@@ -156,9 +156,11 @@ class ChosenAI:
 
         return await first_good(models, ask, self._rest)
 
-    async def plan(self, draft: Draft, expected: str, rewrite: int | None) -> Proposal:
+    async def plan(
+        self, draft: Draft, expected: str, rewrite: int | None, guidance: str | None = None
+    ) -> Proposal:
         """Only the displayed Main receives the job. A rewrite costs one request."""
-        task = PlanningTask(draft, rewrite)
+        task = PlanningTask(draft, rewrite, guidance)
         async with self._sessions() as db:
             chosen = await choices(db, self._settings)
             if not chosen.model or chosen.model != expected:
@@ -172,7 +174,7 @@ class ChosenAI:
         key = server_key(self._settings, provider) or keys.get(provider, "")
         meter = Meter()
         try:
-            model = open_for_short_replies(expected, Proposal, self._own, key, budget=1400)
+            model = open_for_short_replies(expected, task.form, self._own, key, budget=task.budget)
             return await task.run(model, meter)
         except Refused:
             raise

@@ -25,6 +25,10 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await page.route("**/templates/*/plan", (route) => {
     const body = route.request().postDataJSON();
     calls++;
+    if (calls > 1) {
+      expect(body.rewrite).toBe(0);
+      expect(body.guidance).toContain("first step");
+    }
     if (calls === 2) return route.fulfill({ status: 409, json: { detail: "ai_busy" } });
     expect(body.model).toBe("ollama:fake");
     return route.fulfill({
@@ -44,9 +48,27 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await expect(page.getByText("Saved automatically")).toBeVisible();
   await page.reload();
   await press("Rewrite area 1");
-  await expect(page.getByText(/provider is busy/)).toBeVisible();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText(areas[0]!.question);
+  expect(calls).toBe(1);
+  await press("Make it shorter");
+  const guidance = modal.getByLabel("What should change?");
+  await expect(guidance).not.toHaveValue("");
+  await guidance.fill("Ask about the first step.");
+  await press("Suggest Rewrite");
+  await expect(modal).toContainText(/provider is busy/);
+  await expect(guidance).toHaveValue("Ask about the first step.");
+  await press("Suggest Rewrite");
+  await expect(modal).toContainText("What would you check first?");
+  await noSidewaysScroll(page);
+  await press("Keep Original");
   await expect(page.getByText(areas[0]!.question)).toBeVisible();
   await press("Rewrite area 1");
+  await guidance.fill("Focus on the first step.");
+  await press("Suggest Rewrite");
+  await press("Use This Question");
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  await page.reload();
   await expect(page.getByText("What would you check first?")).toBeVisible();
   await expect(page.getByText(areas[1]!.question)).toBeVisible();
   await press("Edit area 1");
@@ -62,5 +84,5 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await press("Approve Plan");
   await expect(page.getByText("Ready to invite")).toBeVisible();
   await expect(page.getByText("Which records would you check?")).toBeVisible();
-  expect(calls).toBe(3);
+  expect(calls).toBe(4);
 });

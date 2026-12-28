@@ -107,6 +107,8 @@ export function explain(error: unknown): string {
   if (error instanceof LinkEnded) return "This link has ended. Ask for a new one.";
   if (!(error instanceof Refused)) return "That did not work. Check your connection and try again.";
   switch (error.code) {
+    case "missing_guidance":
+      return "Describe what you want to change in this question.";
     case "missing_title":
       return "What job are you hiring for?";
     case "missing_field":

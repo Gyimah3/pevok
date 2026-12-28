@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Rewrite } from "./Rewrite";
 import { Button, say, Spinner } from "../feedback";
 import {
   api,
@@ -36,6 +37,7 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
   const model = settings.data?.model;
   const { busy, problem, run } = useRun();
   const [working, setWorking] = useState("");
+  const [rewrite, refine] = useState<number | null>(null);
   const [editing, edit] = useState<number | null>(null);
   const [preview, view] = useState<number | null>(null);
   const [reset, confirmReset] = useState(false);
@@ -55,16 +57,10 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
     60,
     Math.floor((draft.minutes / (areas.length || 3) - draft.follow_ups) * 2) / 2,
   );
-  const action = async (kind: "plan" | "approve", rewrite?: number) => {
+  const action = async (kind: "plan" | "approve") => {
     if (busy) return;
     setPlanning(true);
-    setWorking(
-      kind === "approve"
-        ? "Checking the plan"
-        : rewrite === undefined
-          ? "Drafting questions"
-          : "Rewriting question " + (rewrite + 1),
-    );
+    setWorking(kind === "approve" ? "Checking the plan" : "Drafting questions");
     try {
       await run(async () => {
         if (!(await saver.flush())) throw Error();
@@ -79,20 +75,16 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
           return;
         }
         const proposal = await api
-          .post<{ areas: Area[] }>("/templates/" + id + "/plan", { version, model, rewrite })
+          .post<{ areas: Area[] }>("/templates/" + id + "/plan", { version, model })
           .catch((error) => {
             void settings.load();
             throw error;
           });
         if (!mounted.current) return;
-        const next =
-          rewrite === undefined
-            ? proposal.areas
-            : areas.map((row, i) => (i === rewrite ? proposal.areas[0]! : row));
-        patch({ areas: next });
+        patch({ areas: proposal.areas });
         edit(null);
         if (!(await saver.flush())) throw Error();
-        say(rewrite === undefined ? "Draft ready for review" : "Question rewritten");
+        say("Draft ready for review");
       });
     } finally {
       setPlanning(false);
@@ -304,7 +296,7 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
                     className="b"
                     disabled={!model}
                     aria-label={"Rewrite area " + (i + 1)}
-                    onClick={() => void action("plan", i)}
+                    onClick={() => refine(i)}
                   >
                     Rewrite
                   </button>
@@ -391,6 +383,37 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
           )}
         </section>
       </aside>
+      {rewrite !== null && areas[rewrite] && (
+        <Rewrite
+          area={areas[rewrite]}
+          index={rewrite}
+          model={model}
+          close={() => refine(null)}
+          suggest={async (guidance) => {
+            if (!(await saver.flush())) throw Error();
+            const result = await api
+              .post<{ areas: Area[] }>("/templates/" + id + "/plan", {
+                version: saver.revision(),
+                model,
+                rewrite,
+                guidance,
+              })
+              .catch((error) => {
+                void settings.load();
+                throw error;
+              });
+            return result.areas[0]!.question;
+          }}
+          accept={(opening) => {
+            patch({
+              areas: areas.map((row, i) => (i === rewrite ? { ...row, question: opening } : row)),
+            });
+            refine(null);
+            edit(null);
+            say("Question rewritten");
+          }}
+        />
+      )}
       {question && preview !== null && (
         <Dialog title="Candidate preview" onClose={() => view(null)}>
           <p className="s">

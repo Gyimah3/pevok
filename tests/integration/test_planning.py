@@ -38,6 +38,10 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
     def reply(request):
         body = json.loads(request.body)
         bodies.append(body)
+        if len(bodies) > 1:
+            return reply_from(
+                "own", json.dumps({"question": "Which charge would you check first?"}), (100, 20)
+            )
         return reply_from("own", json.dumps({"areas": AREAS}), (100, 50))
 
     with serve(reply) as url:
@@ -85,6 +89,27 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
             assert not (await boss.get(path))["draft"]["questions"]
             draft["preparation"] = {**BRIEF, "areas": AREAS}
             current = await save(2, draft)
+            guidance = "Make it shorter and focus on the first step."
+            for invalid in (
+                {"guidance": guidance},
+                {"rewrite": 0, "guidance": " "},
+                {"rewrite": 0, "guidance": "x" * 501},
+            ):
+                assert (
+                    await boss.post(path + "/plan", version=3, model="own:planner", **invalid)
+                ).status_code in (409, 422)
+            assert len(bodies) == 1
+            suggestion = await boss.post(
+                path + "/plan", version=3, model="own:planner", rewrite=0, guidance=guidance
+            )
+            assert suggestion.is_success, suggestion.text
+            assert suggestion.json()["areas"] == [
+                {**AREAS[0], "question": "Which charge would you check first?"}
+            ]
+            sent = json.loads(bodies[-1]["messages"][-1]["content"])
+            assert sent["guidance"] == guidance
+            assert sent["original"]["question"] == AREAS[0]["question"]
+            assert (await boss.get(path))["draft"]["preparation"]["areas"] == AREAS
             assert "review_plan" in current["missing"]
             refused = await boss.post(path + "/invite", name="Sam", email="sam@example.com")
             assert refused.status_code == 409
@@ -95,7 +120,7 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
             assert sum(q["seconds"] for q in draft["questions"]) <= 12 * 60
             assert not approved.json()["missing"]
             await boss.invite(made["id"])
-            assert len(bodies) == 1
+            assert len(bodies) == 2
 
 
 @pytest.mark.parametrize(

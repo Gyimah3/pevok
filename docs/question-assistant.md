@@ -1,7 +1,7 @@
 # Interview planning
 
 The employer supplies the work, priorities, level, tone, time and follow-up limit.
-The assistant drafts three openings. A rewrite replaces one area or the entire set.
+The assistant drafts three openings. Rewrite opens a comparison dialog for a single question. Rewrite All replaces the set.
 The employer can edit and remove areas. Both AI modes require review. “Let AI run it”
 also requires a positive follow-up allowance. Both use the existing text interviewer
 once approved. There is no autonomous hiring decision.
@@ -15,14 +15,19 @@ once approved. There is no autonomous hiring decision.
    The planner never silently forwards a job to a backup. The existing live
    follow-up service has its own candidate consent and backup rules.
 3. The prompt contains the job details, priorities, constraints and previous openings.
-   For a single rewrite it includes the selected skill and omits its old wording.
+   For guided edits it also includes the original area and up to 500 characters of
+   editing guidance. The older unguided API uses the skill and skips the old wording.
    Company name, candidate records, keys and other templates stay out of the prompt.
    Employers should remove personal information from free text.
 4. The provider adapter requests structured output. Ollama receives JSON mode.
    Other adapters can use a schema or a tool response. A tool response only carries
    data. No model has access to actions. The request has a 90 second deadline and
-   asks for at most 1,400 output tokens. Failed calls count toward usage when possible.
-5. Pevok parses the same Proposal for every adapter. Each area contains a skill,
+   asks for at most 1,400 output tokens for a plan or 400 for a guided edit. Failed calls count toward usage when possible.
+5. For a guided edit, every adapter returns a single question. Pevok retains the
+   original skill, rationale, evidence and probe. Only Use This Question edits the
+   draft. Closing the dialog discards any result, including a late response.
+   Adjust Request keeps the instructions for another attempt. Guidance stays out
+   of the saved draft. For a whole plan, Pevok parses the same Proposal for every adapter. Each area contains a skill,
    rationale, opening, evidence and conditional probe. Pevok checks the count,
    rejects extra keys, repeated openings, blank fields and some sensitive prompts.
    A failure leaves saved questions alone. A person checks relevance, assumptions,
