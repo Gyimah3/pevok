@@ -114,42 +114,44 @@ function Editor({ first, ai }: { first: Template; ai: boolean }) {
   const over = total - draft.minutes;
   const empty = !used && !questions.length;
   const title = draft.title || "Untitled interview";
+  const actions = (
+    <>
+      <span
+        className={`saved${status === "failed" || status === "conflict" ? " bad" : ""}`}
+        role="status"
+      >
+        {status === "saving" && <Spinner />}
+        {status === "saved" && <Icon name="check" />}
+        <span>{STATUS[status]}</span>
+      </span>
+      <Do
+        className="b"
+        doing="Saving"
+        work={async () => {
+          if (!(await saver.flush())) return;
+          say("Saved. You can come back to it any time");
+          go("/hire/interviews");
+        }}
+      >
+        Save and Close
+      </Do>
+      <Button
+        className="b p"
+        busy={busy && !deleting}
+        doing="Saving first"
+        onClick={() =>
+          void run(async () => {
+            if (await saver.flush()) setInviting(true);
+          })
+        }
+      >
+        Invite Candidate
+      </Button>
+    </>
+  );
   return (
-    <Page path={[["Interviews", "/hire/interviews"], [title]]}>
-      <div className="head">
-        <h1>{title}</h1>
-        <span
-          className={`saved${status === "failed" || status === "conflict" ? " bad" : ""}`}
-          role="status"
-        >
-          {status === "saving" && <Spinner />}
-          {status === "saved" && <Icon name="check" />}
-          <span>{STATUS[status]}</span>
-        </span>
-        <Do
-          className="b"
-          doing="Saving"
-          work={async () => {
-            if (!(await saver.flush())) return;
-            say("Saved. You can come back to it any time");
-            go("/hire/interviews");
-          }}
-        >
-          Save and Close
-        </Do>
-        <Button
-          className="b p"
-          busy={busy && !deleting}
-          doing="Saving first"
-          onClick={() =>
-            void run(async () => {
-              if (await saver.flush()) setInviting(true);
-            })
-          }
-        >
-          Invite Candidate
-        </Button>
-      </div>
+    <Page path={[["Interviews", "/hire/interviews"], [title]]} actions={actions}>
+      <h1>{title}</h1>
       {empty ? (
         <Choices
           label="How to start"
@@ -325,7 +327,7 @@ function Editor({ first, ai }: { first: Template; ai: boolean }) {
                   ))}
                 </ul>
               ) : (
-                <p className="m">Everything a candidate needs is here.</p>
+                <p className="m">Everything a candidate needs is here. Press Invite Candidate.</p>
               )}
             </section>
           </aside>

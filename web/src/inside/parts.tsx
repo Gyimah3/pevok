@@ -101,22 +101,28 @@ export const Do = ({ work, ...rest }: ComponentProps<typeof PlainDo>) => (
 export function Page({
   path,
   className = "",
+  actions,
   children,
 }: {
   path: [name: string, href?: string][];
   className?: string;
+  /** Stays in sight however far the page is scrolled. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <>
-      <nav className="crumbs" aria-label="Where you are">
-        {path.map(([name, href], i) => (
-          <Fragment key={i}>
-            {i > 0 && <s aria-hidden="true">/</s>}
-            {href ? <Link href={href}>{name}</Link> : <b aria-current="page">{name}</b>}
-          </Fragment>
-        ))}
-      </nav>
+      <div className="crumbs">
+        <nav aria-label="Where you are">
+          {path.map(([name, href], i) => (
+            <Fragment key={i}>
+              {i > 0 && <s aria-hidden="true">/</s>}
+              {href ? <Link href={href}>{name}</Link> : <b aria-current="page">{name}</b>}
+            </Fragment>
+          ))}
+        </nav>
+        {actions && <div className="acts">{actions}</div>}
+      </div>
       <div className={`page ${className}`}>{children}</div>
     </>
   );

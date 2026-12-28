@@ -120,6 +120,30 @@ test("a draft survives a reload, a move and a lost connection", async ({ page, c
   await expect(page.getByText(`${title} two`)).toHaveCount(0);
 });
 
+test("what to press next stays in sight on a long interview", async ({ page }, info) => {
+  await employer(page);
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  await page.getByLabel("Job title").fill("Backend Engineer");
+  const next = [
+    page.getByText("Saved automatically"),
+    page.getByRole("button", { name: "Save and Close" }),
+    page.getByRole("button", { name: "Invite Candidate" }),
+  ];
+  for (const one of next) await expect(one).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("next-top.png") });
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
+  for (const one of next) await expect(one).toBeInViewport({ ratio: 1 });
+  // And they must not lie over the last thing on the page.
+  const last = (await page.locator(".page").locator("button, p, li").last().boundingBox())!;
+  const bar = (await next[2]!.boundingBox())!;
+  expect(last.y + last.height <= bar.y || last.y >= bar.y + bar.height).toBe(true);
+  await page.screenshot({ path: info.outputPath("next-end.png") });
+  await noSidewaysScroll(page);
+  await next[2]!.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("two tabs cannot overwrite each other", async ({ page, context }) => {
   await employer(page);
   await prepare(page, unique("Writer"));
@@ -717,7 +741,9 @@ test("the first employer names the company, and candidates see its logo", async 
     .getByRole("button", { name: /^Add: / })
     .first()
     .click();
-  await expect(page.getByText("Everything a candidate needs is here.")).toBeVisible();
+  await expect(
+    page.getByText("Everything a candidate needs is here. Press Invite Candidate."),
+  ).toBeVisible();
   const link = await inviteSomeone(page, "Sam");
   await page.getByRole("button", { name: "Save and Close" }).click();
   await expect(page.getByRole("heading", { name: "Interviews", exact: true })).toBeVisible();
