@@ -32,6 +32,7 @@ from pevok.events.changes import CANDIDATE
 from pevok.interviews.access import agree, ask_for_person, ask_new_link, find_open_interview
 from pevok.interviews.company import choices, logo_for
 from pevok.interviews.conductor import Plan, Progress
+from pevok.interviews.evidence import points
 from pevok.interviews.hiring import record_of
 from pevok.interviews.privacy import copy_for_candidate, delete_interview
 
@@ -114,7 +115,7 @@ def candidate_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> AP
             company=plan.company,
             minutes=round(plan.seconds / 60),
             questions=len(plan.questions),
-            checks=[q.looking_for for q in plan.questions],
+            checks=[point for q in plan.questions for point in points(q.looking_for)],
             ai=ai.companies(chosen) if row.agreed_at is None else row.agreed_ai,
             status=status if status in ("ready", "finished") else "started",
             agreed=row.agreed_at is not None,

@@ -19,9 +19,9 @@ _WORD = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]|[^\W_\u3040-\u30ff\u3400-\u9ff
 
 
 def points(text: str) -> tuple[str, ...]:
-    """What the employer is looking for: one point on each line, or between semicolons."""
+    """What the employer is looking for: one point on each line."""
     found: list[str] = []
-    for part in re.split(r"[\n;]+", text):
+    for part in text.split("\n"):
         point = part.strip().lstrip("-*•").strip()
         if point and point not in found:
             found.append(point)

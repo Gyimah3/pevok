@@ -336,7 +336,9 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
                       ),
                   )}
                   {q.state !== "answered" && <p className="aside">{NO_ANSWER[q.state]}</p>}
-                  <p className="s">A good answer shows: {q.looking_for}</p>
+                  <p className="s">
+                    A good answer shows: {q.looking_for.split("\n").filter(Boolean).join(" · ")}
+                  </p>
                 </section>
               ))}
             </div>

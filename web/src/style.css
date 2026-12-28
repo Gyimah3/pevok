@@ -427,6 +427,58 @@ small {
   outline-offset: -1px;
   border-color: transparent;
 }
+/* A list that types like a note: one box, one thing on each line */
+.points ol {
+  border: 1px solid var(--field);
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.points ol:focus-within {
+  outline: 2px solid var(--vio);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+.points li {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 14px;
+}
+.points li + li {
+  border-top: 1px solid var(--line);
+}
+.points .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 19px;
+  border-radius: 50%;
+  background: var(--vio);
+}
+.points li textarea {
+  flex: 1;
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 0;
+  outline: 0;
+  background: none;
+  resize: none;
+}
+.points li .b.i {
+  margin: 2px 3px 2px 0;
+}
+.points .onemore {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-height: 44px;
+  margin-left: -6px;
+  border-radius: var(--r3);
+  color: var(--ink2);
+}
+.points .onemore:hover {
+  color: var(--ink);
+}
 .ck {
   display: flex;
   align-items: center;

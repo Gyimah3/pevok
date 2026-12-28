@@ -18,6 +18,7 @@ import { DeleteDraft, gapText, Invite } from "./Invite";
 import { Choices, Do, go, None, Page, Problem, Section, useRun } from "./parts";
 import { Assistant } from "./Assistant";
 import { KINDS } from "./ready";
+import { Points } from "./Points";
 import { Saver, type SaveStatus } from "./saver";
 
 const STATUS: Record<SaveStatus, string> = {
@@ -455,14 +456,14 @@ function ReadyOnes({
               <span className="sp">
                 <b>{words}</b>
                 <small>
-                  {about}. {shows}
+                  {about}. {shows.join(". ")}
                 </small>
               </span>
               <button
                 className="b"
                 disabled={there || full}
                 aria-label={there ? undefined : `Add: ${words}`}
-                onClick={() => onAdd(words, shows)}
+                onClick={() => onAdd(words, shows.join("\n"))}
               >
                 {there ? "Added" : "Add"}
               </button>
@@ -561,16 +562,11 @@ function Question({
               onChange={(e) => onEdit({ text: e.target.value })}
             />
           </label>
-          <label className="f">
-            What a good answer shows
-            <textarea
-              rows={2}
-              value={q.looking_for}
-              maxLength={2000}
-              onChange={(e) => onEdit({ looking_for: e.target.value })}
-            />
-            <small>Candidates can read this before they start.</small>
-          </label>
+          <Points
+            text={q.looking_for}
+            followUps={followUps}
+            onEdit={(looking_for) => onEdit({ looking_for })}
+          />
           {followUps && (
             <label className="f">
               What a follow-up should ask about (optional)

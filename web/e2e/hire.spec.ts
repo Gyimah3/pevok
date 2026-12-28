@@ -28,7 +28,7 @@ async function prepare(page: Page, title: string) {
   ]) {
     await page.getByRole("button", { name: "Add Question" }).click();
     await page.getByLabel("Question", { exact: true }).fill(text!);
-    await page.getByLabel("What a good answer shows").fill(aim!);
+    await page.getByLabel("Point 1", { exact: true }).fill(aim!);
   }
   await expect(page.getByText("Saved automatically")).toBeVisible();
 }
@@ -965,4 +965,42 @@ test("HR checks AI before inviting and keeps form details on billing failure", a
   await link.click();
   await expect(page.getByLabel("Private link")).toBeVisible();
   expect(calls).toBe(2);
+});
+
+test("what a good answer shows is a list of points", async ({ page }, info) => {
+  await employer(page);
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  await page.getByLabel("Job title").fill(unique("Nurse"));
+  await page.getByRole("button", { name: "Add Question" }).click();
+  await page
+    .getByLabel("Question", { exact: true })
+    .fill("Tell me about a time a patient's condition changed.");
+  await page.getByLabel("Point 1", { exact: true }).fill("What they noticed");
+  await page.getByLabel("Point 1", { exact: true }).press("Enter");
+  await expect(page.getByLabel("Point 2", { exact: true })).toBeFocused();
+  await page
+    .getByLabel("Point 2", { exact: true })
+    .fill("What they did about it\n- How they knew it helped");
+  await expect(page.getByLabel("Point 3", { exact: true })).toHaveValue("How they knew it helped");
+  await expect(page.getByLabel("Point 3", { exact: true })).toBeFocused();
+  for (const mode of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.screenshot({ path: info.outputPath(`points-${mode}.png`), fullPage: true });
+  }
+  await noSidewaysScroll(page);
+
+  await page.getByRole("button", { name: "Add Point" }).click();
+  await page.getByLabel("Point 4", { exact: true }).press("Backspace");
+  await expect(page.getByLabel("Point 4", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Point 3", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Remove point 2" }).click();
+  await expect(page.getByLabel("Point 2", { exact: true })).toHaveValue("How they knew it helped");
+  for (let n = 3; n <= 6; n++) await page.getByRole("button", { name: "Add Point" }).click();
+  await expect(page.getByRole("button", { name: "Add Point" })).toHaveCount(0);
+
+  await expect(page.getByText("Saved automatically")).toBeVisible({ timeout: 10_000 });
+  await page.reload();
+  await page.getByRole("button", { name: /Tell me about a time/ }).click();
+  await expect(page.getByLabel("Point 1", { exact: true })).toHaveValue("What they noticed");
+  await expect(page.getByLabel("Point 2", { exact: true })).toHaveValue("How they knew it helped");
 });

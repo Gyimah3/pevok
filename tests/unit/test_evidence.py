@@ -65,10 +65,10 @@ def test_it_stays_fast_on_the_longest_answer() -> None:
 
 
 def test_each_line_is_one_point() -> None:
-    assert points("the cause\n- what they did; how they checked\n\n* the cause ") == (
+    assert points("the cause\n- what they did\n how they checked; and why\n\n* the cause ") == (
         "the cause",
         "what they did",
-        "how they checked",
+        "how they checked; and why",
     )
     assert points("Explain the cause, and the check.") == ("Explain the cause, and the check.",)
     assert len(points("\n".join(f"point {i}" for i in range(20)))) == 6

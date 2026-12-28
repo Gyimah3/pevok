@@ -9,7 +9,7 @@ people who hesitated for proof they had already given.
 
 ## Now
 
-- What the employer looks for is a list of points, one on each line (or between semicolons).
+- What the employer looks for is a list of points, one on each line.
 - For each point the lead copies the candidate's words that show it, and writes one question. Its
   reply has no field for a decision, a score or a verdict.
 - `evidence.py` looks for those words in the answer. Words nobody said count for nothing. It allows
@@ -24,7 +24,7 @@ people who hesitated for proof they had already given.
 
 - A quote shows that someone said it, not that it is true.
 - If the employer writes everything in one sentence, that is one point, and half an answer passes.
-  The interview page must help them write a list before this can go live.
+  So the interview page asks for a list.
 - The wording checks are for English. Other languages have only the instructions to the AI.
 
 ## Try it
