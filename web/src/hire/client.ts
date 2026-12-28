@@ -68,11 +68,21 @@ export interface Report extends Candidate {
     said: { asked: string; answer: string | null; follow_up: boolean }[];
   }[];
   decision: { forward: boolean; message: string; by: string; at: string } | null;
+  delete_at: string | null;
 }
 
 export interface Overview {
   counts: Record<Show, number>;
   requests: { id: string; name: string; email: string; title: string; wants: "person" | "link" }[];
+}
+
+export interface Change {
+  at: string;
+  by: string;
+  action: string;
+  about: string;
+  name: string | null;
+  interview_id: string | null;
 }
 
 export interface Page<T> {

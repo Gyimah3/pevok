@@ -20,6 +20,8 @@ export interface Info extends Who {
   email: string;
   /** Empty until a person decided and the candidate is signed in. */
   decision: { forward: boolean; message: string } | null;
+  /** Answers are deleted this many days after the end. Empty when nobody set a day. */
+  keep_days: number | null;
 }
 
 export interface Authenticator {
@@ -74,6 +76,17 @@ export class Api {
 
 export const candidateApi = (key: string) =>
   new Api("/api/candidate", { Authorization: `Bearer ${key}` });
+
+/** Saves something as a file on this device. */
+export function download(name: string, content: object) {
+  const file = new Blob([JSON.stringify(content, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  // Give the browser time to start before the address goes away.
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
 
 const minutes = (seconds: number) =>
   seconds <= 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`;

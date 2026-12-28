@@ -20,6 +20,7 @@ async def new_interview(
     email: str,
     name: str = "",
     template_id: UUID | None = None,
+    keep_days: int | None = None,
 ) -> tuple[UUID, str]:
     """Returns the interview and its key. The key cannot be read again later."""
     key = new_key()
@@ -28,6 +29,7 @@ async def new_interview(
         email=clean_email(email),
         name=name,
         template_id=template_id,
+        keep_days=keep_days,
         key_fingerprint=fingerprint(key),
         plan=plan.model_dump(mode="json"),
         expires_at=datetime.now(UTC) + open_for,

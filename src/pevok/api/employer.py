@@ -7,7 +7,7 @@ session cookie cannot be used from there. Everything about candidates needs a fu
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
@@ -31,8 +31,9 @@ from pevok.core.email import clean_email
 from pevok.core.text import Storable
 from pevok.db.engine import Sessions
 from pevok.db.query import BadQuery, Page, Query
-from pevok.db.tables import Base, Interview, Template
-from pevok.interviews import hiring, templates
+from pevok.db.tables import Base, Change, Interview, Template
+from pevok.events.changes import note
+from pevok.interviews import hiring, privacy, templates
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.report import QuestionReport, conversation
 from pevok.interviews.run import Refused
@@ -152,6 +153,23 @@ class Report(InterviewRow):
     ended_early: bool
     questions: list[QuestionReport]
     decision: Decision | None
+    delete_at: datetime | None
+    """When it goes away by itself, if it does."""
+
+
+class ChangeRow(BaseModel):
+    at: datetime
+    by: str
+    action: str
+    about: str
+    name: str | None
+    interview_id: UUID | None
+    """Only while the candidate still exists."""
+
+
+class ChangePage(BaseModel):
+    rows: list[ChangeRow]
+    next: str | None
 
 
 def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
@@ -298,9 +316,9 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         return TemplatePage(rows=rows, next=page.next)
 
     @routes.post("/templates")
-    async def new_template(_: Employer) -> TemplateView:
+    async def new_template(by: Employer) -> TemplateView:
         async with database() as db:
-            return await shown(db, await templates.new_template(db))
+            return await shown(db, await templates.new_template(db, by))
 
     @routes.get("/templates/{template_id}")
     async def read_template(_: Employer, template_id: UUID) -> TemplateView:
@@ -308,15 +326,15 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             return await shown(db, await templates.find_template(db, template_id))
 
     @routes.put("/templates/{template_id}")
-    async def save_template(_: Employer, template_id: UUID, given: SaveTemplate) -> TemplateView:
+    async def save_template(by: Employer, template_id: UUID, given: SaveTemplate) -> TemplateView:
         async with database() as db:
-            row = await templates.save_template(db, template_id, given.version, given.draft)
+            row = await templates.save_template(db, template_id, given.version, given.draft, by)
             return await shown(db, row)
 
     @routes.delete("/templates/{template_id}")
-    async def delete_template(_: Employer, template_id: UUID) -> None:
+    async def delete_template(by: Employer, template_id: UUID) -> None:
         async with database() as db:
-            await templates.delete_template(db, template_id)
+            await templates.delete_template(db, template_id, by)
 
     # Candidates
 
@@ -337,11 +355,17 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         )
 
     @routes.post("/templates/{template_id}/invite")
-    async def invite(_: Employer, template_id: UUID, given: Invitation) -> Invited:
+    async def invite(by: Employer, template_id: UUID, given: Invitation) -> Invited:
         open_for = timedelta(days=given.days)
         async with database() as db:
             interview_id, key = await hiring.invite(
-                db, template_id, given.name.strip(), given.email, open_for
+                db,
+                template_id,
+                given.name.strip(),
+                given.email,
+                open_for,
+                settings.keep_days,
+                by,
             )
         return Invited(id=interview_id, link=link_of(key))
 
@@ -400,29 +424,61 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             ended_early=any(e.kind == "finished" and e.data["early"] for e in events),
             questions=conversation(Plan.model_validate(row.plan), events),
             decision=decision,
+            delete_at=privacy.delete_at(row),
         )
 
     @routes.post("/interviews/{interview_id}/link")
-    async def new_link(_: Employer, interview_id: UUID, given: NewLink) -> Link:
+    async def new_link(by: Employer, interview_id: UUID, given: NewLink) -> Link:
         async with database() as db:
-            key = await hiring.new_link(db, interview_id, timedelta(days=given.days))
+            key = await hiring.new_link(db, interview_id, timedelta(days=given.days), by)
         return Link(link=link_of(key))
 
     @routes.post("/interviews/{interview_id}/end-link")
-    async def end_link(_: Employer, interview_id: UUID) -> None:
+    async def end_link(by: Employer, interview_id: UUID) -> None:
         async with database() as db:
-            await hiring.end_link(db, interview_id)
+            await hiring.end_link(db, interview_id, by)
 
     @routes.post("/interviews/{interview_id}/arranged")
-    async def arranged(_: Employer, interview_id: UUID) -> None:
+    async def arranged(by: Employer, interview_id: UUID) -> None:
         async with database() as db:
-            await hiring.person_arranged(db, interview_id)
+            await hiring.person_arranged(db, interview_id, by)
 
     @routes.post("/interviews/{interview_id}/decision")
     async def decide(email: Employer, interview_id: UUID, given: NewDecision) -> Report:
         async with database() as db:
             await hiring.decide(db, interview_id, given.forward, given.message.strip(), email)
         return await read_interview(email, interview_id)
+
+    @routes.post("/interviews/{interview_id}/export")
+    async def export(by: Employer, interview_id: UUID) -> dict[str, Any]:
+        async with database() as db:
+            row = await hiring.find_interview(db, interview_id)
+            events = await hiring.record_of(db, interview_id)
+            note(db, by, "exported", interview_id, row.plan.get("title", ""))
+            return privacy.copy_for_employer(row, events)
+
+    @routes.delete("/interviews/{interview_id}")
+    async def delete_interview(by: Employer, interview_id: UUID) -> None:
+        async with database() as db:
+            await privacy.delete_interview(db, interview_id, by)
+
+    @routes.get("/changes")
+    async def changes(_: Employer, after: str | None = None) -> ChangePage:
+        async with sessions() as db:
+            page = await _page(Query(Change).order_by("-id"), db, after)
+            lines = await hiring.describe(db, page.rows)
+        rows = [
+            ChangeRow(
+                at=line.change.at,
+                by=line.change.by,
+                action=line.change.action,
+                about=line.title,
+                name=line.name,
+                interview_id=line.change.subject_id if line.name else None,
+            )
+            for line in lines
+        ]
+        return ChangePage(rows=rows, next=page.next)
 
     return routes
 

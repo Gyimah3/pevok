@@ -10,3 +10,5 @@ dist/
 results/private/
 .DS_Store
 !.env.example
+install/*.env
+install/*.sql

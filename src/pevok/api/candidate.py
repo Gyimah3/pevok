@@ -4,12 +4,13 @@ The key says which interview. The session cookie says the right person is asking
 needed every time, so another website cannot use the cookie alone.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts.accounts import SESSION, Accounts, Refused, Stage, state
 from pevok.api.sign_in import (
@@ -24,8 +25,11 @@ from pevok.api.sign_in import (
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
+from pevok.events.changes import CANDIDATE
 from pevok.interviews.access import agree, ask_for_person, ask_new_link, find_open_interview
 from pevok.interviews.conductor import Plan, Progress
+from pevok.interviews.hiring import record_of
+from pevok.interviews.privacy import copy_for_candidate, delete_interview
 
 bearer = HTTPBearer(auto_error=False)
 Token = Annotated[str | None, Cookie(alias=SESSION)]
@@ -51,6 +55,8 @@ class Info(BaseModel):
     email: str
     account: Stage
     signed_in: bool
+    keep_days: int | None
+    """Answers are deleted this long after the end. None means nobody set a day."""
     decision: Decision | None
     """Only for the signed-in candidate. The link alone does not show it."""
 
@@ -98,6 +104,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             account=stage,
             signed_in=signed_in,
             decision=decision,
+            keep_days=row.keep_days,
         )
 
     @routes.get("")
@@ -124,6 +131,27 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         async with sessions.begin() as db:
             await ask_for_person(db, candidate)
         return await info(candidate, token)
+
+    async def only_theirs(db: AsyncSession, candidate: UUID, token: str | None) -> Interview:
+        row = await db.get_one(Interview, candidate)
+        if await state(db, "candidate", row.email, token) != ("ready", True):
+            raise refusal(Refused("sign_in_first"))
+        return row
+
+    @routes.post("/export")
+    async def export(candidate: Candidate, token: Token = None) -> dict[str, Any]:
+        async with sessions() as db:
+            row = await only_theirs(db, candidate, token)
+            if Progress.model_validate(row.progress).status != "finished":
+                # The copy holds every question, so it would show them early.
+                raise refusal(Refused("not_finished"))
+            return copy_for_candidate(row, await record_of(db, candidate))
+
+    @routes.post("/delete", status_code=204)
+    async def delete(candidate: Candidate, token: Token = None) -> None:
+        async with sessions.begin() as db:
+            await only_theirs(db, candidate, token)
+            await delete_interview(db, candidate, CANDIDATE)
 
     @routes.post("/account")
     async def create(candidate: Candidate, new: NewAccount, response: Response) -> Info:

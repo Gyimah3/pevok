@@ -4,6 +4,7 @@ import { LinkEnded } from "../api";
 import { Icon, Notice } from "../parts";
 import { Builder } from "./Builder";
 import { Candidates, ReportPage } from "./Candidates";
+import { Changes } from "./Changes";
 import { api, setupApi, SIGNED_OUT, useLoad, type Me, type Overview } from "./client";
 import { Interviews } from "./Interviews";
 import { go, Link, usePath } from "./parts";
@@ -110,10 +111,11 @@ function Workspace({ me, onSignOut }: { me: Me; onSignOut: (me: Me) => void }) {
     page = <ReportPage key={id} id={id} onChange={() => void reload()} />;
   else if (section === "candidates")
     page = <Candidates overview={overview.data} onChange={() => void reload()} />;
+  else if (section === "changes") page = <Changes />;
   else if (section === "interviews" && id) page = <Builder key={id} id={id} ai={me.ai} />;
   else page = <Interviews overview={overview.data} onChange={() => void reload()} />;
 
-  const here = section === "candidates" ? "candidates" : "interviews";
+  const here = section === "candidates" || section === "changes" ? section : "interviews";
   return (
     <>
       <aside className="side">
@@ -129,6 +131,10 @@ function Workspace({ me, onSignOut }: { me: Me; onSignOut: (me: Me) => void }) {
             {!!overview.data?.counts.review && (
               <i title="To review">{overview.data.counts.review}</i>
             )}
+          </Link>
+          <Link href="/hire/changes" aria-current={here === "changes" ? "page" : undefined}>
+            <Icon name="clock" />
+            Changes
           </Link>
         </nav>
         <span className="sp" />

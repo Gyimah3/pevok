@@ -142,7 +142,9 @@ def handlers(
     async def next_step(job: dict[str, Any]) -> None:
         interview_id, turn = UUID(job["interview_id"]), job["turn"]
         async with sessions() as db:
-            row = await db.get_one(Interview, interview_id)
+            row = await db.get(Interview, interview_id)
+            if row is None:
+                return  # It was deleted.
             plan, progress = _read(row)
             exchange = await _exchange(db, interview_id, plan.questions[progress.question].id)
         if progress.status != "thinking" or progress.turn != turn:
@@ -159,6 +161,8 @@ def handlers(
                 failed = True
 
         async with sessions.begin() as db:
+            if await db.get(Interview, interview_id, with_for_update=True) is None:
+                return
             row, plan, progress, now = await _lock(db, interview_id)
             if progress.status != "thinking" or progress.turn != turn:
                 return
@@ -167,8 +171,11 @@ def handlers(
             await _apply(db, row, *conductor.move_on(plan, progress, now, words))
 
     async def time_up(job: dict[str, Any]) -> None:
+        interview_id = UUID(job["interview_id"])
         async with sessions.begin() as db:
-            row, plan, progress, now = await _lock(db, UUID(job["interview_id"]))
+            if await db.get(Interview, interview_id, with_for_update=True) is None:
+                return  # It was deleted.
+            row, plan, progress, now = await _lock(db, interview_id)
             seen, turn = row.last_seen_at, job["turn"]
             after, actions = conductor.time_up(plan, progress, turn, now, seen)
             if not actions and progress.status == "asking" and progress.turn == turn:

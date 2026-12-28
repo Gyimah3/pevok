@@ -4,7 +4,17 @@ An open source AI interviewer that shows its proof: every score comes with the c
 
 **Status: early foundation.** A candidate can take a whole text interview in the browser. Employers can write questions, invite people, read the answers and decide. Scoring is not proven yet, so do not use it for real hiring. See [the phases](docs/phases.md).
 
-## Start
+## Install
+
+With Docker running:
+
+```sh
+./install/start.sh you@example.com
+```
+
+It prints the link that creates your account. See [installing and sharing](docs/install.md).
+
+## Work on the code
 
 You need [uv](https://docs.astral.sh/uv/), Node 22 or newer, Docker and Make.
 
@@ -23,6 +33,7 @@ make e2e      # take real interviews in a real browser
 - [The live connection](docs/live-connection.md)
 - [The employer's side](docs/employers.md)
 - [Accounts](docs/accounts.md)
+- [Installing and sharing](docs/install.md)
 - [Asking the database](docs/queries.md)
 - [Why we chose this](docs/decisions/)
 - [How to contribute](CONTRIBUTING.md)

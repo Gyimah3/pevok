@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { download } from "../api";
 import { Icon, plural } from "../parts";
 import {
   api,
@@ -12,7 +13,7 @@ import {
 } from "./client";
 import { Pages, Requests } from "./Interviews";
 import { NewLink } from "./NewLink";
-import { Dialog, Link, Problem, useRun } from "./parts";
+import { Dialog, go, Link, Problem, useRun } from "./parts";
 
 const TABS: [Show, string][] = [
   ["all", "All"],
@@ -94,6 +95,7 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
   const { data: c, problem, load } = useLoad<Report>(`/interviews/${id}`);
   const [deciding, setDeciding] = useState<boolean | null>(null);
   const [linking, setLinking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const { busy, problem: failed, run } = useRun();
   const changed = () => {
     void load();
@@ -212,6 +214,53 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
           )}
         </>
       )}
+      {c && (
+        <div className="row said">
+          <p className="s sp">
+            {c.delete_at
+              ? `Pevok deletes this candidate on ${when(c.delete_at)}.`
+              : "Kept until someone deletes it."}
+          </p>
+          <button
+            className="b"
+            disabled={busy}
+            onClick={() =>
+              void run(async () =>
+                download(`${c.name}.json`, await api.post<object>(`/interviews/${id}/export`)),
+              )
+            }
+          >
+            Download Copy
+          </button>
+          <button className="b g" onClick={() => setDeleting(true)}>
+            Delete Candidate
+          </button>
+        </div>
+      )}
+      {c && deleting && (
+        <Dialog title={`Delete ${c.name}?`} onClose={() => setDeleting(false)}>
+          <p>
+            This removes their answers, your decision and their link for everyone. Their account
+            goes too, unless they have another interview. It cannot be undone.
+          </p>
+          <Problem text={failed} />
+          <div>
+            <button
+              className="b p"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await api.remove(`/interviews/${id}`);
+                  go("/hire/candidates");
+                  onChange();
+                })
+              }
+            >
+              Delete for Good
+            </button>
+          </div>
+        </Dialog>
+      )}
       {c && deciding !== null && (
         <Decide
           candidate={c}
@@ -293,8 +342,9 @@ function Decide({
           />
         </label>
         <p className="s">
-          They see this on their link after signing in, for at least 30 days. Pevok does not send
-          emails yet, so tell them to look.
+          They see this on their link after signing in,{" "}
+          {candidate.delete_at ? `until ${when(candidate.delete_at)}` : "for at least 30 days"}.
+          Pevok does not send emails yet, so tell them to look.
         </p>
         <Problem text={problem} />
         <div>

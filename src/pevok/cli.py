@@ -42,7 +42,9 @@ async def _work(settings: Settings, tasks: int) -> None:
 async def _new_interview(settings: Settings, plan: Plan, hours: float, email: str) -> None:
     engine = make_engine(settings.database_url)
     async with async_sessionmaker(engine).begin() as db:
-        interview_id, key = await new_interview(db, plan, timedelta(hours=hours), email)
+        interview_id, key = await new_interview(
+            db, plan, timedelta(hours=hours), email, keep_days=settings.keep_days
+        )
     await engine.dispose()
     print(f"interview {interview_id}\nlink      {settings.public_url}/interview#{key}")
 

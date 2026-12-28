@@ -1,0 +1,46 @@
+# Installing and sharing
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/). On Windows, run this inside WSL.
+
+```sh
+./install/start.sh you@example.com
+```
+
+This builds Pevok, starts it with its database, and prints the link that creates your employer account. Pevok then runs on http://127.0.0.1:8700/hire, and only this computer can open it.
+
+Run `./install/start.sh` again after changing a setting or updating the code. It keeps your data and passwords.
+
+## Settings
+
+The first run makes `install/.env`. Keep a safe copy: without its secret key, nobody can sign in with their authenticator app.
+
+| Setting | What it does |
+|---|---|
+| `PEVOK_PORT` | where Pevok opens on this computer |
+| `PEVOK_KEEP_DAYS` | deletes each new candidate this many days after their interview |
+| `PEVOK_PUBLIC_URL` | the address in the links you send |
+| `NGROK_AUTHTOKEN` | turns on sharing |
+
+For follow-up questions, put `PEVOK_MODEL=provider:model` and that provider's key in `install/ai.env`. Answers are then sent to that provider, and candidates are told so.
+
+## Share it with ngrok
+
+Candidates elsewhere cannot open an address on your computer. [ngrok](https://ngrok.com) gives you one they can.
+
+1. Make an ngrok account. Copy your token and your fixed address from its dashboard.
+2. Put both in `install/.env` as `NGROK_AUTHTOKEN` and `PEVOK_PUBLIC_URL`.
+3. Run `./install/start.sh`.
+
+**Everything passes through ngrok.** ngrok opens the encryption on its servers before passing the traffic on, so passwords and answers go through a company you must trust. Pevok tells candidates this when your address has "ngrok" in it. If you use your own domain with ngrok, tell them yourself.
+
+Pevok must stay running and your computer awake while people are interviewing. To stop sharing, empty `NGROK_AUTHTOKEN` and run the script again.
+
+## Back up, stop, remove
+
+Run these inside `install`:
+
+```sh
+docker compose exec -T db pg_dump -U pevok pevok > pevok-backup.sql   # holds candidates' answers
+docker compose --profile share down                                  # stop, and keep the data
+docker compose --profile share down --volumes                        # delete everything for good
+```

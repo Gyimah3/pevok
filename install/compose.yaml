@@ -1,0 +1,57 @@
+# Pevok for real use. Start it with ./install/start.sh, which also makes the passwords.
+name: pevok
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: install/Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    env_file:
+      - path: ai.env # The AI model and its key, if you use one.
+        required: false
+    environment:
+      PEVOK_DATABASE_URL: postgresql+asyncpg://pevok:${PEVOK_DB_PASSWORD:?Run install/start.sh}@db/pevok
+      PEVOK_SECRET_KEY: ${PEVOK_SECRET_KEY:?Run install/start.sh}
+      PEVOK_PUBLIC_URL: ${PEVOK_PUBLIC_URL:-http://127.0.0.1:${PEVOK_PORT:-8700}}
+      PEVOK_ALLOWED_ORIGINS: "[]"
+      PEVOK_KEEP_DAYS: ${PEVOK_KEEP_DAYS:-}
+    ports: ["127.0.0.1:${PEVOK_PORT:-8700}:8700"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8700/health/ready"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+  db: # Only the app can reach it.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: pevok
+      POSTGRES_DB: pevok
+      POSTGRES_PASSWORD: ${PEVOK_DB_PASSWORD:?Run install/start.sh}
+    volumes: ["db:/var/lib/postgresql/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pevok"]
+      interval: 2s
+      retries: 30
+
+  ngrok: # Only runs when NGROK_AUTHTOKEN is set. Everything passes through ngrok.
+    image: ngrok/ngrok:3-alpine
+    profiles: [share]
+    depends_on:
+      app: { condition: service_healthy }
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    # Without inspect=false, ngrok would keep a copy of every request in its own page.
+    command: ["http", "app:8700", "--url=${PEVOK_PUBLIC_URL:-}", "--inspect=false", "--log=stdout"]
+    restart: unless-stopped
+
+volumes:
+  db:

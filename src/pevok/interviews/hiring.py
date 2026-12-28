@@ -1,8 +1,8 @@
 """What an employer does with candidates: invite, give a new link, and decide."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.keys import fingerprint, new_key
 from pevok.db.query import Query
-from pevok.db.tables import Event, Interview
+from pevok.db.tables import Base, Change, Event, Interview, Template
+from pevok.events.changes import note
 from pevok.events.log import append
 from pevok.interviews.access import new_interview
 from pevok.interviews.run import Refused
@@ -41,15 +42,23 @@ def stage_of(row: Interview) -> Stage:
 
 
 async def invite(
-    db: AsyncSession, template_id: UUID, name: str, email: str, open_for: timedelta
+    db: AsyncSession,
+    template_id: UUID,
+    name: str,
+    email: str,
+    open_for: timedelta,
+    keep_days: int | None,
+    by: str,
 ) -> tuple[UUID, str]:
     """Returns the interview and the key of its link."""
     row = await find_template(db, template_id, lock=True)
     plan = plan_of(Draft.model_validate(row.draft))
-    return await new_interview(db, plan, open_for, email, name, template_id)
+    made = await new_interview(db, plan, open_for, email, name, template_id, keep_days)
+    note(db, by, "invited", made[0], plan.title)
+    return made
 
 
-async def new_link(db: AsyncSession, interview_id: UUID, open_for: timedelta) -> str:
+async def new_link(db: AsyncSession, interview_id: UUID, open_for: timedelta, by: str) -> str:
     """Returns a new key. The old link stops working at once."""
     row = await _lock(db, interview_id)
     key = new_key()
@@ -57,22 +66,25 @@ async def new_link(db: AsyncSession, interview_id: UUID, open_for: timedelta) ->
     row.expires_at = datetime.now(UTC) + open_for
     row.link_asked_at = None
     await append(db, interview_id, "new_link", {}, "employer")
+    note(db, by, "new_link", interview_id, _title(row))
     return key
 
 
-async def end_link(db: AsyncSession, interview_id: UUID) -> None:
+async def end_link(db: AsyncSession, interview_id: UUID, by: str) -> None:
     row = await _lock(db, interview_id)
     if stage_of(row) != "invited":
         raise Refused("already_started")
     row.expires_at = datetime.now(UTC)
     await append(db, interview_id, "link_ended", {}, "employer")
+    note(db, by, "link_ended", interview_id, _title(row))
 
 
-async def person_arranged(db: AsyncSession, interview_id: UUID) -> None:
+async def person_arranged(db: AsyncSession, interview_id: UUID, by: str) -> None:
     row = await _lock(db, interview_id)
     if row.person_asked_at and not row.person_arranged_at:
         row.person_arranged_at = datetime.now(UTC)
         await append(db, interview_id, "person_arranged", {}, "employer")
+        note(db, by, "person_arranged", interview_id, _title(row))
 
 
 async def decide(
@@ -88,6 +100,7 @@ async def decide(
     row.expires_at = max(row.expires_at, now + DECISION_OPEN_FOR)
     data = {"forward": forward, "message": message, "by": by}
     await append(db, interview_id, "decided", data, "employer")
+    note(db, by, "moved_forward" if forward else "not_now", interview_id, _title(row))
 
 
 async def find_interview(db: AsyncSession, interview_id: UUID) -> Interview:
@@ -100,6 +113,32 @@ async def find_interview(db: AsyncSession, interview_id: UUID) -> Interview:
 async def record_of(db: AsyncSession, interview_id: UUID) -> list[Event]:
     query = Query(Event).filter(interview_id=interview_id).order_by("seq")
     return list(await query.list(db, limit=MOST_EVENTS))
+
+
+class Line(NamedTuple):
+    """One line of the change log, with the names as they are now."""
+
+    change: Change
+    title: str
+    name: str | None
+    """The candidate. None when there is none, or when they were deleted."""
+
+
+async def describe(db: AsyncSession, changes: Sequence[Change]) -> list[Line]:
+    ids = [c.subject_id for c in changes if c.subject_id]
+    people = {i.id: i for i in await _with_ids(db, Interview, ids)}
+    drafts = {t.id: t for t in await _with_ids(db, Template, ids)}
+    lines = []
+    for change in changes:
+        person = people.get(change.subject_id) if change.subject_id else None
+        draft = drafts.get(change.subject_id) if change.subject_id else None
+        title = change.about or (draft.draft["title"] if draft else "")
+        lines.append(Line(change, title, (person.name or person.email) if person else None))
+    return lines
+
+
+async def _with_ids[M: Base](db: AsyncSession, model: type[M], ids: list[UUID]) -> Sequence[M]:
+    return await Query(model).filter(id__in=ids).list(db, limit=max(len(ids), 1))
 
 
 async def counts(db: AsyncSession) -> dict[Show, int]:
@@ -144,6 +183,10 @@ async def waiting_requests(db: AsyncSession, *, limit: int) -> list[Interview]:
     )
     query = Query(Interview).filter(or_(wants_person, Interview.link_asked_at.is_not(None)))
     return list(await query.order_by("created_at").list(db, limit=limit))
+
+
+def _title(row: Interview) -> str:
+    return str(row.plan.get("title", ""))
 
 
 async def _lock(db: AsyncSession, interview_id: UUID) -> Interview:

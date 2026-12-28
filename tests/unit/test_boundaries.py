@@ -16,7 +16,7 @@ MAY_USE: dict[str, set[str]] = {
     "accounts": {"core", "db"},
     "interviews": {"core", "db", "events", "jobs"},
     "realtime": {"accounts", "core", "db", "events", "interviews"},
-    "api": {"accounts", "core", "db", "interviews", "jobs", "providers", "realtime"},
+    "api": {"accounts", "core", "db", "events", "interviews", "jobs", "providers", "realtime"},
     "cli": {
         "accounts",
         "core",

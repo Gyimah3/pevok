@@ -77,6 +77,18 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
             <b>If your connection drops:</b> your answers are saved, and the clock gives you back up
             to 2 minutes in total.
           </p>
+          <p>
+            <b>How long they are kept:</b>{" "}
+            {info.keep_days
+              ? `${plural(info.keep_days, "day")} after your interview ends. Then they are deleted.`
+              : `until ${info.company} deletes them.`}{" "}
+            You can download or delete them yourself once you finish.
+          </p>
+          {/ngrok/.test(location.hostname) && (
+            <p>
+              <b>On the way:</b> everything you send passes through a service called ngrok.
+            </p>
+          )}
         </details>
         <div className="choices">
           <label className="sw">

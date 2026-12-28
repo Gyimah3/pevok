@@ -118,6 +118,12 @@
 .li:hover {
   background: var(--sur);
 }
+.li.plain:hover {
+  background: none;
+}
+.li.plain a {
+  text-decoration: underline;
+}
 .li b {
   display: block;
   font-weight: 600;
@@ -266,6 +272,17 @@
   padding-top: 18px;
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
+}
+.row.said {
+  display: flex;
+  flex-wrap: wrap;
+}
+.row.said p,
+.li.plain .sp {
+  flex: 1 1 240px;
+}
+.li.plain {
+  flex-wrap: wrap;
 }
 blockquote {
   margin: 0;

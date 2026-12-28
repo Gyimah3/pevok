@@ -7,7 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="PEVOK_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="PEVOK_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
 
     database_url: str = Field(repr=False)
     secret_key: str = Field(min_length=32, repr=False)
@@ -18,6 +20,8 @@ class Settings(BaseSettings):
     """The address candidates open, such as your ngrok address."""
     web_dir: Path = Path("web/dist")
     """The built pages. Without them only the API runs."""
+    keep_days: int | None = Field(default=None, ge=1, le=3650)
+    """Delete new interviews this many days after they end. None keeps them until someone does."""
     model: str | None = None
     """The AI that suggests follow-up questions, as provider:model. None means no follow-ups."""
     worker_tasks: int = Field(default=8, ge=0)

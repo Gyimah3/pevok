@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { codeFor, PASSWORD, pevok, reply, signUp } from "./helpers";
+import { begin, codeFor, PASSWORD, pevok, reply, signUp } from "./helpers";
 
 const unique = (word: string) => `${word} ${randomUUID().slice(0, 8)}`;
 
@@ -186,4 +187,49 @@ test("signing in again keeps unsaved words", async ({ page, context }, info) => 
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByRole("alert")).toContainText("wrong");
   await page.screenshot({ path: info.outputPath("h8-sign-in.png") });
+});
+
+test("take a copy, delete, and read the change log", async ({ page, browser }, info) => {
+  const { email } = await employer(page);
+  const title = unique("Baker");
+  await prepare(page, title);
+  const [ada, bo] = [unique("Ada"), unique("Bo")];
+  const adaLink = await inviteSomeone(page, ada);
+  await inviteSomeone(page, bo);
+
+  const other = await (await browser.newContext()).newPage();
+  await begin(other, adaLink);
+  await reply(other, "My private words");
+  await other.getByRole("button", { name: "End", exact: true }).click();
+  await other.getByRole("button", { name: "End Interview" }).click();
+  const saving = other.waitForEvent("download");
+  await other.getByRole("button", { name: "Download My Answers" }).click();
+  expect(await readFile(await (await saving).path(), "utf8")).toContain("My private words");
+  await other.getByRole("button", { name: "Delete My Answers" }).click();
+  await other.screenshot({ path: info.outputPath("p1-delete.png") });
+  await other.getByRole("button", { name: "Delete for Good" }).click();
+  await expect(other.getByRole("heading", { name: "Your answers are deleted" })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("heading", { name: /does not work any more/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Candidates", exact: true }).click();
+  await expect(page.getByRole("link", { name: new RegExp(ada) })).toHaveCount(0);
+  await page.getByRole("link", { name: new RegExp(bo) }).click();
+  const copying = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download Copy" }).click();
+  expect((await copying).suggestedFilename()).toBe(`${bo}.json`);
+  await page.screenshot({ path: info.outputPath("p2-candidate.png") });
+  await noSidewaysScroll(page);
+  await page.getByRole("link", { name: "Changes" }).click();
+  await expect(page.getByRole("link", { name: bo }).first()).toBeVisible();
+  await expect(page.getByText("The candidate deleted their own answers").first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("p3-log.png") });
+  await noSidewaysScroll(page);
+  await page.getByRole("link", { name: bo }).first().click();
+  await page.getByRole("button", { name: "Delete Candidate" }).click();
+  await page.getByRole("button", { name: "Delete for Good" }).click();
+  await expect(page.getByRole("heading", { name: "Candidates" })).toBeVisible();
+  await page.getByRole("link", { name: "Changes" }).click();
+  await expect(page.getByText(`${email} deleted a candidate`).first()).toBeVisible();
+  await expect(page.getByText(bo)).toHaveCount(0);
 });

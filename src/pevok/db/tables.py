@@ -5,9 +5,11 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     MetaData,
     UniqueConstraint,
@@ -91,6 +93,8 @@ class Interview(Base):
     """When the candidate asked for a new link. Empty again once they have one."""
     last_seen_at: Mapped[datetime | None]
     """The latest sign of life from the candidate's live connection."""
+    keep_days: Mapped[int | None]
+    """Delete this long after the end. The candidate was told, so it never changes."""
     finished_at: Mapped[datetime | None]
     forward: Mapped[bool | None]
     """The employer's decision. Empty until a person decides."""
@@ -185,6 +189,22 @@ class Session(Base):
         ForeignKey("account.id", ondelete="CASCADE"), index=True
     )
     expires_at: Mapped[datetime]
+
+
+class Change(Base):
+    """One line of the change log. It outlives what it is about, so it has no foreign key."""
+
+    __tablename__ = "change"
+    __table_args__ = (Index("ix_change_subject_id_id", "subject_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
+    by: Mapped[str]
+    """An employer's email, `candidate`, `command line`, or `Pevok` itself."""
+    action: Mapped[str]
+    subject_id: Mapped[UUID | None]
+    about: Mapped[str] = mapped_column(default="")
+    """The interview's title or an employer's email. Never anything about a candidate."""
 
 
 class EmployerInvite(Base):

@@ -1,6 +1,7 @@
 """Puts the parts together into one web server."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -20,6 +21,7 @@ from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
 from pevok.interviews.follow_up import FollowUps, ModelFollowUps
+from pevok.interviews.privacy import delete_old
 from pevok.interviews.run import handlers
 from pevok.jobs.worker import Worker
 from pevok.providers.chat import open_model
@@ -34,6 +36,9 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
+log = logging.getLogger(__name__)
+
+CLEAN_UP_EVERY = 3600
 IDLE = timedelta(seconds=0.25)
 LEASE = timedelta(seconds=15)
 """The longest a candidate waits for another worker if one dies while the AI is thinking."""
@@ -43,12 +48,23 @@ def open_follow_ups(settings: Settings) -> FollowUps | None:
     return ModelFollowUps(open_model(settings.model)) if settings.model else None
 
 
+async def clean_up(sessions: Sessions) -> None:
+    """Deletes interviews on their last day, until cancelled."""
+    while True:
+        try:
+            await delete_old(sessions)
+        except Exception as error:
+            log.error("Could not delete old interviews: %s", type(error).__name__)
+        await asyncio.sleep(CLEAN_UP_EVERY)
+
+
 async def run_jobs(sessions: Sessions, follow_ups: FollowUps | None, tasks: int) -> None:
     """Runs saved jobs until cancelled. A slow AI call holds up only one of the tasks."""
     worker = Worker(sessions, handlers(sessions, follow_ups), lease=LEASE)
     async with asyncio.TaskGroup() as group:
         for _ in range(tasks):
             group.create_task(worker.run_forever(IDLE))
+        group.create_task(clean_up(sessions))
 
 
 def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastAPI:

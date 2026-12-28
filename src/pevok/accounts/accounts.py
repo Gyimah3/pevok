@@ -17,13 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pevok.accounts import authenticator, passwords
 from pevok.core.keys import fingerprint, new_key
 from pevok.db.engine import Sessions
-from pevok.db.tables import Account, BackupCode, EmployerInvite, Session
+from pevok.db.tables import Account, BackupCode, Change, EmployerInvite, Session
 
 Side = Literal["candidate", "employer"]
 SESSION = "pevok_session"
 """The name of the cookie that holds a candidate's session token."""
 EMPLOYER_SESSION = "pevok_employer"
 SETUP_LINK_FOR = timedelta(hours=24)
+HOST = "command line"
+"""Whoever runs Pevok's commands, in the change log."""
 SIGNED_IN_FOR = timedelta(hours=24)
 FREE_GUESSES = 5
 FIRST_LOCK = timedelta(seconds=30)
@@ -65,6 +67,10 @@ async def remove_account(db: AsyncSession, side: Side, email: str) -> bool:
     gone = await db.scalar(
         delete(Account).where(Account.side == side, Account.email == email).returning(Account.id)
     )
+    if gone is not None:
+        # A candidate's email must not stay in the log.
+        about = email if side == "employer" else ""
+        db.add(Change(by=HOST, action="sign_in_reset", about=about))
     return gone is not None
 
 
@@ -79,6 +85,7 @@ async def invite_employer(db: AsyncSession, email: str) -> str:
         .values(email=email, **made)
         .on_conflict_do_update(index_elements=[EmployerInvite.email], set_=made)
     )
+    db.add(Change(by=HOST, action="employer_invited", about=email))
     return key
 
 
@@ -137,6 +144,7 @@ class Accounts:
             if account_id is not None:
                 if self._side == "employer":
                     await db.execute(delete(EmployerInvite).where(EmployerInvite.email == email))
+                    db.add(Change(by=email, action="employer_joined", about=email))
                 account = await db.get_one(Account, account_id)
                 return self._new_session(db, account)
         raise Refused("account_exists")

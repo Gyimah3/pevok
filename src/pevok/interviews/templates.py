@@ -1,5 +1,6 @@
 """The questions an employer prepares before inviting anyone."""
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Self
 from uuid import UUID, uuid4
 
@@ -9,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.text import Storable
 from pevok.db.query import Query
-from pevok.db.tables import Interview, Template
+from pevok.db.tables import Change, Interview, Template
+from pevok.events.changes import note
 from pevok.interviews.conductor import Plan, PlanQuestion
 from pevok.interviews.run import Refused
 
+ONE_SITTING = timedelta(minutes=30)
 Short = Annotated[Storable, Field(max_length=200)]
 Long = Annotated[Storable, Field(max_length=2_000)]
 
@@ -73,11 +76,12 @@ def plan_of(draft: Draft) -> Plan:
     )
 
 
-async def new_template(db: AsyncSession) -> Template:
+async def new_template(db: AsyncSession, by: str) -> Template:
     latest = await Query(Template).order_by("-created_at").first(db)
     company = latest.draft["company"] if latest else ""
     row = Template(id=uuid4(), draft=Draft(company=company).model_dump(), version=1)
     db.add(row)
+    note(db, by, "interview_made", row.id)
     await db.flush()
     return row
 
@@ -90,12 +94,19 @@ async def find_template(db: AsyncSession, template_id: UUID, *, lock: bool = Fal
 
 
 async def save_template(
-    db: AsyncSession, template_id: UUID, version: int, draft: Draft
+    db: AsyncSession, template_id: UUID, version: int, draft: Draft, by: str
 ) -> Template:
     row = await find_template(db, template_id, lock=True)
     if row.version != version:
         raise Refused("changed_elsewhere")
     row.draft, row.version = draft.model_dump(), version + 1
+    # Words are saved while typing, so one sitting is one line in the log.
+    latest = await Query(Change).filter(subject_id=template_id).order_by("-id").first(db)
+    lately = datetime.now(UTC) - ONE_SITTING
+    if not (
+        latest and latest.action == "questions_changed" and latest.by == by and latest.at > lately
+    ):
+        note(db, by, "questions_changed", template_id)
     return row
 
 
@@ -104,9 +115,10 @@ async def is_used(db: AsyncSession, template_id: UUID) -> bool:
     return (await db.execute(used)).scalar_one()
 
 
-async def delete_template(db: AsyncSession, template_id: UUID) -> None:
+async def delete_template(db: AsyncSession, template_id: UUID, by: str) -> None:
     # The lock makes an invitation wait, so it cannot slip in between the two steps.
     row = await find_template(db, template_id, lock=True)
     if await is_used(db, template_id):
         raise Refused("already_used")
+    note(db, by, "interview_deleted", template_id, row.draft["title"])
     await db.delete(row)

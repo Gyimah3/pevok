@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Info } from "./api";
 import { Connection } from "./connection";
 import { clockText, Icon, Notice } from "./parts";
@@ -47,11 +47,14 @@ export function Room({
   info,
   start,
   onSignIn,
+  myData,
 }: {
   interviewKey: string;
   info: Info;
   start: boolean;
   onSignIn: () => void;
+  /** Shown once the answers are in. */
+  myData: ReactNode;
 }) {
   const [connection, { status, state, pending, problem }] = useConnection(interviewKey, start);
   const [transcript, setTranscript] = useState(false);
@@ -77,6 +80,7 @@ export function Room({
         <p className="m">
           You can close this page. Open your link again later to see the decision.
         </p>
+        {myData}
       </Notice>
     );
   if (status === "offline")

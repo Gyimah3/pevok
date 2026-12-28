@@ -21,12 +21,12 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 | `scoring` | gives an answer a level, with a checked quote | core |
 | `benchmark` | compares an AI model with two people | scoring |
 | `db` | tables and the database connection | core |
-| `events` | the ordered record of an interview | db |
+| `events` | the ordered record of an interview, and the change log | db |
 | `jobs` | slow work that survives a crash | db |
 | `interviews` | questions, invitations, who may enter, what happens next, and the decision | core, db, events, jobs |
 | `accounts` | how candidates and employers sign in | core, db |
 | `realtime` | the live connection | accounts, core, db, events, interviews |
-| `api` | puts the web server and worker together | accounts, core, db, interviews, jobs, providers, realtime |
+| `api` | puts the web server and worker together | accounts, core, db, events, interviews, jobs, providers, realtime |
 | `cli` | the `pevok` command | accounts, core, db, api, interviews, jobs, benchmark, scoring, providers |
 
 ## How one answer moves
@@ -63,6 +63,8 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 9. Nothing is remembered from one candidate to another.
 10. A candidate account never opens the employer's pages, even with the same email.
 11. An invited candidate keeps the questions they were given. Later edits reach new invitations only.
+12. Deleting a candidate removes every answer. The change log stays, so it never holds a candidate's name, email or words.
+13. A candidate's copy exists only after they finish, because it shows every question.
 
 ## Not built yet
 

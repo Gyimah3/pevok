@@ -24,6 +24,16 @@ uv run pevok add-employer alex@example.com
 
 A candidate can ask for a person, or for a new link when theirs has ended. Both appear above the lists until someone deals with them. A new link ends the old one at once and keeps every answer.
 
+## Copies, deleting and the change log
+
+- **Download Copy** saves one candidate as a JSON file: the questions, the answers, the decision and the full record.
+- **Delete Candidate** removes all of that at once. Their account goes too, unless they have another interview. It cannot be undone.
+- Candidates can do both themselves once they finish. Their copy leaves out who decided.
+- With `PEVOK_KEEP_DAYS=30`, Pevok deletes each new candidate 30 days after they finish, or after their link ends if they never did. Candidates see this before they start. Changing the setting does not change what earlier candidates were told.
+- **Changes** lists who did what. It stays after a candidate is deleted, without their name.
+
+Pevok cannot delete files someone downloaded, or your own database backups.
+
 ## How it is protected
 
 - Employer and candidate accounts are separate, even for the same email. Neither opens the other side.

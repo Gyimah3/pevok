@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Account, useAction } from "./Account";
 import { candidateApi, LinkEnded, type Info } from "./api";
+import { MyData } from "./MyData";
 import { Notice, plural } from "./parts";
 import { Room } from "./Room";
 import { Welcome } from "./Welcome";
@@ -9,6 +10,7 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
   const api = useMemo(() => candidateApi(interviewKey ?? ""), [interviewKey]);
   const [info, setInfo] = useState<Info | null>(null);
   const [problem, setProblem] = useState<"link" | "server" | null>(interviewKey ? null : "link");
+  const [deleted, setDeleted] = useState(false);
   const [step, setStep] = useState<"welcome" | "ready" | "room" | null>(null);
 
   async function ask(request: Promise<Info>): Promise<boolean> {
@@ -30,6 +32,12 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
     if (info) document.title = `${info.title} · ${info.company}`;
   }, [info]);
 
+  if (deleted)
+    return (
+      <Notice title="Your answers are deleted">
+        <p>The company can no longer read them here. You can close this page.</p>
+      </Notice>
+    );
   if (problem === "link" || !interviewKey)
     return (
       <Notice title="This link does not work any more">
@@ -90,11 +98,18 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
       >
         {info.decision.message && <p className="words">{info.decision.message}</p>}
         <p className="m">A person at {info.company} made this decision.</p>
+        <MyData api={api} onDeleted={() => setDeleted(true)} />
       </Notice>
     );
   if (begun || step === "room")
     return (
-      <Room interviewKey={interviewKey} info={info} start={step === "room"} onSignIn={reload} />
+      <Room
+        interviewKey={interviewKey}
+        info={info}
+        start={step === "room"}
+        onSignIn={reload}
+        myData={<MyData api={api} onDeleted={() => setDeleted(true)} />}
+      />
     );
   return (
     <Notice title="Ready when you are" above={`${info.title} · ${info.company}`}>
