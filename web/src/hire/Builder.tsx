@@ -32,7 +32,7 @@ function gapText(gap: string): string {
   return `Question ${gap.split("_")[1]} needs a question and what a good answer shows.`;
 }
 
-export function Builder({ id, ai }: { id: string; ai: string | null }) {
+export function Builder({ id, ai }: { id: string; ai: boolean }) {
   // Read once. Reading again would replace what someone is typing.
   const [found, setFound] = useState<Template | null>(null);
   const { problem, run } = useRun();
@@ -50,7 +50,7 @@ export function Builder({ id, ai }: { id: string; ai: string | null }) {
 
 const newId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-function Editor({ first, ai }: { first: Template; ai: string | null }) {
+function Editor({ first, ai }: { first: Template; ai: boolean }) {
   const [draft, setDraft] = useState(first.draft);
   const [missing, setMissing] = useState(first.missing);
   const [open, setOpen] = useState<string | null>(null);

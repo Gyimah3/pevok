@@ -12,7 +12,8 @@ export interface Info extends Who {
   minutes: number;
   questions: number;
   checks: string[];
-  ai: string | null;
+  /** Who may read the answers to word follow-ups. Empty when no AI does. */
+  ai: string[];
   status: "ready" | "started" | "finished";
   agreed: boolean;
   extra_time: boolean;
@@ -122,6 +123,22 @@ export function explain(error: unknown): string {
       return "This person has already started, so the link stays open.";
     case "no_ai_key":
       return "This server has no key for that AI yet. Add it, restart Pevok, then try again.";
+    case "ai_limit":
+      return "This month's AI limit is used up. Raise it first.";
+    case "ai_key":
+      return "The provider refused the key. Check it on the server, then restart Pevok.";
+    case "ai_model":
+      return "The provider does not know this model. Check its name.";
+    case "ai_money":
+      return "The account at the provider has no credit left.";
+    case "ai_busy":
+      return "The provider is busy or has a fault. Try again in a minute.";
+    case "ai_unreachable":
+      return "No answer in time. Check that the AI is running and that this server can reach it.";
+    case "ai_format":
+      return "This model answered, but not in the form we need. Try a stronger model.";
+    case "ai_unknown":
+      return "The AI did not work, and did not say why. Try another model.";
     case "account_exists":
       return "This email already has an account. Sign in instead.";
     case "time_up":

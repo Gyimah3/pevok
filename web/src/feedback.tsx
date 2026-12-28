@@ -113,6 +113,7 @@ export function Do({
   doing: string;
   className?: string;
   disabled?: boolean;
+  "aria-label"?: string;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);

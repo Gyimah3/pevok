@@ -3,18 +3,7 @@ import type { Info } from "./api";
 import { MadeWith, Top } from "./brand";
 import { Button } from "./feedback";
 import { Icon, plural } from "./parts";
-
-const COMPANIES: Record<string, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  google_genai: "Google",
-  openrouter: "OpenRouter",
-};
-
-function whoReads(ai: string): string {
-  if (ai === "ollama") return " An AI model run by the company reads my answers.";
-  return ` My answers are sent to ${COMPANIES[ai] ?? ai}.`;
-}
+import { whoReads } from "./whoReads";
 
 interface Props {
   info: Info;
@@ -41,7 +30,7 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
       <div className="offer">
         <div>
           <h1>
-            {info.ai
+            {info.ai.length
               ? "Your interviewer is an AI. A\u00a0person decides."
               : "Your words. A\u00a0person decides."}
           </h1>
@@ -96,8 +85,8 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
                 onChange={(e) => setAgreed(e.target.checked)}
               />
               <span>
-                {info.ai
-                  ? `I agree to be interviewed by an AI.${whoReads(info.ai)}`
+                {info.ai.length
+                  ? `I agree to be interviewed by an AI. ${whoReads(info.ai)}`
                   : `I agree to be interviewed online by ${info.company}. No AI reads my answers.`}
               </span>
             </label>

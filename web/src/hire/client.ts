@@ -3,8 +3,8 @@ import { loader } from "../inside/load";
 
 export interface Me extends Who {
   name: string;
-  /** Who writes the follow-ups. Empty when no AI does. */
-  ai: string | null;
+  /** Whether an AI writes follow-ups. */
+  ai: boolean;
   company: string;
   logo: string | null;
 }
@@ -92,7 +92,12 @@ export interface Settings {
   keep_days: number | null;
   /** provider:model, or empty when no AI is used. */
   model: string | null;
-  providers: { id: string; name: string; key: string | null; ready: boolean }[];
+  /** Takes over when that one fails. */
+  backup: string | null;
+  /** The AI stops for the month after this many. Empty for no limit. */
+  month_tokens: number | null;
+  used: { requests: number; tokens: number };
+  providers: { id: string; name: string; setting: string | null; ready: boolean }[];
 }
 
 export interface Dashboard {

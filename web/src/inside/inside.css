@@ -1131,6 +1131,17 @@ label.swr {
 .keyf .b {
   min-height: 48px;
 }
+.swr + .bad {
+  padding-bottom: 14px;
+}
+form > .acts {
+  padding-top: 14px;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .under {
   padding: 8px 0 12px;
 }
@@ -1348,8 +1359,12 @@ code {
   .a > :not(h2) {
     margin-left: 0;
   }
-  .swr:has(.seg) {
+  .swr:has(.seg),
+  .swr:has(.acts) {
     flex-wrap: wrap;
+  }
+  .swr:has(.acts) > span:first-child {
+    flex-basis: 100%;
   }
   .swr > .b {
     padding: 0 12px;

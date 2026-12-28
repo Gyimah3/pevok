@@ -324,6 +324,60 @@ test("settings open from the person's name, and are kept", async ({ page }, info
   }
 });
 
+test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page }, info) => {
+  await employer(page);
+  // Settings belong to the whole company, so saving them for real would change other tests.
+  const now: Record<string, unknown> = {};
+  await page.route("**/api/employer/settings", async (route) => {
+    if (route.request().method() === "PUT") Object.assign(now, route.request().postDataJSON());
+    const real = await route.fetch({ method: "GET", postData: "" });
+    const providers = (await real.json()).providers.map((p: { id: string }) => ({
+      ...p,
+      ready: p.id === "openai" || p.id === "ollama",
+    }));
+    const used = { requests: 312, tokens: 284500 };
+    await route.fulfill({ json: { ...(await real.json()), ...now, providers, used } });
+  });
+  await page.route("**/settings/ai-test", (route) => {
+    const works = route.request().postDataJSON().model !== "openai:typo";
+    return route.fulfill({
+      json: { ok: works, trouble: works ? null : "model", seconds: 1.2 },
+    });
+  });
+  await page.goto("/hire/settings/ai");
+  await page.getByRole("button", { name: "Choose Main AI" }).click();
+  await page.getByLabel("Provider").selectOption("openai");
+  await page.getByLabel("Model name").fill("typo");
+  await page.getByRole("button", { name: "Test Main AI" }).click();
+  await expect(page.locator(".toast")).toContainText("does not know this model");
+  await page.getByLabel("Model name").fill("some-model");
+  await page.getByRole("button", { name: "Test Main AI" }).click();
+  await expect(page.locator(".toast")).toContainText("It wrote a follow-up in 1.2 seconds");
+  await page.screenshot({ path: info.outputPath("ai-choose.png"), fullPage: true });
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("OpenAI: some-model")).toBeVisible();
+
+  await page.getByRole("button", { name: "Choose Backup" }).click();
+  await page.getByLabel("Provider").selectOption("ollama");
+  await page.getByLabel("Model name").fill("local-model");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("local-model")).toBeVisible();
+
+  await page.getByLabel("Most tokens a month").fill("200000");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Limit reached")).toBeVisible();
+  await noSidewaysScroll(page);
+  await page.screenshot({ path: info.outputPath("ai-chosen.png"), fullPage: true });
+  expect(now).toEqual({
+    model: "openai:some-model",
+    backup: "ollama:local-model",
+    month_tokens: 200000,
+  });
+  await page.getByRole("button", { name: "Turn Off" }).click();
+  await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
+  await expect(page.getByText("local-model")).toHaveCount(0);
+});
+
 test("changes the password and signs in with the new one", async ({ page }) => {
   const { email, key } = await employer(page);
   await page.goto("/hire/settings/security");

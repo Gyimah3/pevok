@@ -3,8 +3,9 @@ import { Loading, say } from "../feedback";
 import { SignInSettings } from "../inside/security";
 import { Group, Line, Profile, SettingsPage, Words, type Parts } from "../inside/settings";
 import { api, useLoad, YEARS, type Me, type Settings as Chosen } from "./client";
+import { ChooseAI } from "./ChooseAI";
 import { LogoPicker, Preview } from "./Company";
-import { Do, Link, Problem, useRun } from "./parts";
+import { Link, Problem, useRun } from "./parts";
 
 const PARTS = {
   profile: ["You", "Profile", "user"],
@@ -31,7 +32,7 @@ export function Settings({ part, me, onMe }: { part?: string; me: Me; onMe: (me:
       {now === "profile" && <Profile api={api} me={me} onMe={onMe} />}
       {now === "security" && <SignInSettings api={api} />}
       {now === "company" && company((c) => <NameAndLogo chosen={c} save={save} />)}
-      {now === "ai" && company((c) => <AI chosen={c} save={save} />)}
+      {now === "ai" && company((c) => <ChooseAI chosen={c} save={save} reload={chosen.load} />)}
       {now === "new-interviews" && company((c) => <NewOnes chosen={c} save={save} />)}
       {now === "data" && company((c) => <Data chosen={c} save={save} />)}
     </SettingsPage>
@@ -82,82 +83,6 @@ function Pick({
 }
 
 type Save = (changes: Partial<Chosen>) => Promise<void>;
-
-function AI({ chosen, save }: { chosen: Chosen; save: Save }) {
-  const [provider, model] = split(chosen.model);
-  const [adding, setAdding] = useState<string | null>(null);
-  return (
-    <>
-      <Group title="Who writes the follow-up questions">
-        {chosen.providers.map((p) => (
-          <div key={p.id} className="who">
-            <Line
-              name={p.name}
-              about={
-                p.id === provider
-                  ? model
-                  : p.ready
-                    ? p.key
-                      ? "Key found on this server"
-                      : "Runs without a key"
-                    : p.key && (
-                        <>
-                          No key yet. Add <code>{p.key}</code> to the server's settings file, then
-                          restart Pevok
-                        </>
-                      )
-              }
-            >
-              {p.id === provider && <span className="tag mo">In use</span>}
-              {p.ready && adding !== p.id && (
-                <button className="b" onClick={() => setAdding(p.id)}>
-                  {p.id === provider ? "Change Model" : "Use This"}
-                </button>
-              )}
-            </Line>
-            {adding === p.id && (
-              <Words
-                name="Model name"
-                value={p.id === provider ? model : ""}
-                required
-                autoFocus
-                maxLength={150}
-                pattern="\S+"
-                title="No spaces"
-                autoComplete="off"
-                spellCheck={false}
-                onSave={async (words) => {
-                  await save({ model: `${p.id}:${words}` });
-                  setAdding(null);
-                }}
-              />
-            )}
-          </div>
-        ))}
-        {provider && (
-          <div className="under">
-            <Do
-              doing="Turning it off"
-              done="No AI now. Candidates get only your questions"
-              work={() => save({ model: null })}
-            >
-              Turn AI Off
-            </Do>
-          </div>
-        )}
-      </Group>
-      <p className="s">
-        Candidates are told which company reads their answers before they agree. If you change it
-        later, people who already agreed get your questions without follow-ups.
-      </p>
-    </>
-  );
-}
-
-function split(model: string | null): [string, string] {
-  const at = model?.indexOf(":") ?? -1;
-  return model && at > 0 ? [model.slice(0, at), model.slice(at + 1)] : ["", ""];
-}
 
 const several = (from: number[], now: number, name: (n: number) => string): [string, string][] =>
   [...new Set([...from, now])].sort((a, b) => a - b).map((n) => [String(n), name(n)]);

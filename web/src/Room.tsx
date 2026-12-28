@@ -63,7 +63,7 @@ export function Room({
   const left = useTimeLeft(state.endsAt);
   const leaving = useRef<HTMLDialogElement>(null);
   const { question } = state;
-  const who = info.ai ? "AI interviewer" : "Interviewer";
+  const who = info.ai.length ? "AI interviewer" : "Interviewer";
 
   useEffect(() => {
     if (status === "signed_out") onSignIn();
