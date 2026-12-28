@@ -6,6 +6,7 @@ from the environment. Candidates' words may go only where our own code sends the
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import langsmith
 import pytest
@@ -287,22 +288,7 @@ async def test_planning_contract_across_providers(
     if fault == "short":
         areas.pop()
     result = {"areas": areas}
-    company.reply = reply_from(provider, json.dumps(result), (100, 120))
-    if provider == "anthropic":
-        assert isinstance(company.reply.body, dict)
-        company.reply.body.update(
-            content=[dict(type="tool_use", id="1", name="Proposal", input=result)],
-            stop_reason="tool_use",
-        )
-    if provider == "openrouter":
-        assert isinstance(company.reply.body, dict)
-        call = dict(
-            type="function", id="1", function=dict(name="Proposal", arguments=json.dumps(result))
-        )
-        company.reply.body["choices"][0].update(
-            message=dict(role="assistant", content=None, tool_calls=[call]),
-            finish_reason="tool_calls",
-        )
+    structured_reply(company, provider, "Proposal", result)
     meter = Meter()
     task = PlanningTask(draft, None)
     model = open_for_short_replies(
@@ -318,3 +304,44 @@ async def test_planning_contract_across_providers(
     assert "Keep accounts safe." in body and "Hidden Company" not in body
     assert (meter.requests, meter.tokens_in, meter.tokens_out) == (1, 100, 120)
     assert "1400" in body
+
+
+def structured_reply(company: Server, provider: str, form: str, result: dict[str, Any]) -> None:
+    company.reply = reply_from(provider, json.dumps(result), (100, 120))
+    if provider == "anthropic":
+        assert isinstance(company.reply.body, dict)
+        company.reply.body.update(
+            content=[dict(type="tool_use", id="1", name=form, input=result)],
+            stop_reason="tool_use",
+        )
+    if provider == "openrouter":
+        assert isinstance(company.reply.body, dict)
+        call = dict(type="function", id="1", function=dict(name=form, arguments=json.dumps(result)))
+        company.reply.body["choices"][0].update(
+            message=dict(role="assistant", content=None, tool_calls=[call]),
+            finish_reason="tool_calls",
+        )
+
+
+@pytest.mark.parametrize("provider", EVERY)
+@pytest.mark.parametrize("extra", [False, True])
+async def test_one_lead_reply_is_data_only(provider: str, company: Server, extra: bool) -> None:
+    from pevok.ai.chosen import open_lead
+    from pevok.interviews.follow_up import Focus, LeadDecision
+
+    result = dict(evidence="fixed", missing="proof", question="How did you check?")
+    if extra:
+        result["verdict"] = "reject"
+    structured_reply(company, provider, "LeadDecision", result)
+    ai = open_lead(f"{provider}:some-model", OwnAI(company.url))
+    meter = Meter()
+    focus = Focus(**QUESTION.model_dump())
+    call = ai.decide(focus, [Exchange("Tell me.", WORDS)], [meter])
+    if extra:
+        with pytest.raises(ValueError):
+            await call
+    else:
+        assert await call == LeadDecision.model_validate(result)
+    assert len(company.asked) == meter.requests == 1
+    assert meter.tokens_in + meter.tokens_out == 220
+    assert "400" in company.asked[0].body

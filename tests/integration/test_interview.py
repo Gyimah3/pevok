@@ -374,3 +374,69 @@ async def test_evidence_hint_is_private_and_consistent_across_time_budgets(sessi
         assert not book.accept([Hint(uid, 1, "listener", "ownership")])
         assert book.areas[0].looking_for == "secret aim 1"
         assert not any("private_hints" in e.data for e in await read_after(db, uid, 0, "candidate"))
+
+
+async def test_lead_is_checked_before_display_and_cannot_probe_the_same_gap_twice(sessions):
+    from pevok.interviews.follow_up import LeadDecision
+
+    uid, _ = await begun(
+        sessions, plan({"looking_for": "Personal action and verification"}, {}, follow_ups=2)
+    )
+    seq = await send(sessions, uid, 1, "I changed the query.")
+    first = LeadDecision(
+        evidence="changed the query", missing="verification", question="How did you check it?"
+    )
+    assert await work(sessions, Always(first))
+    await send(sessions, uid, 2, "I ran a check.")
+    other = first.model_copy(update={"question": "What test did you run?"})
+    assert await work(sessions, Always(other))
+    async with sessions() as db:
+        public = await read_after(db, uid, 0, "candidate")
+        private = await read_after(db, uid, 0, "employer")
+    assert [e.data["text"] for e in public if e.kind == "question"] == [
+        "Question 1?",
+        "How did you check it?",
+        "Question 2?",
+    ]
+    assert not any(e.kind == "lead_review" for e in public)
+    notes = [e.data for e in private if e.kind == "lead_review"]
+    assert notes == [
+        {"turn": 1, "answer_seq": seq, "start": 2, "end": 19, "gap_start": 20, "gap_end": 32}
+    ]
+    assert [e.data["reason"] for e in private if e.kind == "follow_up_blocked"] == [
+        "already_probed"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"missing": ""}, "no_gap"),
+        ({"missing": "English fluency"}, "outside_plan"),
+        ({"evidence": "invented quote"}, "unsupported"),
+        ({"question": "Why did you stutter?"}, "delivery"),
+        ({"question": "How did you test? What did you change?"}, "multiple"),
+        ({"question": "Wouldn't you agree that the test was required?"}, "leading"),
+        ({"question": "What is your religion?"}, "private"),
+    ],
+)
+async def test_lead_veto_does_not_retry_or_store_rejected_text(sessions, change, reason):
+    from pevok.interviews.follow_up import LeadDecision
+
+    uid, _ = await begun(
+        sessions, plan({"looking_for": "Personal action and verification"}, {}, follow_ups=1)
+    )
+    await send(sessions, uid, 1, "I changed the query.")
+    decision = LeadDecision.model_validate(
+        dict(evidence="changed", missing="verification", question="How did you check it?") | change
+    )
+    ai = Always(decision)
+    assert await work(sessions, ai)
+    assert len(ai.seen) == 1
+    async with sessions() as db:
+        events = await read_after(db, uid, 0, "employer")
+    assert events[-1].data["question_id"] == "q2"
+    assert events[-2].kind == "follow_up_blocked" and events[-2].data == {
+        "turn": 1,
+        "reason": reason,
+    }

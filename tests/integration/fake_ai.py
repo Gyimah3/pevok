@@ -26,6 +26,10 @@ class FakeAI:
         if model == "no-credit":
             return 402, {"error": {"message": "Pay first"}}
         words = "Hm." if model == "bad-words" else json.dumps({"ask": True, "question": "Why?"})
+        if model != "bad-words" and "LeadDecision" in json.dumps(body):
+            words = json.dumps(
+                {"evidence": "", "missing": "the cause", "question": "How did you find it?"}
+            )
         return 200, {
             "id": "1",
             "object": "chat.completion",

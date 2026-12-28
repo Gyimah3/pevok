@@ -39,7 +39,11 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
         body = json.loads(request.body)
         bodies.append(body)
         if len(bodies) == 3:
-            return reply_from("own", json.dumps({"ask": True, "question": "How?"}), (100, 20))
+            return reply_from(
+                "own",
+                json.dumps({"evidence": "", "missing": "the cause", "question": "How?"}),
+                (100, 20),
+            )
         if len(bodies) > 1:
             return reply_from(
                 "own", json.dumps({"question": "Which charge would you check first?"}), (100, 20)

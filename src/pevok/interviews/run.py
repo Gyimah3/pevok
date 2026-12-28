@@ -152,11 +152,11 @@ def handlers(
             book = await notebook(db, interview_id, plan, progress)
 
         # No database connection is held while the AI thinks.
-        words, failed = None, False
+        reply, failed = None, False
         if follow_ups is not None:
             try:
                 question = book.before_model()
-                words = await follow_ups.suggest(question, book.exchange(), agreed)
+                reply = await follow_ups.suggest(question, book.exchange(), agreed)
             except Exception as error:
                 # The candidate must never be stuck because of the AI, so go on without it.
                 log.warning("No follow-up for %s: %s", interview_id, type(error).__name__)
@@ -168,7 +168,10 @@ def handlers(
             row, plan, progress, now = await _lock(db, interview_id)
             if progress.status != "thinking" or progress.turn != turn:
                 return
-            if words is not None and (reason := book.before_question(words)):
+            review = book.review(reply)
+            if review.source:
+                await append(db, interview_id, "lead_review", dict(review.source), "employer")
+            if reason := review.blocked:
                 await append(
                     db,
                     interview_id,
@@ -176,10 +179,9 @@ def handlers(
                     {"turn": turn, "reason": reason},
                     "employer",
                 )
-                words = None
             if failed:
                 await append(db, interview_id, "follow_up_failed", {"turn": turn}, "employer")
-            await _apply(db, row, *conductor.move_on(plan, progress, now, words))
+            await _apply(db, row, *conductor.move_on(plan, progress, now, review.words))
 
     async def time_up(job: dict[str, Any]) -> None:
         interview_id = UUID(job["interview_id"])

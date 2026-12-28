@@ -17,7 +17,7 @@ from pevok.core.keys import fingerprint
 from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choices
 from pevok.interviews.conductor import PlanQuestion
-from pevok.interviews.follow_up import Exchange, ModelFollowUps, Suggestion
+from pevok.interviews.follow_up import Exchange, Focus, LeadDecision, ModelFollowUps, Suggestion
 from pevok.interviews.run import Refused
 from pevok.interviews.templates import Draft
 from pevok.providers import catalog
@@ -38,7 +38,7 @@ FOLLOW_UP = "follow_up"
 TEST = "test"
 CHECK_SECONDS = 600
 
-EXAMPLE = PlanQuestion(
+EXAMPLE = Focus(
     id="example",
     text="Tell me about a bug that was hard to find.",
     looking_for="Explains how they found the cause, step by step",
@@ -86,6 +86,11 @@ def open_follow_ups(model: str, own: OwnAI | None, key: str = "") -> ModelFollow
     return ModelFollowUps(open_for_short_replies(model, Suggestion, own, key))
 
 
+def open_lead(model: str, own: OwnAI | None, key: str = "") -> ModelFollowUps:
+    return ModelFollowUps(open_for_short_replies(model, LeadDecision, own, key, budget=400))
+
+
+_lead = lru_cache(maxsize=8)(open_lead)
 _open = lru_cache(maxsize=8)(open_follow_ups)
 
 
@@ -179,7 +184,7 @@ class ChosenAI:
 
     async def suggest(
         self, question: PlanQuestion, exchange: list[Exchange], agreed: Sequence[str]
-    ) -> str | None:
+    ) -> LeadDecision | str | None:
         """A follow-up from the chosen AI, but only from companies the candidate agreed to."""
         async with self._sessions() as db:
             chosen = await choices(db, self._settings)
@@ -187,7 +192,7 @@ class ChosenAI:
             if not models or await _limit_reached(db, chosen):
                 return None
 
-        async def ask(model: str) -> str | None:
+        async def ask(model: str) -> LeadDecision | str | None:
             return await self._ask(FOLLOW_UP, model, question, exchange)
 
         return await first_good(models, ask, self._rest)
@@ -261,7 +266,7 @@ class ChosenAI:
 
     async def _ask(
         self, job: str, model: str, question: PlanQuestion, exchange: list[Exchange], key: str = ""
-    ) -> str | None:
+    ) -> LeadDecision | str | None:
         meter = Meter()
         try:
             provider = model.partition(":")[0]
@@ -271,6 +276,8 @@ class ChosenAI:
                     key = (await saved(db, self._settings)).get(provider, "")
                 if not key and provider != "own":
                     raise CannotOpen("The provider key is missing")
+            if isinstance(question, Focus):
+                return await _lead(model, self._own, key).decide(question, exchange, [meter])
             return await _open(model, self._own, key).suggest(question, exchange, [meter])
         except Exception as error:
             self._verified.pop(model, None)

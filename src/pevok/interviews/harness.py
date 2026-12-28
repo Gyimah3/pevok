@@ -13,8 +13,8 @@ from pevok.core.text import visible
 from pevok.db.query import Query
 from pevok.db.tables import Event
 from pevok.interviews.conductor import Plan, PlanQuestion, Progress
-from pevok.interviews.follow_up import MAX_LENGTH, Exchange, Focus
-from pevok.interviews.question_checks import normalized, private
+from pevok.interviews.follow_up import MAX_LENGTH, Exchange, Focus, LeadDecision
+from pevok.interviews.question_checks import criterion, normalized, private, repeated_check, unfair
 
 
 @checked(frozen=True)
@@ -52,6 +52,13 @@ CUES = {
 
 
 @dataclass(frozen=True)
+class Review:
+    words: str | None = field(default=None, repr=False)
+    blocked: str | None = None
+    source: dict[str, int] | None = None
+
+
+@dataclass(frozen=True)
 class Notebook:
     interview_id: UUID
     turn: int
@@ -62,12 +69,17 @@ class Notebook:
     hints: tuple[Hint, ...]
     areas: tuple[ApprovedArea, ...] = field(repr=False)
     thinking: bool
+    probed: tuple[tuple[int, int], ...]
 
     def before_model(self, notes: Sequence[Hint] = ()) -> Focus:
         """Keep the approved probe in ask_about. Expose no IDs or other areas."""
         current = next(q for q in self.areas if q.id == self.question_id)
         cues = tuple(CUES[h.kind] for h in self.accept(notes) if h.kind in CUES)
-        return Focus(**current.model_dump(), private_hints=cues)
+        return Focus(
+            **current.model_dump(),
+            private_hints=cues,
+            already_probed=tuple(current.looking_for[a:b] for a, b in self.probed),
+        )
 
     def exchange(self) -> list[Exchange]:
         """A provider receives only completed pairs for the current area."""
@@ -100,11 +112,56 @@ class Notebook:
                 chosen.append(note)
         return tuple(chosen)
 
+    def review(self, reply: LeadDecision | str | None) -> Review:
+        """Only approved criteria and literal source offsets enter the private record."""
+        if reply is None:
+            return Review()
+        if isinstance(reply, str):
+            # Compatibility for scripted interviewers. Provider replies use LeadDecision.
+            reason = self.before_question(reply)
+            return Review(blocked=reason) if reason else Review(words=reply)
+        words = " ".join(visible(reply.question).split())
+        if not words:
+            return Review()
+        if reason := self.before_question(words):
+            return Review(blocked=reason)
+        gap = reply.missing.strip()
+        if not visible(gap).strip():
+            return Review(blocked="no_gap")
+        criteria = next(q.looking_for for q in self.areas if q.id == self.question_id)
+        start = criterion(criteria, gap)
+        end = start + len(gap)
+        if start < 0:
+            return Review(blocked="outside_plan")
+        if any(start < b and a < end for a, b in self.probed):
+            return Review(blocked="already_probed")
+        if repeated_check(gap, words, [pair.said for pair in self.exchange()]):
+            return Review(blocked="measurement_present")
+        source = {"turn": self.turn, "gap_start": start, "gap_end": end}
+        quote = reply.evidence.strip()
+        if quote:
+            for turn in reversed(self.turns):
+                if (
+                    turn.question_id == self.question_id
+                    and turn.answer_seq is not None
+                    and turn.said
+                    and quote in turn.said
+                    and visible(quote).strip()
+                ):
+                    offset = turn.said.index(quote)
+                    source.update(answer_seq=turn.answer_seq, start=offset, end=offset + len(quote))
+                    break
+            else:
+                return Review(blocked="unsupported")
+        return Review(words=words, source=source)
+
     def before_question(self, words: str) -> str | None:
         """Return a safe reason code. The conductor owns the fallback."""
         key = normalized(words)
         if not key or len(words) > MAX_LENGTH or "\x00" in words:
             return "format"
+        if reason := unfair(words):
+            return reason
         if private(words):
             return "private"
         if any(normalized(t.asked) == key for t in self.turns if t.question_id == self.question_id):
@@ -118,6 +175,8 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
     """Project a consistent prefix of the interview's ordered record."""
     asked: dict[int, Turn] = {}
     hooks = []
+    probed = []
+    current = plan.questions[progress.question] if progress.question >= 0 else None
     for event in events:
         if event.interview_id != uid:
             continue
@@ -141,11 +200,13 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
                     turn, question.question_id, question.asked, event.seq, data["text"]
                 )
                 hooks.append("answer_saved")
+        elif event.kind == "lead_review":
+            if current and turn in asked and asked[turn].question_id == current.id:
+                probed.append((data["gap_start"], data["gap_end"]))
         elif event.kind in ("finished", "time_up", "passed", "skipped", "not_asked"):
             hooks.append(event.kind)
     left = max(0.0, plan.seconds - progress.used)
     hints = []
-    current = plan.questions[progress.question] if progress.question >= 0 else None
     if current and progress.status == "thinking":
         if current.follow_up_about.strip():
             hints.append(Hint(uid, progress.turn, "plan", "probe"))
@@ -160,17 +221,19 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
         tuple(hints),
         tuple(ApprovedArea(**q.model_dump()) for q in plan.questions),
         progress.status == "thinking",
+        tuple(probed),
     )
 
 
 async def notebook(db: AsyncSession, uid: UUID, plan: Plan, progress: Progress) -> Notebook:
-    # At most 50 areas x 4 turns, with a question and one terminal event per turn.
+    # At most 50 areas x 4 turns, with up to three rows per turn.
     history = await (
         Query(Event)
         .filter(
             interview_id=uid,
             kind__in=[
                 "question",
+                "lead_review",
                 "answer",
                 "finished",
                 "time_up",
@@ -180,6 +243,6 @@ async def notebook(db: AsyncSession, uid: UUID, plan: Plan, progress: Progress) 
             ],
         )
         .order_by("seq")
-        .list(db, limit=500)
+        .list(db, limit=650)
     )
     return replay(uid, plan, progress, history)
