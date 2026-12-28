@@ -3,7 +3,7 @@
 import time
 from collections.abc import Awaitable, Callable, Sequence
 
-from pevok.providers.trouble import HOPELESS, Trouble, trouble
+from pevok.providers.trouble import HOPELESS, everyones, trouble
 
 TRIES = 2
 """In total, so a candidate waits no longer when there is a backup."""
@@ -50,10 +50,9 @@ async def first_good[T](names: Sequence[str], ask: Callable[[str], Awaitable[T]]
             reply = await ask(name)
         except Exception as error:
             failure = error
-            kind = trouble(error)
-            if kind is not Trouble.FORMAT:  # That can be the fault of one strange answer.
+            if everyones(error):  # One strange answer must not stop the AI for everyone.
                 rest.failed(name)
-            if kind in HOPELESS and name in order[at + 1 :]:
+            if trouble(error) in HOPELESS and name in order[at + 1 :]:
                 break
         else:
             rest.worked(name)

@@ -1,11 +1,11 @@
 """A web server that speaks the OpenAI format, so tests cross a real connection."""
 
 import json
-import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+
+from tests.local_server import Reply, Request, serve
 
 
 class FakeAI:
@@ -48,28 +48,10 @@ class FakeAI:
 def fake_ai() -> Iterator[FakeAI]:
     ai = FakeAI()
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            key = self.headers.get("Authorization", "").removeprefix("Bearer ")
-            status, answer = ai.reply(body, key)
-            sent = json.dumps(answer).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(sent)))
-            self.end_headers()
-            self.wfile.write(sent)
+    def answer(request: Request) -> Reply:
+        key = request.headers.get("authorization", "").removeprefix("Bearer ")
+        return Reply(*ai.reply(json.loads(request.body), key))
 
-        def log_message(self, *_: Any) -> None:
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    ai.url = f"http://127.0.0.1:{server.server_port}/v1"
-    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
-    thread.start()
-    try:
+    with serve(answer) as address:
+        ai.url = f"{address}/v1"
         yield ai
-    finally:
-        server.shutdown()
-        thread.join()
-        server.server_close()

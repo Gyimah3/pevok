@@ -9,6 +9,12 @@ class NoKey(Exception):
     status_code = 401
 
 
+class Refused(Exception):
+    """Some providers refuse one answer in the same way as a key."""
+
+    status_code = 403
+
+
 class Company:
     """Answers with the model's name, or fails with what was planned for it."""
 
@@ -80,12 +86,15 @@ async def test_one_that_keeps_failing_rests_so_candidates_do_not_wait() -> None:
     assert company.asked == ["main", "spare", "main"]  # A success forgave the old failures.
 
 
-async def test_a_reply_we_cannot_read_does_not_make_it_rest() -> None:
-    """One strange answer from a candidate must not stop the AI for everyone else."""
+@pytest.mark.parametrize("error", [ValueError, Refused])
+async def test_one_strange_answer_does_not_stop_the_ai_for_everyone(
+    error: type[Exception],
+) -> None:
     rest = Rest(after=1)
-    company = Company(main=[ValueError(), ValueError()])
-    with pytest.raises(ValueError):
+    company = Company(main=[error(), error()])
+    with pytest.raises(error):
         await first_good(["main"], company, rest)
+    company.plans.clear()
     assert await first_good(["main"], company, rest) == "main"
 
 

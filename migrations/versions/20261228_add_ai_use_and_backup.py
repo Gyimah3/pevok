@@ -33,6 +33,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The older version stops at settings it does not know.
+    op.execute("UPDATE company_setting SET chosen = chosen - 'backup' - 'month_tokens'")
     op.alter_column("interview", "agreed_ai", server_default=None, nullable=True)
     op.alter_column(
         "interview", "agreed_ai", type_=sa.String(), postgresql_using="agreed_ai[1]"

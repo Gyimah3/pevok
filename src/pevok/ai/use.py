@@ -41,17 +41,38 @@ class Meter(BaseCallbackHandler):
         self.tokens_in += self._guess
 
     def on_llm_end(self, response: LLMResult, **_: Any) -> None:
-        for some in response.generations:
-            for made in some:
-                if not isinstance(made, ChatGeneration):
-                    continue
-                said = made.message
-                if isinstance(said, AIMessage) and said.usage_metadata:
-                    self.tokens_in += said.usage_metadata["input_tokens"] - self._guess
-                    self.tokens_out += said.usage_metadata["output_tokens"]
-                    self._guess = 0
-                else:
-                    self.tokens_out += len(said.text) // LETTERS_IN_A_TOKEN
+        for said in _messages(response):
+            used = said.usage_metadata or {"input_tokens": 0, "output_tokens": 0}
+            words = f"{said.text}{said.tool_calls}{said.invalid_tool_calls}"
+            self._count(used["input_tokens"], used["output_tokens"], words)
+
+    def on_llm_error(
+        self, error: BaseException, *, response: LLMResult | None = None, **_: Any
+    ) -> None:
+        """OpenAI's library raises on a reply it cannot read, but that reply is charged too."""
+        for said in _messages(response):
+            body = said.response_metadata.get("body")
+            if isinstance(body, dict) and body.get("choices"):
+                used = body.get("usage") or {}
+                self._count(
+                    used.get("prompt_tokens"), used.get("completion_tokens"), str(body["choices"])
+                )
+
+    def _count(self, tokens_in: int | None, tokens_out: int | None, said: str) -> None:
+        """Some servers report nothing or 0. Then we guess, or the limit would never be reached."""
+        if tokens_in:
+            self.tokens_in += tokens_in - self._guess
+            self._guess = 0
+        self.tokens_out += tokens_out or len(said) // LETTERS_IN_A_TOKEN
+
+
+def _messages(response: LLMResult | None) -> list[AIMessage]:
+    made = [one for some in response.generations for one in some] if response else []
+    return [
+        one.message
+        for one in made
+        if isinstance(one, ChatGeneration) and isinstance(one.message, AIMessage)
+    ]
 
 
 def _month(day: date | None) -> date:

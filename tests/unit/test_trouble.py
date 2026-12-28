@@ -1,13 +1,17 @@
 """Every AI company words its errors differently. We need to know what to do about them."""
 
+import httpx
 import pytest
 
-from pevok.providers.trouble import CannotOpen, Trouble, trouble
+from pevok.providers.trouble import CannotOpen, Trouble, everyones, trouble
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, words: str = "", field: str = "status_code") -> None:
+    def __init__(
+        self, status: int, words: str = "", field: str = "status_code", code: str = ""
+    ) -> None:
         super().__init__(words)
+        self.body = {"error": {"message": words, "code": code}}
         setattr(self, field, status)
 
 
@@ -23,9 +27,10 @@ class APIConnectionError(Exception):
         (ApiError(400, "API key not valid. Please pass a valid API key."), Trouble.KEY),
         (ApiError(404), Trouble.MODEL),
         (ApiError(402), Trouble.MONEY),
-        (ApiError(429, "You exceeded your quota: insufficient_quota"), Trouble.MONEY),
+        (ApiError(429, code="insufficient_quota"), Trouble.MONEY),
         (ApiError(400, "Your credit balance is too low"), Trouble.MONEY),
         (ApiError(429, "Rate limit reached"), Trouble.BUSY),
+        (ApiError(429, "He said: insufficient_quota"), Trouble.BUSY),
         (ApiError(529), Trouble.BUSY),
         (ApiError(503, field="code"), Trouble.BUSY),
         (ApiError(400, "response_format is not supported"), Trouble.FORMAT),
@@ -34,6 +39,8 @@ class APIConnectionError(Exception):
         (TimeoutError(), Trouble.UNREACHABLE),
         (ConnectionRefusedError(), Trouble.UNREACHABLE),
         (APIConnectionError(), Trouble.UNREACHABLE),
+        (httpx.ReadError("Cut off"), Trouble.UNREACHABLE),
+        (httpx.RemoteProtocolError("Cut off"), Trouble.UNREACHABLE),
         (RuntimeError("?"), Trouble.UNKNOWN),
     ],
 )
@@ -53,3 +60,22 @@ def test_the_reason_can_be_inside_another_error() -> None:
     assert trouble(outside) is Trouble.KEY
     outside.__cause__ = outside  # A loop must not hang.
     assert trouble(outside) is Trouble.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (ApiError(401), True),
+        (ApiError(503), True),
+        (TimeoutError(), True),
+        (ApiError(400, "API key not valid"), False),
+        (ApiError(400, "is not a valid model ID"), False),
+        (ApiError(403), False),
+        (ValueError("not JSON"), False),
+        (RuntimeError("?"), False),
+    ],
+)
+def test_what_one_candidates_words_can_cause_is_not_everyones_trouble(
+    error: Exception, expected: bool
+) -> None:
+    assert everyones(error) is expected

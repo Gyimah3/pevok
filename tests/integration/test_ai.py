@@ -14,6 +14,7 @@ from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choose
 from pevok.interviews.conductor import PlanQuestion
 from pevok.interviews.follow_up import Exchange
+from pevok.providers.chat import PROVIDERS
 from tests.integration.conftest import StartServer
 from tests.integration.fake_ai import FakeAI, fake_ai
 from tests.integration.test_accounts_api import browser
@@ -32,7 +33,8 @@ def ai(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAI]:
         settings.own_ai_url = server.url
         settings.own_ai_key = SecretStr("own-value")
         monkeypatch.setenv("OPENAI_API_KEY", "openai-value")
-        monkeypatch.setenv("OPENAI_BASE_URL", server.url)
+        openai = PROVIDERS["openai"]._replace(url=server.url)
+        monkeypatch.setitem(PROVIDERS, "openai", openai)
         yield server
 
 

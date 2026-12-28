@@ -1,10 +1,14 @@
 """The one place that opens an AI model, whichever company runs it."""
 
 import os
+from dataclasses import dataclass, field
+from importlib import import_module
 from importlib.util import find_spec
-from typing import Any, NamedTuple
+from ipaddress import ip_address
+from typing import Any, NamedTuple, cast
 from urllib.parse import urlsplit
 
+import langsmith
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 
@@ -13,11 +17,12 @@ from pevok.providers.trouble import CannotOpen
 OWN = "own"
 
 
-class OwnAI(NamedTuple):
+@dataclass(frozen=True)
+class OwnAI:
     """A server that speaks the OpenAI format, such as vLLM, LM Studio or a company's gateway."""
 
     url: str
-    key: str = ""
+    key: str = field(default="", repr=False)
 
 
 class Provider(NamedTuple):
@@ -25,13 +30,24 @@ class Provider(NamedTuple):
     setting: str | None
     """What must be set on the server before it can be used."""
     package: str
+    url: str | None = None
+    """Its official address. We always pass it on, so nothing set on the server can change it."""
 
 
 PROVIDERS = {
-    "anthropic": Provider("Anthropic", "ANTHROPIC_API_KEY", "langchain_anthropic"),
-    "openai": Provider("OpenAI", "OPENAI_API_KEY", "langchain_openai"),
-    "openrouter": Provider("OpenRouter", "OPENROUTER_API_KEY", "langchain_openrouter"),
-    "google_genai": Provider("Google", "GOOGLE_API_KEY", "langchain_google_genai"),
+    "anthropic": Provider(
+        "Anthropic", "ANTHROPIC_API_KEY", "langchain_anthropic", "https://api.anthropic.com"
+    ),
+    "openai": Provider("OpenAI", "OPENAI_API_KEY", "langchain_openai", "https://api.openai.com/v1"),
+    "openrouter": Provider(
+        "OpenRouter", "OPENROUTER_API_KEY", "langchain_openrouter", "https://openrouter.ai/api/v1"
+    ),
+    "google_genai": Provider(
+        "Google",
+        "GOOGLE_API_KEY",
+        "langchain_google_genai",
+        "https://generativelanguage.googleapis.com",
+    ),
     "ollama": Provider("Ollama, on your own computer", None, "langchain_ollama"),
     OWN: Provider("Your own AI server", "PEVOK_OWN_AI_URL", "langchain_openai"),
 }
@@ -51,10 +67,30 @@ def company_of(model: str, own: OwnAI | None) -> str:
 
     An own server is known by its address, so moving it elsewhere needs a new agreement.
     """
-    provider = model.partition(":")[0]
+    provider, _, name = model.partition(":")
+    if provider == "ollama":
+        return _ollama_company(name)
     if provider == OWN and own is not None:
         return f"{OWN}:{urlsplit(own.url).hostname}"
     return provider
+
+
+def _ollama_company(model: str) -> str:
+    """Ollama can run on another computer, or pass a model's work on to its own cloud."""
+    _, colon, tag = model.lower().rpartition(":")
+    if colon and (tag == "cloud" or tag.endswith("-cloud")):
+        return "ollama-cloud"
+    address = os.environ.get("OLLAMA_HOST", "")
+    host = urlsplit(address if "://" in address else f"//{address}").hostname
+    return "ollama" if host is None or _is_this_computer(host) else f"{OWN}:{host}"
+
+
+def _is_this_computer(host: str) -> bool:
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host == "localhost"
+    return address.is_loopback or address.is_unspecified
 
 
 def open_model(name: str, own: OwnAI | None = None) -> BaseChatModel:
@@ -62,19 +98,63 @@ def open_model(name: str, own: OwnAI | None = None) -> BaseChatModel:
     provider, _, model = name.partition(":")
     if not provider or not model:
         raise ValueError(f"Write the model as provider:model, not {name!r}")
-    extra: dict[str, Any] = {}
-    if provider == OWN:
-        if own is None:
-            raise CannotOpen(f"Set PEVOK_OWN_AI_URL to use {name}")
-        extra = {
-            "model_provider": "openai",
-            "base_url": own.url,
-            # Always sent, or the library would send this server the real OpenAI key.
-            "api_key": own.key or "none",
-            "use_responses_api": False,  # Few other servers have the newer format.
-        }
+    if provider not in PROVIDERS:
+        raise CannotOpen(f"Pevok does not know the provider {provider}")
+    if provider == OWN and own is None:
+        raise CannotOpen(f"Set PEVOK_OWN_AI_URL to use {name}")
+    langsmith.configure(enabled=False)  # LangChain would send it a copy of every request.
     try:
-        opened: BaseChatModel = init_chat_model(model if extra else name, **extra)
+        if provider == OWN and own is not None:
+            return _open_own(model, own)
+        extra = _only_what_we_ask(provider, PROVIDERS[provider].url)
+        opened: Any = init_chat_model(model, model_provider=provider, **extra)
+        if provider == "openrouter":  # LangChain has no setting for these two.
+            sdk = opened.client.sdk_configuration
+            sdk.retry_config = None
+            sdk.client.follow_redirects = sdk.async_client.follow_redirects = False
     except Exception as error:  # Every provider raises its own error types.
         raise CannotOpen(f"Could not open {name}: {error}") from error
-    return opened
+    return cast(BaseChatModel, opened)
+
+
+def _open_own(model: str, own: OwnAI) -> BaseChatModel:
+    opened: Any = init_chat_model(
+        model,
+        model_provider="openai",
+        # Always sent, or the library would send this server the real OpenAI key.
+        api_key=own.key or "none",
+        use_responses_api=False,  # Few other servers have the newer format.
+        **_only_what_we_ask("openai", own.url),
+    )
+    for client in (opened.root_client, opened.root_async_client):
+        client.organization = client.project = None  # Those belong to OpenAI too.
+    return cast(BaseChatModel, opened)
+
+
+def _only_what_we_ask(library: str, url: str | None) -> dict[str, Any]:
+    """Left alone, a library asks again, follows redirects and lets variables change the address.
+
+    `backup.py` decides about asking again, and the candidate agreed to one company.
+    """
+    match library:
+        case "openai" | "anthropic":
+            sdk = import_module(library)
+            return {
+                "base_url": url,
+                "max_retries": 0,
+                f"{library}_proxy": None,
+                "http_client": sdk.DefaultHttpxClient(follow_redirects=False),
+                "http_async_client": sdk.DefaultAsyncHttpxClient(follow_redirects=False),
+            }
+        case "google_genai":
+            return {
+                "base_url": url,
+                "max_retries": 1,  # Ask once. 0 would mean the library's own number.
+                "vertexai": False,
+                "client_args": {"follow_redirects": False},
+            }
+        case "openrouter":
+            return {"base_url": url, "max_retries": 0}
+        case "ollama":
+            return {"client_kwargs": {"follow_redirects": False}}
+    raise ValueError(f"Say here how to keep {library} to one request at one address")

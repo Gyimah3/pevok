@@ -1,7 +1,9 @@
 """What went wrong with a provider, in words that say what to do about it."""
 
+import json
 from collections.abc import Iterator
 from enum import StrEnum
+from typing import Any
 
 
 class Trouble(StrEnum):
@@ -27,8 +29,8 @@ class CannotOpen(ValueError):
 HOPELESS = frozenset({Trouble.KEY, Trouble.MODEL, Trouble.MONEY})
 """Asking the same one again gives the same result."""
 
-NO_MONEY = ("insufficient_quota", "credit balance", "billing")
-BAD_KEY = ("api key", "api_key")
+ABOUT_THIS_REQUEST = frozenset({400, 403, 413, 422})
+"""Statuses that one candidate's words can cause, such as an answer the provider will not read."""
 
 
 def trouble(error: BaseException) -> Trouble:
@@ -40,24 +42,58 @@ def trouble(error: BaseException) -> Trouble:
     return clear[0] if clear else min(found, key=unclear.index)
 
 
+def everyones(error: BaseException) -> bool:
+    """Whether other candidates would surely get it too, so the provider needs a rest."""
+    if any(_status(one) in ABOUT_THIS_REQUEST for one in _with_causes(error)):
+        return False
+    return trouble(error) not in (Trouble.FORMAT, Trouble.UNKNOWN)
+
+
 def _sort(error: BaseException) -> Trouble:
     if isinstance(error, CannotOpen):
         return Trouble.KEY
-    status, words = _status(error), str(error).lower()
-    if status is not None and status >= 400:
-        if status == 402 or any(sign in words for sign in NO_MONEY):
-            return Trouble.MONEY
-        if status in (401, 403) or (status == 400 and any(sign in words for sign in BAD_KEY)):
-            return Trouble.KEY
-        if status == 404:
-            return Trouble.MODEL
-        if status == 408:
-            return Trouble.UNREACHABLE
-        return Trouble.BUSY if status == 429 or status >= 500 else Trouble.FORMAT
-    name = type(error).__name__.lower()
-    if isinstance(error, (TimeoutError, ConnectionError)) or "timeout" in name or "connect" in name:
+    status = _status(error)
+    if status is not None and status >= 300:
+        return _sort_refusal(status, _details(error))
+    # Every library has its own error types, so their names have to do.
+    names = " ".join(kind.__name__ for kind in type(error).__mro__).lower()
+    if isinstance(error, ConnectionError) or any(
+        sign in names for sign in ("timeout", "connect", "transporterror")
+    ):
         return Trouble.UNREACHABLE
-    return Trouble.FORMAT if isinstance(error, ValueError) else Trouble.UNKNOWN
+    # TypeError: the libraries raise it when a reply is empty.
+    if isinstance(error, (ValueError, TypeError)) or "finishreason" in names or "refusal" in names:
+        return Trouble.FORMAT
+    return Trouble.UNKNOWN
+
+
+def _sort_refusal(status: int, details: dict[str, Any]) -> Trouble:
+    """The text can repeat the candidate's words, so it counts only where theirs cannot be."""
+    text = str(details.get("message", "")).lower()
+    match status:
+        case 402:
+            return Trouble.MONEY
+        case 429 if "insufficient_quota" in (details.get("code"), details.get("type")):
+            return Trouble.MONEY
+        case 400 if text.startswith("your credit balance is too low"):  # Anthropic
+            return Trouble.MONEY
+        case 400 if text.startswith(("api key not valid", "api key expired")):  # Google
+            return Trouble.KEY
+        case 400 if text.endswith("is not a valid model id"):  # OpenRouter
+            return Trouble.MODEL
+        case 403 if "input was flagged" in text:  # OpenRouter
+            return Trouble.FORMAT
+        case 401 | 403:
+            return Trouble.KEY
+        case 404:
+            return Trouble.MODEL
+        case 408:
+            return Trouble.UNREACHABLE
+        case 429:
+            return Trouble.BUSY
+    if status < 400:  # We follow no redirects, so the address is wrong.
+        return Trouble.UNREACHABLE
+    return Trouble.BUSY if status >= 500 else Trouble.FORMAT
 
 
 def _status(error: BaseException) -> int | None:
@@ -66,6 +102,21 @@ def _status(error: BaseException) -> int | None:
         if isinstance(value, int):
             return value
     return None
+
+
+def _details(error: BaseException) -> dict[str, Any]:
+    """What the provider says about it: usually a message, a code and a type."""
+    for field in ("body", "details", "error"):  # OpenAI and most others, Google, Ollama.
+        found = getattr(error, field, None)
+        if isinstance(found, str):
+            try:
+                found = json.loads(found)
+            except ValueError:
+                found = {"message": found}
+        if isinstance(found, dict):
+            inner = found.get("error")
+            return inner if isinstance(inner, dict) else found
+    return {}
 
 
 def _with_causes(error: BaseException) -> Iterator[BaseException]:

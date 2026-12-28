@@ -4,6 +4,7 @@ import pytest
 
 from pevok.providers import chat
 from pevok.providers.chat import OwnAI, company_of
+from pevok.providers.trouble import CannotOpen
 
 OWN = OwnAI("https://ai.example.com/v1", "own-value")
 
@@ -39,3 +40,57 @@ def test_an_own_server_at_a_new_address_is_someone_else() -> None:
     assert company_of("openai:any:tag", OWN) == "openai"
     assert company_of("own:any", OWN) == "own:ai.example.com"
     assert company_of("own:any", OwnAI("https://other.example.com")) == "own:other.example.com"
+
+
+def test_the_key_of_an_own_server_is_never_printed() -> None:
+    assert "own-value" not in repr(OWN) + str(OWN)
+
+
+def test_a_provider_we_do_not_know_is_not_opened() -> None:
+    """Nobody has checked what its library does by itself."""
+    with pytest.raises(CannotOpen, match="does not know the provider mistralai"):
+        chat.open_model("mistralai:any")
+
+
+@pytest.mark.parametrize(
+    ("address", "company"),
+    [
+        (None, "ollama"),
+        ("", "ollama"),
+        (":11434", "ollama"),
+        ("localhost", "ollama"),
+        ("http://127.0.0.1:11434", "ollama"),
+        ("127.1.2.3:11434", "ollama"),
+        ("0.0.0.0", "ollama"),
+        ("http://[::1]:11434", "ollama"),
+        ("127.example.com", "own:127.example.com"),
+        ("192.168.1.20", "own:192.168.1.20"),
+        ("http://host.docker.internal:11434", "own:host.docker.internal"),
+        ("https://AI.example.com/path", "own:ai.example.com"),
+    ],
+)
+def test_ollama_on_another_computer_is_someone_else(
+    address: str | None, company: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    if address is not None:
+        monkeypatch.setenv("OLLAMA_HOST", address)
+    assert company_of("ollama:any:7b", None) == company
+
+
+@pytest.mark.parametrize(
+    ("model", "company"),
+    [
+        ("kimi-k3:cloud", "ollama-cloud"),
+        ("gpt-oss:120b-cloud", "ollama-cloud"),
+        ("gpt-oss:120b", "ollama"),
+        ("some/cloud", "ollama"),
+        ("my-cloud", "ollama"),
+    ],
+)
+def test_ollamas_cloud_is_not_your_own_computer(
+    model: str, company: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ollama passes these on to its own company, wherever it runs."""
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    assert company_of(f"ollama:{model}", None) == company
