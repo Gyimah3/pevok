@@ -1141,7 +1141,7 @@ code {
   color: var(--ink);
 }
 .swr select {
-  width: 220px;
+  width: 270px;
 }
 label.swr {
   cursor: pointer;
@@ -1410,6 +1410,9 @@ label.swr {
   .table :is(td, th) {
     padding-inline: 16px;
   }
+  .table .n {
+    width: 1%;
+  }
   .table .k {
     padding-inline: 0 8px;
   }
@@ -1460,10 +1463,10 @@ label.swr {
     font-size: 14px;
   }
   .pickr {
-    flex: 1 0 128px;
+    flex: 1 0 118px;
   }
   .find {
-    flex: 2 0 150px;
+    flex: 3 0 194px;
   }
   .ask {
     flex-wrap: wrap;
