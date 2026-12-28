@@ -78,6 +78,18 @@ export async function reply(page: Page, words: string) {
   await page.getByRole("button", { name: "Send Answer" }).click();
 }
 
+/** Someone who practises, with an account. */
+export async function student(page: Page, path = "/practice"): Promise<string> {
+  const email = `${randomUUID()}@example.com`;
+  await page.goto(path);
+  await page.getByLabel("Your name").fill("Ama Mensah");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page.getByRole("heading", { name: "Hi Ama" })).toBeVisible();
+  return email;
+}
+
 export async function employer(page: Page, later = true) {
   const email = `${randomUUID()}@example.com`;
   // These tests share one company, so only one of them may stop at the page that names it.

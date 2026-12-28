@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { employer, noSidewaysScroll } from "./helpers";
+import { begin, codeFor, employer, invite, noSidewaysScroll, PASSWORD, student } from "./helpers";
 
 /* The employer's pages with made-up lists: every kind of row at once, and no other test's rows. */
 
@@ -164,6 +164,158 @@ test("a more menu works by mouse and keyboard, and is never cut off", async ({ p
   await expect(more("Tom Baker")).toBeFocused();
 });
 
+test("letting go beside the dots of an open menu does not cost a key press", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  await page.goto("/hire/candidates");
+  const more = page.getByRole("button", { name: "More for Hana Sato" });
+  const menu = page.getByRole("menu");
+  await more.click();
+  await expect(menu).toBeVisible();
+  const at = (await more.boundingBox())!;
+  await page.mouse.move(at.x + 10, at.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(8, 300);
+  await page.mouse.up();
+  // The browser closes it on letting go. No click follows.
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+});
+
+test("a moved question keeps the keyboard", async ({ page }) => {
+  await employer(page);
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  const add = page.getByRole("button", { name: /^Add: / });
+  const words: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    words.push((await add.first().getAttribute("aria-label"))!.slice(5));
+    await add.first().click();
+    await expect(page.getByRole("region", { name: `Question ${i + 1}` })).toBeVisible();
+  }
+  const dots = (n: number) => page.getByRole("button", { name: `More for question ${n}` });
+  const move = async (from: number, item: string, to: number) => {
+    await dots(from).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: item }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: `Question ${to}` })).toContainText(words[0]!);
+    await expect(dots(to), item).toBeFocused();
+  };
+  await move(1, "Move Down", 2);
+  await move(2, "Move Down", 3);
+  await move(3, "Move Up", 2);
+  await move(2, "Move Up", 1);
+});
+
+test("a new link is offered only while it is of use", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  await page.goto("/hire/candidates");
+  const link = page.getByRole("menuitem", { name: "Make New Link" });
+  for (const [name, offered] of [
+    ["Hana Sato", 1],
+    ["Luis Ortega", 1],
+    ["Ama Mensah", 0],
+    ["Eva Lindqvist", 1],
+    ["Tom Baker", 1],
+  ] as const) {
+    await page.getByRole("button", { name: `More for ${name}` }).click();
+    await expect(page.getByRole("menuitem", { name: "Delete Candidate" })).toBeVisible();
+    await expect(link, name).toHaveCount(offered);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("words not saved in settings are still there after looking elsewhere", async ({ page }) => {
+  const who = await employer(page);
+  const real = await (
+    await page.request.get("/api/employer/settings", { headers: { "X-Pevok": "1" } })
+  ).json();
+  let company = "Northwind";
+  await page.route(
+    (url) => url.pathname === "/api/employer/settings",
+    async (route) => {
+      if (route.request().method() === "PUT")
+        company = route.request().postDataJSON().company ?? company;
+      const providers = [{ id: "ollama", name: "Ollama", ready: true, setting: null }];
+      await route.fulfill({
+        json: {
+          ...real,
+          company,
+          providers,
+          model: "ollama:small",
+          backup: null,
+          month_tokens: null,
+        },
+      });
+    },
+  );
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  /** Another part, without a page load. */
+  const part = async (key: string) => {
+    await page.evaluate((to) => {
+      history.pushState(null, "", to);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, `/hire/${key}`);
+    await settled(page);
+  };
+  await part("company/name");
+  await page.getByLabel("Company name").fill("Northwind Labs");
+  await part("company/ai");
+  await press("Change Main AI");
+  await page.getByLabel("Model name").fill("larger");
+  await press("Set Limit");
+  await page.getByLabel("Most tokens a month").fill("5000");
+  await part("account");
+  await page.getByLabel("Your name").fill("Esi");
+
+  await part("company/name");
+  await expect(page.getByLabel("Company name")).toHaveValue("Northwind Labs");
+  await expect(page.getByText("Not saved yet")).toBeVisible();
+  await part("company/ai");
+  await expect(page.getByLabel("Model name")).toHaveValue("larger");
+  await expect(page.getByLabel("Most tokens a month")).toHaveValue("5000");
+  // Cancel is how to throw them away.
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await part("company/name");
+  await press("Save");
+  await expect(page.locator(".toast")).toContainText("Company name saved");
+  await expect(page.getByText("Not saved yet")).toHaveCount(0);
+  await part("company/ai");
+  await expect(page.locator("form")).toHaveCount(0);
+  await part("account");
+  await expect(page.getByLabel("Your name")).toHaveValue("Esi");
+
+  // They are nobody else's.
+  await press("Your account");
+  await press("Sign Out");
+  await page.getByLabel("Email").fill(who.email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("6-digit code").fill(codeFor(who.key, 1));
+  await press("Sign In");
+  await settled(page);
+  await part("account");
+  await expect(page.getByLabel("Your name")).toHaveValue("");
+});
+
+test("closing the tab asks first when settings hold words that are not saved", async ({ page }) => {
+  await employer(page);
+  await page.goto("/hire/account");
+  const asks = () =>
+    page.evaluate(() => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    });
+  await page.getByLabel("Your name").fill("Esi");
+  expect(await asks()).toBe(true);
+  await page.getByLabel("Your name").fill("");
+  expect(await asks()).toBe(false);
+});
+
 test("a menu item shows that it works, and says what came of it", async ({ page }) => {
   await employer(page);
   await lists(page);
@@ -286,10 +438,28 @@ const oddities = () => {
     if (look.backgroundImage.includes("128deg") && !at.matches(".tag.wait-for, .ask"))
       odd.push(`${name} light`);
   }
+  const size = (what: string, at: Element, wanted: number) => {
+    const { height } = at.getBoundingClientRect();
+    if (height && Math.abs(height - wanted) > 0.5) odd.push(`${what} ${height} high`);
+  };
+  const touch = matchMedia("(pointer: coarse)").matches;
+  for (const at of document.querySelectorAll<HTMLElement>(".b, .chip, select, input:not(.hide)")) {
+    if (!at.checkVisibility() || at.matches("[type=checkbox], [type=file]")) continue;
+    const what = `${at.tagName.toLowerCase()} ${at.getAttribute("aria-label") ?? at.innerText}`;
+    if (at.closest(".sec > .top")) size(`${what} in a heading`, at, touch ? 40 : 34);
+    else size(what, at, touch ? 44 : 40);
+  }
+  const type = (at: Element, wanted: number) => {
+    const { fontSize, fontWeight } = getComputedStyle(at);
+    if (fontSize !== `${wanted}px` || fontWeight !== "600")
+      odd.push(`${at.textContent} is ${fontSize} ${fontWeight}`);
+  };
+  for (const at of document.querySelectorAll(".page h1")) type(at, innerWidth > 640 ? 30 : 26);
+  for (const at of document.querySelectorAll(".sec > .top h2")) type(at, 16);
   return [...new Set(odd)];
 };
 
-test("one look: three corners, no shadows, and the light only where someone waits", async ({
+test("one look: corners, sizes, no shadows, and the light only where someone waits", async ({
   page,
 }) => {
   await employer(page);
@@ -339,20 +509,27 @@ const faint = () => {
     return behind(isTop ? null : at.parentElement).map((below) => over(own, below));
   };
   const found: string[] = [];
+  const check = (at: Element, words: string, look: CSSStyleDeclaration) => {
+    const ink = read(look.color);
+    ink[3] *= Number(look.opacity);
+    const worst = Math.min(...behind(at).map((back) => ratio(over(ink, back), back)));
+    if (worst < 4.5) found.push(`${words.slice(0, 30)}: ${worst.toFixed(2)}`);
+  };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const at = walk.currentNode.parentElement!;
     const words = walk.currentNode.textContent!.trim();
     if (!words || at.closest("option, .hide, s, .crumbs s, :disabled, script")) continue;
     if (!at.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-    const ink = read(getComputedStyle(at).color);
-    const worst = Math.min(...behind(at).map((back) => ratio(over(ink, back), back)));
-    if (worst < 4.5) found.push(`${words.slice(0, 30)}: ${worst.toFixed(2)}`);
+    check(at, words, getComputedStyle(at));
   }
+  for (const at of document.querySelectorAll<HTMLInputElement>("[placeholder]"))
+    if (!at.value && at.checkVisibility())
+      check(at, at.placeholder, getComputedStyle(at, "::placeholder"));
   return [...new Set(found)];
 };
 
-for (const colorScheme of ["light", "dark"] as const)
+for (const colorScheme of ["light", "dark"] as const) {
   test(`words are easy to read, in ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     await employer(page);
@@ -374,6 +551,33 @@ for (const colorScheme of ["light", "dark"] as const)
     await page.getByRole("button", { name: "Your account" }).click();
     await readable("the account menu");
   });
+
+  test(`words to practise and to answer with are easy to read, in ${colorScheme}`, async ({
+    page,
+    browser,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await student(page);
+    const answer = page.getByPlaceholder("Type your answer");
+    const readable = async (what: string, at: Page = page) =>
+      expect(await at.evaluate(faint), what).toEqual([]);
+    for (const path of ["/practice", "/practice/new"]) {
+      await page.goto(path);
+      await settled(page);
+      await expect(page.getByPlaceholder("Junior Data Analyst")).toBeVisible();
+      await readable(path);
+    }
+    await page.getByLabel("Job title").fill("Nurse");
+    await page.getByRole("button", { name: "Start Practice" }).click();
+    await expect(answer).toBeVisible();
+    await readable("a practice answer");
+
+    const candidate = await (await browser.newContext({ colorScheme })).newPage();
+    await begin(candidate, invite(60));
+    await expect(candidate.getByPlaceholder("Type your answer")).toBeVisible();
+    await readable("a candidate's answer", candidate);
+  });
+}
 
 test("no employer page scrolls sideways, from the smallest phone to a wide screen", async ({
   page,

@@ -1,18 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { codeFor, PASSWORD, pevok, reply } from "./helpers";
-
-async function join(page: Page, path = "/practice"): Promise<string> {
-  const email = `${randomUUID()}@example.com`;
-  await page.goto(path);
-  await page.getByLabel("Your name").fill("Ama Mensah");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Create Account" }).click();
-  await expect(page.getByRole("heading", { name: "Hi Ama" })).toBeVisible();
-  return email;
-}
+import { codeFor, PASSWORD, pevok, reply, student as join } from "./helpers";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
