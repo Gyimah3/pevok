@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from sqlalchemy import func, update
 from websockets.asyncio.client import connect
 
 from pevok.api.app import run_jobs
@@ -15,6 +16,7 @@ from pevok.db.tables import Interview, Job
 from pevok.events.log import read_after
 from pevok.interviews.access import agree, new_interview
 from pevok.interviews.conductor import Plan, PlanQuestion, Progress
+from pevok.interviews.findings import findings, last_unread
 from pevok.interviews.follow_up import Covered, Exchange, FollowUps, LeadDecision
 from pevok.interviews.run import (
     REVIEW,
@@ -24,6 +26,7 @@ from pevok.interviews.run import (
     end,
     handlers,
     pass_on,
+    still_reading,
     submit_answer,
 )
 from pevok.jobs.worker import Worker
@@ -506,3 +509,37 @@ async def test_a_refused_question_is_not_retried_or_stored(sessions):
         {"turn": 1, "reason": "delivery"}
     ]
     assert not any("stutter" in json.dumps(e.data) for e in saved)
+
+
+async def test_the_report_knows_what_is_still_being_read(sessions: Sessions) -> None:
+    async def states() -> list[str]:
+        async with sessions() as db:
+            row = await db.get_one(Interview, uid)
+            made, saved = Plan.model_validate(row.plan), await read_after(db, uid, 0, "employer")
+            reading = await still_reading(db, uid, last_unread(made, saved))
+            return [f.state for f in findings(made, saved, reading)]
+
+    async def make_due() -> None:
+        async with sessions.begin() as db:
+            await db.execute(
+                update(Job).where(Job.kind == REVIEW).values(ready_at=func.now(), status="queued")
+            )
+
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}))
+    await send(sessions, uid, 1, "I timed it.")
+    assert await states() == ["checking"]
+    broken = Always(fails=True)
+    assert await work(sessions, broken)
+    assert await states() == ["checking"]  # It tries again later.
+    for _ in range(4):
+        await make_due()
+        assert await work(sessions, broken)
+    assert await states() == ["not_checked"]
+
+
+async def test_without_an_ai_the_report_says_nobody_checked(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}))
+    await send(sessions, uid, 1, "I timed it.")
+    assert await work(sessions, Always(None))
+    async with sessions() as db:
+        assert await still_reading(db, uid, {1}) == set()

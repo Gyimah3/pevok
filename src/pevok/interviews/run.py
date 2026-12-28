@@ -5,7 +5,7 @@ never move it twice. All times come from the database, so there is one clock.
 """
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from uuid import UUID, uuid4
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.db.engine import Sessions
 from pevok.db.query import Query
-from pevok.db.tables import AnswerMessage, Event, Interview
+from pevok.db.tables import AnswerMessage, Event, Interview, Job
 from pevok.events.log import append
 from pevok.interviews import conductor
 from pevok.interviews.conductor import GRACE_SECONDS, Action, Ask, Finish, Plan, Progress, Skip
@@ -237,6 +237,21 @@ async def _read_later(db: AsyncSession, interview_id: UUID, progress: Progress) 
     """Call before moving on, while `progress` still points at the answer."""
     job = _job(interview_id, progress.turn) | {"question": progress.question}
     await enqueue(db, REVIEW, job, f"{interview_id}:{progress.turn}")
+
+
+async def still_reading(db: AsyncSession, interview_id: UUID, turns: Collection[int]) -> set[int]:
+    """Which of these answers an AI will still read, now or on another try."""
+    if not turns:
+        return set()
+    keys = {f"{interview_id}:{turn}": turn for turn in turns}
+    waiting = await db.scalars(
+        select(Job.unique_key).where(
+            Job.kind.in_([NEXT_STEP, REVIEW]),
+            Job.unique_key.in_(keys),
+            Job.status.in_(["queued", "running"]),
+        )
+    )
+    return {keys[key] for key in waiting}
 
 
 async def _was_read(db: AsyncSession, interview_id: UUID, turn: int) -> bool:

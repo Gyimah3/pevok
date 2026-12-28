@@ -40,8 +40,9 @@ from pevok.interviews import dashboard as numbers
 from pevok.interviews import hiring, privacy, templates, watch
 from pevok.interviews.company import Choices, Model, choices, choose, logo, set_logo
 from pevok.interviews.conductor import Plan, Progress
+from pevok.interviews.findings import Finding, findings, last_unread
 from pevok.interviews.report import QuestionReport, conversation
-from pevok.interviews.run import Refused
+from pevok.interviews.run import Refused, still_reading
 from pevok.providers import catalog
 from pevok.providers.chat import PROVIDERS
 
@@ -251,6 +252,7 @@ class Report(InterviewRow):
     extra_time: bool
     ended_early: bool
     questions: list[QuestionReport]
+    findings: list[Finding]
     decision: Decision | None
     delete_at: datetime | None
     """When it goes away by itself, if it does."""
@@ -664,6 +666,8 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
         async with database() as db:
             row = await hiring.find_interview(db, interview_id)
             events = await hiring.record_of(db, interview_id)
+            plan = Plan.model_validate(row.plan)
+            reading = await still_reading(db, interview_id, last_unread(plan, events))
         decision = None
         if row.forward is not None and row.decided_at and row.decided_by:
             decision = Decision(
@@ -677,7 +681,8 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
             minutes=round(Progress.model_validate(row.progress).used / 60),
             extra_time=row.extra_time,
             ended_early=any(e.kind == "finished" and e.data["early"] for e in events),
-            questions=conversation(Plan.model_validate(row.plan), events),
+            questions=conversation(plan, events),
+            findings=findings(plan, events, reading),
             decision=decision,
             delete_at=privacy.delete_at(row),
         )

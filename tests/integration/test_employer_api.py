@@ -291,6 +291,14 @@ async def test_reading_answers_and_deciding(start_server: StartServer, sessions:
             listed = (await boss.get("/templates"))["rows"][0]
             assert (listed["invited"], listed["review"], listed["done"]) == (0, 1, 1)
             report = await boss.get(f"/interviews/{interview}")
+            assert [f["point"] for f in report["findings"]] == [
+                q["looking_for"] for q in report["questions"]
+            ]
+            assert {f["state"] for f in report["findings"]} <= {
+                "not_checked",
+                "checking",
+                "not_asked",
+            }
             assert report["questions"][0]["said"] == [
                 {"asked": "What did you build?", "answer": "A shop", "follow_up": False}
             ]
