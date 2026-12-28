@@ -1,4 +1,12 @@
-export interface Info {
+/** What both sides know about the person signing in. */
+export interface Who {
+  email: string | null;
+  /** What the person still has to do for their account. */
+  account: "none" | "authenticator" | "codes" | "ready";
+  signed_in: boolean;
+}
+
+export interface Info extends Who {
   title: string;
   company: string;
   minutes: number;
@@ -10,9 +18,8 @@ export interface Info {
   extra_time: boolean;
   person_asked: boolean;
   email: string;
-  /** What the candidate still has to do for their account. */
-  account: "none" | "authenticator" | "codes" | "ready";
-  signed_in: boolean;
+  /** Empty until a person decided and the candidate is signed in. */
+  decision: { forward: boolean; message: string } | null;
 }
 
 export interface Authenticator {
@@ -23,7 +30,7 @@ export interface Authenticator {
 
 export class LinkEnded extends Error {}
 
-/** The server said no, for a reason the candidate can do something about. */
+/** The server said no, for a reason the person can do something about. */
 export class Refused extends Error {
   constructor(
     readonly code: string,
@@ -34,31 +41,46 @@ export class Refused extends Error {
   }
 }
 
-async function call<T>(key: string, method: "GET" | "POST", path: string, body?: object) {
-  const response = await fetch(`/api/candidate${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: body && JSON.stringify(body),
-  });
-  if (response.ok) return (await response.json()) as T;
-  if (response.status === 401) throw new LinkEnded();
-  if (response.status < 500) {
-    const { detail } = (await response.json()) as { detail: string };
-    throw new Refused(detail, Number(response.headers.get("Retry-After") ?? 0));
+type Method = "GET" | "POST" | "PUT" | "DELETE";
+
+/** One side's requests. The key or header is added to each of them. */
+export class Api {
+  constructor(
+    private base: string,
+    private headers: Record<string, string>,
+  ) {}
+
+  get = <T>(path: string) => this.call<T>("GET", path);
+  post = <T>(path: string, body?: object) => this.call<T>("POST", path, body);
+  put = <T>(path: string, body: object) => this.call<T>("PUT", path, body);
+  remove = (path: string) => this.call<null>("DELETE", path);
+
+  private async call<T>(method: Method, path: string, body?: object): Promise<T> {
+    const response = await fetch(this.base + path, {
+      method,
+      headers: { ...this.headers, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+    if (response.status === 204) return null as T;
+    if (response.ok) return (await response.json()) as T;
+    if (response.status === 401) throw new LinkEnded();
+    if (response.status < 500) {
+      const { detail } = (await response.json()) as { detail: string };
+      throw new Refused(detail, Number(response.headers.get("Retry-After") ?? 0));
+    }
+    throw new Error(`The server answered ${response.status}`);
   }
-  throw new Error(`The server answered ${response.status}`);
 }
 
-export const get = <T>(key: string, path: string) => call<T>(key, "GET", path);
-export const post = <T>(key: string, path: string, body?: object) =>
-  call<T>(key, "POST", path, body);
+export const candidateApi = (key: string) =>
+  new Api("/api/candidate", { Authorization: `Bearer ${key}` });
 
 const minutes = (seconds: number) =>
   seconds <= 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`;
 
-/** What to tell the candidate when something did not work. */
+/** What to say when something did not work. */
 export function explain(error: unknown): string {
-  if (error instanceof LinkEnded) return "This link has ended. Ask the company for a new one.";
+  if (error instanceof LinkEnded) return "This link has ended. Ask for a new one.";
   if (!(error instanceof Refused)) return "That did not work. Check your connection and try again.";
   switch (error.code) {
     case "weak_password":
@@ -69,6 +91,16 @@ export function explain(error: unknown): string {
       return "That code is wrong or too old. Try the newest one.";
     case "locked":
       return `Too many tries. Wait ${minutes(error.wait)}, then try again.`;
+    case "changed_elsewhere":
+      return "Someone else changed this. Reload the page to see it.";
+    case "already_used":
+      return "People were invited with these questions, so they cannot be deleted.";
+    case "already_started":
+      return "This person has already started, so the link stays open.";
+    case "not_finished":
+      return "This is not finished yet.";
+    case "bad_request":
+      return "Something you typed is not valid. Check it and try again.";
     default:
       return "Something changed. Reload this page and try again.";
   }

@@ -245,8 +245,8 @@ async def test_a_reset_lets_them_sign_up_again(
     async with browser(host, key) as sam:
         await sam.sign_up()
         async with sessions.begin() as db:
-            assert await remove_account(db, EMAIL)
-            assert not await remove_account(db, EMAIL)
+            assert await remove_account(db, "candidate", EMAIL)
+            assert not await remove_account(db, "candidate", EMAIL)
         info = await sam.info()
         assert (info["account"], info["signed_in"]) == ("none", False)
         await sam.sign_up()

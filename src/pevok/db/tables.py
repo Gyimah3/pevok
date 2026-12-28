@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -34,12 +35,46 @@ class Base(DeclarativeBase):
     }
 
 
+class Template(Base):
+    """Questions an employer prepares. Every invitation gets its own copy of them."""
+
+    __tablename__ = "template"
+    __table_args__ = (Index("ix_template_created_at_id", "created_at", "id"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    draft: Mapped[dict[str, Any]]
+    version: Mapped[int] = mapped_column(default=1)
+    """Goes up with every save, so two people cannot overwrite each other unseen."""
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class Interview(Base):
+    """One candidate's interview, from the invitation to the decision."""
+
     __tablename__ = "interview"
-    __table_args__ = (Index("ix_interview_created_at_id", "created_at", "id"),)
+    __table_args__ = (
+        Index("ix_interview_created_at_id", "created_at", "id"),
+        Index("ix_interview_template_id_created_at_id", "template_id", "created_at", "id"),
+        Index(
+            "ix_interview_to_review",
+            "created_at",
+            "id",
+            postgresql_where=text("finished_at IS NOT NULL AND forward IS NULL"),
+        ),
+        Index(
+            "ix_interview_requests",
+            "created_at",
+            postgresql_where=text(
+                "(person_asked_at IS NOT NULL AND person_arranged_at IS NULL)"
+                " OR link_asked_at IS NOT NULL"
+            ),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     key_fingerprint: Mapped[str] = mapped_column(unique=True)
+    template_id: Mapped[UUID | None] = mapped_column(ForeignKey("template.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(default="", server_default="")
     email: Mapped[str] = mapped_column(index=True)
     """The candidate this interview is for. Their account has the same email."""
     plan: Mapped[dict[str, Any]]
@@ -51,8 +86,17 @@ class Interview(Base):
     extra_time: Mapped[bool] = mapped_column(default=False, server_default=false())
     person_asked_at: Mapped[datetime | None]
     """When the candidate asked for a person instead of the AI."""
+    person_arranged_at: Mapped[datetime | None]
+    link_asked_at: Mapped[datetime | None]
+    """When the candidate asked for a new link. Empty again once they have one."""
     last_seen_at: Mapped[datetime | None]
     """The latest sign of life from the candidate's live connection."""
+    finished_at: Mapped[datetime | None]
+    forward: Mapped[bool | None]
+    """The employer's decision. Empty until a person decides."""
+    decision_message: Mapped[str] = mapped_column(default="", server_default="")
+    decided_at: Mapped[datetime | None]
+    decided_by: Mapped[str | None]
     last_seq: Mapped[int] = mapped_column(default=0)
     expires_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -96,12 +140,18 @@ class AnswerMessage(Base):
 
 
 class Account(Base):
-    """How a candidate signs in. One account serves all interviews for that email."""
+    """How someone signs in. A candidate has one account for all interviews for that email."""
 
     __tablename__ = "account"
+    __table_args__ = (
+        UniqueConstraint("side", "email"),
+        CheckConstraint("side IN ('candidate', 'employer')", name="side"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    email: Mapped[str] = mapped_column(unique=True)
+    side: Mapped[str]
+    """The same email can have an account on each side. Neither opens the other side."""
+    email: Mapped[str]
     password_hash: Mapped[str]
     authenticator_salt: Mapped[str]
     """Makes the authenticator secret together with the server's key. Useless on its own."""
@@ -134,6 +184,16 @@ class Session(Base):
     account_id: Mapped[UUID] = mapped_column(
         ForeignKey("account.id", ondelete="CASCADE"), index=True
     )
+    expires_at: Mapped[datetime]
+
+
+class EmployerInvite(Base):
+    """A private link that lets one person create an employer account."""
+
+    __tablename__ = "employer_invite"
+
+    email: Mapped[str] = mapped_column(primary_key=True)
+    key_fingerprint: Mapped[str] = mapped_column(unique=True)
     expires_at: Mapped[datetime]
 
 

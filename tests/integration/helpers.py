@@ -21,6 +21,7 @@ async def sign_in_test_browser(db: AsyncSession) -> None:
     now = datetime.now(UTC)
     account = Account(
         id=uuid4(),
+        side="candidate",
         email=EMAIL,
         password_hash="none",
         authenticator_salt="none",

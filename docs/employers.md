@@ -1,0 +1,32 @@
+# The employer's side
+
+Open `/hire`. The person hosting Pevok makes the first account, and every other one:
+
+```sh
+uv run pevok add-employer alex@example.com
+```
+
+This prints a private link. It works once, for 24 hours. Making another link for the same email ends the first one. Nobody can create an employer account from the web without such a link.
+
+Someone who lost their password or phone needs a reset and then a new link:
+
+```sh
+uv run pevok reset-sign-in --employer alex@example.com
+uv run pevok add-employer alex@example.com
+```
+
+## From questions to a decision
+
+1. **Write the questions.** They are saved while typing. If two people edit at once, the second is told instead of overwriting the first.
+2. **Invite someone.** Pevok makes a private link and shows it once. Send it yourself: Pevok does not send emails yet.
+3. **Read the answers.** There are no scores yet. Each question says why it has no answer, if it has none.
+4. **Decide.** The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.
+
+A candidate can ask for a person, or for a new link when theirs has ended. Both appear above the lists until someone deals with them. A new link ends the old one at once and keeps every answer.
+
+## How it is protected
+
+- Employer and candidate accounts are separate, even for the same email. Neither opens the other side.
+- Every request needs the `X-Pevok` header, which browsers do not let other websites send. So another website cannot use the sign-in cookie.
+- An unknown email and a wrong password give the same reply and take about as long.
+- Everyone with an employer account sees every candidate.

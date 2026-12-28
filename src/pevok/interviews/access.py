@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.email import clean_email
@@ -14,13 +14,20 @@ from pevok.interviews.conductor import Plan, Progress
 
 
 async def new_interview(
-    db: AsyncSession, plan: Plan, open_for: timedelta, email: str
+    db: AsyncSession,
+    plan: Plan,
+    open_for: timedelta,
+    email: str,
+    name: str = "",
+    template_id: UUID | None = None,
 ) -> tuple[UUID, str]:
     """Returns the interview and its key. The key cannot be read again later."""
     key = new_key()
     interview = Interview(
         id=uuid4(),
         email=clean_email(email),
+        name=name,
+        template_id=template_id,
         key_fingerprint=fingerprint(key),
         plan=plan.model_dump(mode="json"),
         expires_at=datetime.now(UTC) + open_for,
@@ -36,6 +43,16 @@ async def find_open_interview(db: AsyncSession, key: str) -> UUID | None:
             Interview.key_fingerprint == fingerprint(key),
             Interview.expires_at > datetime.now(UTC),
         )
+    )
+
+
+async def ask_new_link(db: AsyncSession, key: str) -> None:
+    """Only for a link that has ended. A wrong key changes nothing and says nothing."""
+    now = datetime.now(UTC)
+    await db.execute(
+        update(Interview)
+        .where(Interview.key_fingerprint == fingerprint(key), Interview.expires_at <= now)
+        .values(link_asked_at=now)
     )
 
 

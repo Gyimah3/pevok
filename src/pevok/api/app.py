@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from fastapi import FastAPI, Request, Response, WebSocket
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.middleware.base import RequestResponseEndpoint
 
 from pevok.api.candidate import candidate_routes
+from pevok.api.employer import employer_routes
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
@@ -66,6 +67,7 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     app = FastAPI(title="Pevok", lifespan=lifespan, docs_url=None, redoc_url=None)
 
     app.include_router(candidate_routes(sessions, settings))
+    app.include_router(employer_routes(sessions, settings))
 
     @app.exception_handler(RequestValidationError)
     async def not_understood(_: Request, __: Exception) -> JSONResponse:
@@ -101,8 +103,14 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     if settings.web_dir.is_dir():
         page = settings.web_dir / "index.html"
 
+        @app.get("/")
+        async def home() -> RedirectResponse:
+            return RedirectResponse("/hire")
+
         @app.get("/interview")
-        async def interview_page() -> FileResponse:
+        @app.get("/hire")
+        @app.get("/hire/{rest:path}")
+        async def pages() -> FileResponse:
             return FileResponse(page, headers={"Cache-Control": "no-cache"})
 
         app.mount("/assets", StaticFiles(directory=settings.web_dir / "assets"))

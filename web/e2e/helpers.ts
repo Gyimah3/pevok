@@ -1,0 +1,79 @@
+import { execFileSync } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, type Page } from "@playwright/test";
+import { SERVER_ENV } from "../playwright.config";
+
+export const PASSWORD = "four quiet green boats";
+
+/** Runs a command the way the person hosting Pevok does. */
+export function pevok(...args: string[]): string {
+  return execFileSync("uv", ["run", "pevok", ...args], {
+    cwd: "..",
+    encoding: "utf8",
+    env: { ...process.env, ...SERVER_ENV },
+  }).trim();
+}
+
+export function invite(...seconds: number[]): string {
+  const email = `${randomUUID()}@example.com`;
+  const plan = {
+    title: "Backend engineer",
+    company: "Acme",
+    seconds: 600,
+    questions: seconds.map((s, i) => ({
+      id: `q${i + 1}`,
+      text: `Question number ${i + 1}?`,
+      looking_for: `Aim ${i + 1}`,
+      seconds: s,
+    })),
+  };
+  const file = join(mkdtempSync(join(tmpdir(), "pevok-")), "plan.json");
+  writeFileSync(file, JSON.stringify(plan));
+  return "/interview#" + pevok("new-interview", file, "--email", email).split("#")[1];
+}
+
+/** What an authenticator app does with the key. */
+export function codeFor(key: string, later = 0): string {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...key.replace(/\s/g, "")]
+    .map((c) => letters.indexOf(c).toString(2).padStart(5, "0"))
+    .join("");
+  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + later));
+  const made = createHmac("sha1", secret).update(step).digest();
+  const number = made.readUInt32BE(made[19]! & 15) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, "0");
+}
+
+export async function signUp(page: Page) {
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Continue" }).click();
+  const key = await page.locator("pre").innerText();
+  await page.getByLabel("6-digit code").fill(codeFor(key));
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.locator(".codes li")).toHaveCount(8);
+  const codes = await page.locator(".codes li").allInnerTexts();
+  await page.getByText("I saved these codes").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  return { key, codes };
+}
+
+export async function begin(page: Page, link: string) {
+  await page.goto(link);
+  await page.getByText("I agree to be interviewed").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  const account = await signUp(page);
+  await expect(page.getByRole("heading", { name: "Ready when you are" })).toBeVisible();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  return account;
+}
+
+export async function reply(page: Page, words: string) {
+  await page.getByLabel("Your answer").fill(words);
+  await page.getByRole("button", { name: "Send Answer" }).click();
+}

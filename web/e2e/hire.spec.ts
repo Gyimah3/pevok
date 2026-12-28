@@ -1,0 +1,189 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { codeFor, PASSWORD, pevok, reply, signUp } from "./helpers";
+
+const unique = (word: string) => `${word} ${randomUUID().slice(0, 8)}`;
+
+async function employer(page: Page) {
+  const email = `${randomUUID()}@example.com`;
+  await page.goto("/hire/setup#" + pevok("add-employer", email).split("#")[1]);
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  expect(page.url()).not.toContain("#");
+  const account = await signUp(page);
+  await expect(page.getByRole("heading", { name: "Interviews" })).toBeVisible();
+  return { email, ...account };
+}
+
+async function prepare(page: Page, title: string) {
+  await page.getByRole("button", { name: "New Interview" }).click();
+  await page.getByLabel("Job title").fill(title);
+  await page.getByLabel("Company").fill("Acme");
+  for (const [text, aim] of [
+    ["What did you build?", "Who used it"],
+    ["What went wrong?", "How they found the cause"],
+  ]) {
+    await page.getByRole("button", { name: "Add Question" }).click();
+    await page.getByLabel("Question", { exact: true }).fill(text!);
+    await page.getByLabel("What a good answer shows").fill(aim!);
+  }
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+}
+
+async function inviteSomeone(page: Page, name: string): Promise<string> {
+  await page.getByRole("button", { name: "Invite Candidate" }).click();
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Email").fill(`${randomUUID()}@example.com`);
+  await page.getByRole("button", { name: "Make Link" }).click();
+  const link = await page.getByLabel("Private link").inputValue();
+  await page.getByRole("button", { name: "Close" }).click();
+  return "/interview#" + link.split("#")[1];
+}
+
+const noSidewaysScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+
+test("from the first question to the decision", async ({ page, browser }, info) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const [title, name] = [unique("Engineer"), unique("Sam")];
+  await employer(page);
+  await prepare(page, title);
+  await shot("h1-builder");
+  await noSidewaysScroll(page);
+  const link = await inviteSomeone(page, name);
+
+  const sam = await (await browser.newContext()).newPage();
+  await sam.goto(link);
+  await sam.getByText("I agree to be interviewed").click();
+  await sam.getByRole("button", { name: "Continue" }).click();
+  await signUp(sam);
+  await sam.getByRole("button", { name: "Start" }).click();
+  await reply(sam, "A booking tool <b>for clinics</b>");
+  await expect(sam.getByRole("heading", { name: "What went wrong?" })).toBeVisible();
+  await sam.getByRole("button", { name: "Skip Question" }).click();
+  await expect(sam.getByRole("heading", { name: "Answers submitted" })).toBeVisible();
+
+  await page.getByRole("link", { name: /Candidates/ }).click();
+  await page.getByRole("button", { name: /To Review/ }).click();
+  await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  await shot("h2-candidates");
+  await noSidewaysScroll(page);
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByText("A booking tool <b>for clinics</b>")).toBeVisible();
+  await expect(page.getByText("The candidate skipped this question.")).toBeVisible();
+  await shot("h3-answers");
+  await noSidewaysScroll(page);
+  await page.getByRole("button", { name: "Move Forward" }).click();
+  await page.getByLabel("Message").fill("Come and meet us on Tuesday.");
+  await shot("h4-decide");
+  await page.getByRole("button", { name: "Show and Move Forward" }).click();
+  await expect(page.getByText("Moved forward", { exact: true })).toBeVisible();
+  await expect(page.getByText("Come and meet us on Tuesday.")).toBeVisible();
+
+  await sam.reload();
+  await expect(sam.getByRole("heading", { name: "Acme would like to move forward" })).toBeVisible();
+  await expect(sam.getByText("Come and meet us on Tuesday.")).toBeVisible();
+  await sam.screenshot({ path: info.outputPath("h5-decision.png") });
+  await sam.context().clearCookies();
+  await sam.reload();
+  await expect(sam.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await expect(sam.getByText("Come and meet us")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a draft survives a reload, a move and a lost connection", async ({ page, context }) => {
+  await employer(page);
+  const title = unique("Designer");
+  await prepare(page, title);
+  await page.getByRole("button", { name: "Move up" }).click();
+  await context.setOffline(true);
+  await page.getByLabel("Job title").fill(`${title} two`);
+  await expect(page.getByText("Not saved. Trying again…")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Job title")).toHaveValue(`${title} two`);
+  await expect(page.getByRole("region", { name: "Question 1" })).toContainText("What went wrong?");
+  await page.getByRole("button", { name: "Delete Draft" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete Draft" }).click();
+  await expect(page.getByRole("heading", { name: "Interviews" })).toBeVisible();
+  await expect(page.getByText(`${title} two`)).toHaveCount(0);
+});
+
+test("two tabs cannot overwrite each other", async ({ page, context }) => {
+  await employer(page);
+  await prepare(page, unique("Writer"));
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByLabel("Company").fill("Other");
+  await expect(other.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByLabel("Company").fill("Mine");
+  await expect(page.getByText("Someone else changed this")).toBeVisible();
+});
+
+test("an unfinished interview says what is missing", async ({ page }, info) => {
+  await employer(page);
+  await page.getByRole("button", { name: "New Interview" }).click();
+  await page.getByLabel("Company").fill("");
+  await page.getByRole("button", { name: "Add Question" }).click();
+  await page.getByRole("button", { name: "Invite Candidate" }).click();
+  await expect(page.getByText("Write the job title.")).toBeVisible();
+  await expect(page.getByText("Question 1 needs a question")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("h6-missing.png") });
+});
+
+test("requests for a person and a new link", async ({ page, browser }, info) => {
+  await employer(page);
+  await prepare(page, unique("Tester"));
+  const name = unique("Lee");
+  const old = await inviteSomeone(page, name);
+  const lee = await (await browser.newContext()).newPage();
+  await lee.goto(old);
+  await lee.getByRole("button", { name: "Ask for a Person Instead" }).click();
+  await expect(lee.getByText("can see your request")).toBeVisible();
+
+  await page.getByRole("button", { name: "Candidates", exact: true }).click();
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await page.getByRole("button", { name: "End Link" }).click();
+  await expect(page.getByRole("button", { name: "End Link" })).toHaveCount(0);
+  await lee.reload();
+  await lee.getByRole("button", { name: "Ask for a New Link" }).click();
+  await expect(lee.getByText("They will send you a new one")).toBeVisible();
+
+  await page.getByRole("link", { name: /Interviews/ }).click();
+  await expect(page.getByText(`${name} asked for a new link`)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("h7-requests.png") });
+  await noSidewaysScroll(page);
+  const mine = (words: string) => page.locator(".ask", { hasText: `${name} asked for a ${words}` });
+  await mine("person").getByRole("button").click();
+  await expect(mine("person")).toHaveCount(0);
+  await mine("new link").getByRole("button").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Make New Link" }).click();
+  const link = await page.getByLabel("Private link").inputValue();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(mine("new link")).toHaveCount(0);
+  await lee.goto("/interview#" + link.split("#")[1]);
+  await expect(lee.getByRole("heading", { name: /Your interviewer is an AI/ })).toBeVisible();
+});
+
+test("signing in again keeps unsaved words", async ({ page, context }, info) => {
+  const { email, key } = await employer(page);
+  await prepare(page, unique("Cook"));
+  await context.clearCookies();
+  await page.getByLabel("Job title").fill("Written while signed out");
+  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("6-digit code").fill(codeFor(key, 1));
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page.getByLabel("Job title")).toHaveValue("Written while signed out");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await expect(page.getByLabel("Email")).toBeEditable();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("not the password");
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page.getByRole("alert")).toContainText("wrong");
+  await page.screenshot({ path: info.outputPath("h8-sign-in.png") });
+});

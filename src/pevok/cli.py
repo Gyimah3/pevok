@@ -10,7 +10,7 @@ from pathlib import Path
 import uvicorn
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from pevok.accounts.accounts import remove_account
+from pevok.accounts.accounts import Refused, Side, invite_employer, remove_account
 from pevok.api.app import create_app, open_follow_ups, run_jobs
 from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
@@ -47,12 +47,28 @@ async def _new_interview(settings: Settings, plan: Plan, hours: float, email: st
     print(f"interview {interview_id}\nlink      {settings.public_url}/interview#{key}")
 
 
-async def _reset_sign_in(settings: Settings, email: str) -> bool:
+async def _reset_sign_in(settings: Settings, side: Side, email: str) -> bool:
     engine = make_engine(settings.database_url)
     async with async_sessionmaker(engine).begin() as db:
-        found = await remove_account(db, email)
+        found = await remove_account(db, side, email)
     await engine.dispose()
     return found
+
+
+async def _add_employer(settings: Settings, email: str) -> int:
+    engine = make_engine(settings.database_url)
+    try:
+        async with async_sessionmaker(engine).begin() as db:
+            key = await invite_employer(db, email)
+    except Refused:
+        print("This person already has an account.")
+        print(f"Lost sign-in? First run: pevok reset-sign-in --employer {email}")
+        return 1
+    finally:
+        await engine.dispose()
+    print("Open this private link within 24 hours. It works once.")
+    print(f"{settings.public_url}/hire/setup#{key}")
+    return 0
 
 
 def _bench(args: argparse.Namespace) -> int:
@@ -94,9 +110,12 @@ def main() -> int:
     new.add_argument("plan", type=Path, help="the questions, like data/sample-interview.json")
     new.add_argument("--email", type=clean_email, required=True, help="the candidate's email")
     new.add_argument("--hours", type=float, default=24)
+    employer = commands.add_parser("add-employer", help="make a link to create an employer account")
+    employer.add_argument("email", type=clean_email)
     reset = commands.add_parser(
-        "reset-sign-in", help="let a candidate who lost their password or phone sign up again"
+        "reset-sign-in", help="let someone who lost their password or phone sign up again"
     )
+    reset.add_argument("--employer", action="store_true", help="an employer, not a candidate")
     reset.add_argument("email", type=clean_email)
     work = commands.add_parser("worker", help="run only the saved jobs, on another machine")
     work.add_argument("--tasks", type=int, default=8)
@@ -142,8 +161,11 @@ def main() -> int:
         )
     elif args.command == "worker":
         asyncio.run(_work(settings, args.tasks))
+    elif args.command == "add-employer":
+        return asyncio.run(_add_employer(settings, args.email))
     elif args.command == "reset-sign-in":
-        found = asyncio.run(_reset_sign_in(settings, args.email))
+        side: Side = "employer" if args.employer else "candidate"
+        found = asyncio.run(_reset_sign_in(settings, side, args.email))
         print("Done. They can create a new account." if found else "There is no such account.")
     else:
         plan = Plan.model_validate_json(args.plan.read_text(encoding="utf-8"))

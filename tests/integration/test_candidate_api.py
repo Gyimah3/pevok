@@ -40,6 +40,7 @@ async def test_only_the_key_opens_the_page(start_server: StartServer, sessions: 
         "email": EMAIL,
         "account": "ready",
         "signed_in": False,
+        "decision": None,
     }
 
 

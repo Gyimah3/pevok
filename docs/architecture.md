@@ -23,8 +23,8 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 | `db` | tables and the database connection | core |
 | `events` | the ordered record of an interview | db |
 | `jobs` | slow work that survives a crash | db |
-| `interviews` | who may enter, what happens next, and saving it | core, db, events, jobs |
-| `accounts` | how a candidate signs in | core, db |
+| `interviews` | questions, invitations, who may enter, what happens next, and the decision | core, db, events, jobs |
+| `accounts` | how candidates and employers sign in | core, db |
 | `realtime` | the live connection | accounts, core, db, events, interviews |
 | `api` | puts the web server and worker together | accounts, core, db, interviews, jobs, providers, realtime |
 | `cli` | the `pevok` command | accounts, core, db, api, interviews, jobs, benchmark, scoring, providers |
@@ -38,7 +38,7 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 
 ## The pages
 
-`web` holds the candidate's pages, in TypeScript and React. `make web` builds them and the same server serves them, so one address is enough. The private link carries the key after `#`, which browsers never send to a server. The page then removes it from the address bar.
+`web` holds the pages, in TypeScript and React. Candidates use `/interview` and never download the employer's pages, which are in `src/hire` and open at `/hire`. `make web` builds them and the same server serves them, so one address is enough. The private link carries the key after `#`, which browsers never send to a server. The page then removes it from the address bar.
 
 - `state.ts` works out what to show from the server's messages alone.
 - `connection.ts` keeps the line open and sends an answer again until it is saved.
@@ -61,7 +61,9 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 7. No interview starts before the candidate agrees to an AI interviewer.
 8. The private link alone never opens an interview. The candidate must be signed in.
 9. Nothing is remembered from one candidate to another.
+10. A candidate account never opens the employer's pages, even with the same email.
+11. An invited candidate keeps the questions they were given. Later edits reach new invitations only.
 
 ## Not built yet
 
-`scoring` is not connected to an interview. The employer's pages and connection limits do not exist yet. Agreeing, extra time and asking for a person are saved, but an employer cannot see them until those pages exist.
+`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits.

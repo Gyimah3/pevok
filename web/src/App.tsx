@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { Account } from "./Account";
-import { get, LinkEnded, post, type Info } from "./api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Account, useAction } from "./Account";
+import { candidateApi, LinkEnded, type Info } from "./api";
 import { Notice, plural } from "./parts";
 import { Room } from "./Room";
 import { Welcome } from "./Welcome";
 
 export function App({ interviewKey }: { interviewKey: string | null }) {
+  const api = useMemo(() => candidateApi(interviewKey ?? ""), [interviewKey]);
   const [info, setInfo] = useState<Info | null>(null);
   const [problem, setProblem] = useState<"link" | "server" | null>(interviewKey ? null : "link");
   const [step, setStep] = useState<"welcome" | "ready" | "room" | null>(null);
@@ -22,8 +23,8 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
   }
 
   const reload = useCallback(() => {
-    if (interviewKey) void ask(get<Info>(interviewKey, ""));
-  }, [interviewKey]);
+    if (interviewKey) void ask(api.get<Info>(""));
+  }, [api, interviewKey]);
   useEffect(reload, [reload]);
   useEffect(() => {
     if (info) document.title = `${info.title} · ${info.company}`;
@@ -33,7 +34,11 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
     return (
       <Notice title="This link does not work any more">
         <p>It may have expired, or part of it may be missing. Open the link you were sent again.</p>
-        <p>If it still does not work, ask the company for a new one.</p>
+        {interviewKey ? (
+          <AskNewLink onAsk={() => api.post<null>("/new-link")} />
+        ) : (
+          <p>If it still does not work, ask the company for a new one.</p>
+        )}
       </Notice>
     );
   if (!info)
@@ -57,14 +62,36 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
         info={info}
         failed={problem === "server"}
         onAgree={async (extraTime) => {
-          if (await ask(post<Info>(interviewKey, "/agree", { extra_time: extraTime })))
-            setStep("ready");
+          if (await ask(api.post<Info>("/agree", { extra_time: extraTime }))) setStep("ready");
         }}
-        onPerson={() => ask(post<Info>(interviewKey, "/person"))}
+        onPerson={() => ask(api.post<Info>("/person"))}
       />
     );
   if (info.account !== "ready" || !info.signed_in)
-    return <Account interviewKey={interviewKey} info={info} onInfo={setInfo} />;
+    return (
+      <Account
+        api={api}
+        who={info}
+        above={`${info.title} · ${info.company}`}
+        why="You need this to start, to come back later, and to see the decision."
+        lost={`Ask ${info.company} to reset your sign-in.`}
+        onChange={setInfo}
+      />
+    );
+  if (info.decision)
+    return (
+      <Notice
+        title={
+          info.decision.forward
+            ? `${info.company} would like to move forward`
+            : `${info.company} will not move forward this time`
+        }
+        above={info.title}
+      >
+        {info.decision.message && <p className="words">{info.decision.message}</p>}
+        <p className="m">A person at {info.company} made this decision.</p>
+      </Notice>
+    );
   if (begun || step === "room")
     return (
       <Room interviewKey={interviewKey} info={info} start={step === "room"} onSignIn={reload} />
@@ -85,5 +112,36 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
         </button>
       </div>
     </Notice>
+  );
+}
+
+function AskNewLink({ onAsk }: { onAsk: () => Promise<null> }) {
+  const { busy, problem, run } = useAction();
+  const [asked, setAsked] = useState(false);
+  return (
+    <>
+      <div>
+        <button
+          className="b p"
+          disabled={busy || asked}
+          onClick={() =>
+            void run(async () => {
+              await onAsk();
+              setAsked(true);
+            })
+          }
+        >
+          Ask for a New Link
+        </button>
+      </div>
+      <div role="status">
+        {problem && <p className="bad">{problem}</p>}
+        {asked && (
+          <p className="m">
+            If this link was real, the company can see your request. They will send you a new one.
+          </p>
+        )}
+      </div>
+    </>
   );
 }

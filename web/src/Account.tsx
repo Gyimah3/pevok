@@ -1,21 +1,26 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { explain, get, post, type Authenticator, type Info } from "./api";
+import { explain, type Api, type Authenticator, type Who } from "./api";
 
-interface Props {
-  interviewKey: string;
-  info: Info;
-  onInfo: (info: Info) => void;
+interface Props<W extends Who> {
+  api: Api;
+  who: W;
+  /** Small words over the title. */
+  above: string;
+  why: string;
+  /** What to do after losing the password or the phone. */
+  lost: string;
+  onChange: (who: W) => void;
 }
 
 /** Shows whichever account step is next, or nothing to do when there is none. */
-export function Account(props: Props) {
-  const { info } = props;
-  if (info.account === "none") return <Create {...props} />;
-  if (!info.signed_in) return <SignIn {...props} />;
+export function Account<W extends Who>(props: Props<W>) {
+  const { who } = props;
+  if (who.account === "none" && who.email) return <Create {...props} />;
+  if (!who.signed_in) return <SignIn {...props} />;
   return <Protect {...props} />;
 }
 
-function useAction() {
+export function useAction() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   async function run(action: () => Promise<void>) {
@@ -32,14 +37,14 @@ function useAction() {
 }
 
 function Step({
-  info,
+  above,
   title,
   step,
   problem,
   onSubmit,
   children,
 }: {
-  info: Info;
+  above: string;
   title: string;
   step?: number;
   problem: string | null;
@@ -54,9 +59,7 @@ function Step({
     <main className="solo">
       <form onSubmit={submit}>
         <div>
-          <p className="m">
-            {info.title} · {info.company}
-          </p>
+          <p className="m">{above}</p>
           <h1>{title}</h1>
           {step && <p className="m step">Step {step} of 3</p>}
         </div>
@@ -67,13 +70,21 @@ function Step({
   );
 }
 
-function Password({ email, isNew }: { email: string; isNew: boolean }) {
+function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
   const [shown, setShown] = useState(false);
   return (
     <>
       <label>
         Email
-        <input type="email" name="email" autoComplete="username" value={email} readOnly />
+        <input
+          type="email"
+          name="email"
+          autoComplete="username"
+          defaultValue={email ?? ""}
+          readOnly={email !== null}
+          autoFocus={email === null}
+          required
+        />
       </label>
       <div>
         <label>
@@ -82,7 +93,7 @@ function Password({ email, isNew }: { email: string; isNew: boolean }) {
             type={shown ? "text" : "password"}
             name="password"
             autoComplete={isNew ? "new-password" : "current-password"}
-            autoFocus
+            autoFocus={email !== null}
             required
             minLength={isNew ? 12 : undefined}
             maxLength={200}
@@ -104,7 +115,7 @@ function Password({ email, isNew }: { email: string; isNew: boolean }) {
   );
 }
 
-function SixDigits({ focus = false }: { focus?: boolean }) {
+function SixDigits({ focus = false, optional = false }) {
   return (
     <label>
       6-digit code
@@ -116,7 +127,7 @@ function SixDigits({ focus = false }: { focus?: boolean }) {
         pattern="[0-9 ]*"
         maxLength={7}
         autoFocus={focus}
-        required
+        required={!optional}
       />
     </label>
   );
@@ -125,22 +136,20 @@ function SixDigits({ focus = false }: { focus?: boolean }) {
 const typed = (name: string) =>
   document.querySelector<HTMLInputElement>(`input[name=${name}]`)?.value ?? "";
 
-function Create({ interviewKey, info, onInfo }: Props) {
+function Create<W extends Who>({ api, who, above, why, onChange }: Props<W>) {
   const { busy, problem, run } = useAction();
   const create = () =>
-    run(async () =>
-      onInfo(await post<Info>(interviewKey, "/account", { password: typed("password") })),
-    );
+    run(async () => onChange(await api.post<W>("/account", { password: typed("password") })));
   return (
     <Step
-      info={info}
+      above={above}
       title="Create your account"
       step={1}
       problem={problem}
       onSubmit={() => void create()}
     >
-      <p>You need this to start, to come back later, and to see the decision.</p>
-      <Password email={info.email} isNew />
+      <p>{why}</p>
+      <Password email={who.email} isNew />
       <div>
         <button className="b p" disabled={busy}>
           Continue
@@ -150,15 +159,18 @@ function Create({ interviewKey, info, onInfo }: Props) {
   );
 }
 
-function SignIn({ interviewKey, info, onInfo }: Props) {
+function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
   const { busy, problem, run } = useAction();
   const [backup, setBackup] = useState(false);
   // Someone who left before adding the app has only a password so far.
-  const needsCode = info.account !== "authenticator";
+  const needsCode = who.account !== "authenticator";
+  // Before signing in we do not know the account, so the server says what is missing.
+  const unknown = who.email === null;
   const signIn = () =>
     run(async () =>
-      onInfo(
-        await post<Info>(interviewKey, "/account/sign-in", {
+      onChange(
+        await api.post<W>("/account/sign-in", {
+          email: typed("email"),
           password: typed("password"),
           code: typed("code"),
           backup_code: typed("backup"),
@@ -166,8 +178,13 @@ function SignIn({ interviewKey, info, onInfo }: Props) {
       ),
     );
   return (
-    <Step info={info} title="Sign in to continue" problem={problem} onSubmit={() => void signIn()}>
-      <Password email={info.email} isNew={false} />
+    <Step
+      above={above}
+      title="Sign in to continue"
+      problem={problem}
+      onSubmit={() => void signIn()}
+    >
+      <Password email={who.email} isNew={false} />
       {needsCode &&
         (backup ? (
           <label>
@@ -175,7 +192,7 @@ function SignIn({ interviewKey, info, onInfo }: Props) {
             <input className="code" name="backup" autoComplete="off" maxLength={20} required />
           </label>
         ) : (
-          <SixDigits />
+          <SixDigits optional={unknown} />
         ))}
       <div className="row">
         <button className="b p" disabled={busy}>
@@ -188,35 +205,38 @@ function SignIn({ interviewKey, info, onInfo }: Props) {
         )}
       </div>
       <p className="s">
-        Lost your password, or your phone and your codes? Ask {info.company} to reset your sign-in.
+        {unknown && "Leave the code empty if you have not added an app yet. "}
+        Lost your password, or your phone and your codes? {lost}
       </p>
     </Step>
   );
 }
 
 /** The app and then the backup codes, which arrive together with the first right code. */
-function Protect(props: Props) {
+function Protect<W extends Who>(props: Props<W>) {
   const [codes, setCodes] = useState<string[] | null>(null);
-  if (codes || props.info.account === "codes") return <BackupCodes {...props} codes={codes} />;
+  if (codes || props.who.account === "codes") return <BackupCodes {...props} codes={codes} />;
   return <AddApp {...props} onCodes={setCodes} />;
 }
 
-function AddApp({ interviewKey, info, onCodes }: Props & { onCodes: (codes: string[]) => void }) {
+function AddApp<W extends Who>({
+  api,
+  above,
+  onCodes,
+}: Props<W> & { onCodes: (codes: string[]) => void }) {
   const { busy, problem, run } = useAction();
   const [app, setApp] = useState<Authenticator | null>(null);
   const load = () =>
-    run(async () => setApp(await get<Authenticator>(interviewKey, "/account/authenticator")));
+    run(async () => setApp(await api.get<Authenticator>("/account/authenticator")));
   useEffect(() => void load(), []);
   const confirm = () =>
     run(async () => {
       const body = { code: typed("code") };
-      onCodes(
-        (await post<{ codes: string[] }>(interviewKey, "/account/authenticator", body)).codes,
-      );
+      onCodes((await api.post<{ codes: string[] }>("/account/authenticator", body)).codes);
     });
   return (
     <Step
-      info={info}
+      above={above}
       title="Add an authenticator app"
       step={2}
       problem={problem}
@@ -247,22 +267,24 @@ function AddApp({ interviewKey, info, onCodes }: Props & { onCodes: (codes: stri
   );
 }
 
-function BackupCodes({ interviewKey, info, onInfo, codes }: Props & { codes: string[] | null }) {
+function BackupCodes<W extends Who>({
+  api,
+  above,
+  onChange,
+  codes,
+}: Props<W> & { codes: string[] | null }) {
   const { busy, problem, run } = useAction();
   const [shown, setShown] = useState(codes);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   const make = () =>
-    run(async () =>
-      setShown((await post<{ codes: string[] }>(interviewKey, "/account/codes")).codes),
-    );
-  const done = () =>
-    run(async () => onInfo(await post<Info>(interviewKey, "/account/codes/saved")));
+    run(async () => setShown((await api.post<{ codes: string[] }>("/account/codes")).codes));
+  const done = () => run(async () => onChange(await api.post<W>("/account/codes/saved")));
 
   if (!shown)
     return (
       <Step
-        info={info}
+        above={above}
         title="Save your backup codes"
         step={3}
         problem={problem}
@@ -278,7 +300,7 @@ function BackupCodes({ interviewKey, info, onInfo, codes }: Props & { codes: str
     );
   return (
     <Step
-      info={info}
+      above={above}
       title="Save your backup codes"
       step={3}
       problem={problem}

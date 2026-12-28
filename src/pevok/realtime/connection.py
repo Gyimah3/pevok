@@ -89,7 +89,10 @@ class Connection:
                 await self._ws.close(WRONG_KEY)
                 return
             email = (await db.get_one(Interview, interview_id)).email
-            if await state(db, email, self._ws.cookies.get(SESSION)) != ("ready", True):
+            if await state(db, "candidate", email, self._ws.cookies.get(SESSION)) != (
+                "ready",
+                True,
+            ):
                 await self._ws.close(SIGN_IN_FIRST)
                 return
 

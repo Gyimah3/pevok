@@ -1,4 +1,4 @@
-"""Candidate accounts: a password, then an authenticator app, then backup codes.
+"""Accounts for candidates and employers: a password, then an authenticator app, then backup codes.
 
 Every refusal is raised after the transaction ends, so a wrong guess is always counted.
 """
@@ -17,10 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pevok.accounts import authenticator, passwords
 from pevok.core.keys import fingerprint, new_key
 from pevok.db.engine import Sessions
-from pevok.db.tables import Account, BackupCode, Session
+from pevok.db.tables import Account, BackupCode, EmployerInvite, Session
 
+Side = Literal["candidate", "employer"]
 SESSION = "pevok_session"
-"""The name of the cookie that holds a session token."""
+"""The name of the cookie that holds a candidate's session token."""
+EMPLOYER_SESSION = "pevok_employer"
+SETUP_LINK_FOR = timedelta(hours=24)
 SIGNED_IN_FOR = timedelta(hours=24)
 FREE_GUESSES = 5
 FIRST_LOCK = timedelta(seconds=30)
@@ -28,7 +31,7 @@ LONGEST_LOCK = timedelta(minutes=15)
 HASHES_AT_ONCE = 4
 
 Stage = Literal["none", "authenticator", "codes", "ready"]
-"""What the candidate still has to do. `none` means there is no account."""
+"""What the person still has to do. `none` means there is no account."""
 
 
 class Refused(Exception):
@@ -50,22 +53,65 @@ class Setup(NamedTuple):
     picture: str
 
 
-async def state(db: AsyncSession, email: str, token: str | None) -> State:
-    account = await db.scalar(select(Account).where(Account.email == email))
+async def state(db: AsyncSession, side: Side, email: str, token: str | None) -> State:
+    account = await db.scalar(select(Account).where(Account.side == side, Account.email == email))
     if account is None:
         return State("none", False)
     return State(_stage(account), await _has_session(db, account, token))
 
 
-async def remove_account(db: AsyncSession, email: str) -> bool:
+async def remove_account(db: AsyncSession, side: Side, email: str) -> bool:
     """Removes the sign-in only. Interviews and answers stay."""
-    gone = await db.scalar(delete(Account).where(Account.email == email).returning(Account.id))
+    gone = await db.scalar(
+        delete(Account).where(Account.side == side, Account.email == email).returning(Account.id)
+    )
     return gone is not None
 
 
+async def invite_employer(db: AsyncSession, email: str) -> str:
+    """Returns the key of a link that creates one employer account. An older link stops working."""
+    if (await state(db, "employer", email, None)).stage != "none":
+        raise Refused("account_exists")
+    key = new_key()
+    made = {"key_fingerprint": fingerprint(key), "expires_at": datetime.now(UTC) + SETUP_LINK_FOR}
+    await db.execute(
+        insert(EmployerInvite)
+        .values(email=email, **made)
+        .on_conflict_do_update(index_elements=[EmployerInvite.email], set_=made)
+    )
+    return key
+
+
+async def invited_employer(db: AsyncSession, key: str) -> str | None:
+    """The email this setup link is for, if it still works."""
+    return await db.scalar(
+        select(EmployerInvite.email).where(
+            EmployerInvite.key_fingerprint == fingerprint(key),
+            EmployerInvite.expires_at > datetime.now(UTC),
+        )
+    )
+
+
+async def signed_in_as(db: AsyncSession, side: Side, token: str | None) -> tuple[str, Stage] | None:
+    """The email and next step of whoever holds this session token."""
+    if not token:
+        return None
+    account = await db.scalar(
+        select(Account)
+        .join(Session, Session.account_id == Account.id)
+        .where(
+            Account.side == side,
+            Session.token_fingerprint == fingerprint(token),
+            Session.expires_at > datetime.now(UTC),
+        )
+    )
+    return (account.email, _stage(account)) if account else None
+
+
 class Accounts:
-    def __init__(self, sessions: Sessions, server_key: str) -> None:
+    def __init__(self, sessions: Sessions, server_key: str, side: Side) -> None:
         self._sessions = sessions
+        self._side = side
         self._key = server_key
         # Taken before a database connection, so a flood of guesses cannot use up either.
         self._hashing = asyncio.Semaphore(HASHES_AT_ONCE)
@@ -79,11 +125,18 @@ class Accounts:
         async with self._sessions.begin() as db:
             account_id = await db.scalar(
                 insert(Account)
-                .values(email=email, password_hash=hashed, authenticator_salt=secrets.token_hex(16))
-                .on_conflict_do_nothing(index_elements=[Account.email])
+                .values(
+                    side=self._side,
+                    email=email,
+                    password_hash=hashed,
+                    authenticator_salt=secrets.token_hex(16),
+                )
+                .on_conflict_do_nothing(index_elements=[Account.side, Account.email])
                 .returning(Account.id)
             )
             if account_id is not None:
+                if self._side == "employer":
+                    await db.execute(delete(EmployerInvite).where(EmployerInvite.email == email))
                 account = await db.get_one(Account, account_id)
                 return self._new_session(db, account)
         raise Refused("account_exists")
@@ -92,7 +145,11 @@ class Accounts:
         """Needs the password and, once the app is set up, one kind of code."""
         token = None
         async with self._hashing, self._sessions.begin() as db:
-            account = await self._locked(db, email)
+            account = await self._find_locked(db, email)
+            if account is None:
+                # Take as long as a wrong password, so nobody can test which emails exist.
+                await asyncio.to_thread(passwords.hash_password, password)
+                raise Refused("wrong_sign_in")
             wait = _wait(account)
             if not wait:
                 right = await asyncio.to_thread(passwords.is_right, password, account.password_hash)
@@ -166,10 +223,14 @@ class Accounts:
             yield db, account
 
     async def _locked(self, db: AsyncSession, email: str) -> Account:
-        account = await db.scalar(select(Account).where(Account.email == email).with_for_update())
+        account = await self._find_locked(db, email)
         if account is None:
             raise Refused("no_account")
         return account
+
+    async def _find_locked(self, db: AsyncSession, email: str) -> Account | None:
+        found = select(Account).where(Account.side == self._side, Account.email == email)
+        return await db.scalar(found.with_for_update())
 
     def _new_session(self, db: AsyncSession, account: Account) -> str:
         token = new_key()

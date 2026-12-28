@@ -1,4 +1,8 @@
-# Candidate accounts
+# Accounts
+
+Employers sign in the same way as candidates, but the two are kept apart. See [employers](employers.md).
+
+## Candidates
 
 A candidate needs three things before an interview starts: a password, an authenticator app, and saved backup codes. One account serves every interview for the same email.
 

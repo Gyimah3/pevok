@@ -243,5 +243,6 @@ async def _apply(
                 await append(db, row.id, "passed", {"question_id": question_id}, "candidate")
             case Finish(early):
                 await append(db, row.id, "finished", {"early": early}, "candidate")
+                row.finished_at = func.now()
     row.progress = progress.model_dump(mode="json")
     await db.flush()

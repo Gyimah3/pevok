@@ -230,6 +230,10 @@ svg {
 a {
   color: inherit;
 }
+.words {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 pre {
   margin: 0;
   padding: 10px 12px;

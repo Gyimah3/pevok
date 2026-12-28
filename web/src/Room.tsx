@@ -74,7 +74,9 @@ export function Room({
     return (
       <Notice title="Answers submitted">
         <p>Your answers are with {info.company}. A person reads them and decides, not the AI.</p>
-        <p className="m">You can close this page.</p>
+        <p className="m">
+          You can close this page. Open your link again later to see the decision.
+        </p>
       </Notice>
     );
   if (status === "offline")

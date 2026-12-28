@@ -9,20 +9,31 @@ from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from pevok.accounts.accounts import SESSION, SIGNED_IN_FOR, Accounts, Refused, Stage, state
+from pevok.accounts.accounts import SESSION, Accounts, Refused, Stage, state
+from pevok.api.sign_in import (
+    Authenticator,
+    BackupCodes,
+    Code,
+    NewAccount,
+    SignIn,
+    SignInCookie,
+    refusal,
+)
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
-from pevok.interviews.access import agree, ask_for_person, find_open_interview
+from pevok.interviews.access import agree, ask_for_person, ask_new_link, find_open_interview
 from pevok.interviews.conductor import Plan, Progress
-
-STATUS = {"wrong_sign_in": 403, "wrong_code": 403, "sign_in_first": 403, "locked": 429}
-"""Every other refusal is a 409: right person, wrong moment."""
 
 bearer = HTTPBearer(auto_error=False)
 Token = Annotated[str | None, Cookie(alias=SESSION)]
+
+
+class Decision(BaseModel):
+    forward: bool
+    message: str
 
 
 class Info(BaseModel):
@@ -40,43 +51,18 @@ class Info(BaseModel):
     email: str
     account: Stage
     signed_in: bool
+    decision: Decision | None
+    """Only for the signed-in candidate. The link alone does not show it."""
 
 
 class Agreement(BaseModel):
     extra_time: bool = False
 
 
-class NewAccount(BaseModel):
-    password: str = Field(max_length=1000, repr=False)
-
-
-class SignIn(NewAccount):
-    code: str = Field(default="", max_length=20, repr=False)
-    backup_code: str = Field(default="", max_length=40, repr=False)
-
-
-class Code(BaseModel):
-    code: str = Field(max_length=20, repr=False)
-
-
-class Authenticator(BaseModel):
-    key: str
-    link: str
-    picture: str
-
-
-class BackupCodes(BaseModel):
-    codes: list[str]
-
-
-def refusal(refused: Refused) -> HTTPException:
-    headers = {"Retry-After": str(refused.wait)} if refused.wait else None
-    return HTTPException(STATUS.get(refused.code, 409), refused.code, headers)
-
-
 def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     routes = APIRouter(prefix="/api/candidate")
-    accounts = Accounts(sessions, settings.secret_key)
+    accounts = Accounts(sessions, settings.secret_key, "candidate")
+    cookie = SignInCookie(SESSION, settings)
 
     async def interview_id(
         given: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
@@ -92,8 +78,11 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     async def info(candidate: UUID, token: str | None) -> Info:
         async with sessions() as db:
             row = await db.get_one(Interview, candidate)
-            stage, signed_in = await state(db, row.email, token)
+            stage, signed_in = await state(db, "candidate", row.email, token)
         plan, status = Plan.model_validate(row.plan), Progress.model_validate(row.progress).status
+        decision = None
+        if signed_in and stage == "ready" and row.forward is not None:
+            decision = Decision(forward=row.forward, message=row.decision_message)
         return Info(
             title=plan.title,
             company=plan.company,
@@ -108,16 +97,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             email=row.email,
             account=stage,
             signed_in=signed_in,
-        )
-
-    def remember(response: Response, token: str) -> None:
-        response.set_cookie(
-            SESSION,
-            token,
-            max_age=int(SIGNED_IN_FOR.total_seconds()),
-            httponly=True,
-            samesite="strict",
-            secure=settings.public_url.startswith("https://"),
+            decision=decision,
         )
 
     @routes.get("")
@@ -129,6 +109,15 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         async with sessions.begin() as db:
             await agree(db, candidate, extra_time=agreement.extra_time)
         return await info(candidate, token)
+
+    @routes.post("/new-link", status_code=204)
+    async def new_link(
+        given: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    ) -> None:
+        """Always the same reply, so nobody can test whether a link was ever real."""
+        if given:
+            async with sessions.begin() as db:
+                await ask_new_link(db, given.credentials)
 
     @routes.post("/person")
     async def person(candidate: Candidate, token: Token = None) -> Info:
@@ -145,7 +134,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             token = await accounts.create(about.email, new.password)
         except Refused as refused:
             raise refusal(refused) from None
-        remember(response, token)
+        cookie.set(response, token)
         return await info(candidate, token)
 
     @routes.post("/account/sign-in")
@@ -157,14 +146,14 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             )
         except Refused as refused:
             raise refusal(refused) from None
-        remember(response, token)
+        cookie.set(response, token)
         return await info(candidate, token)
 
     @routes.post("/account/sign-out")
     async def sign_out(candidate: Candidate, response: Response, token: Token = None) -> Info:
         if token:
             await accounts.sign_out(token)
-        response.delete_cookie(SESSION, httponly=True, samesite="strict")
+        cookie.remove(response)
         return await info(candidate, None)
 
     @routes.get("/account/authenticator")
