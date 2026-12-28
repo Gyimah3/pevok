@@ -1,12 +1,14 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.keys import fingerprint
 from pevok.db.engine import Sessions
-from pevok.db.tables import Account, Interview, Session
+from pevok.db.tables import Account, Interview, Job, Session
 from pevok.interviews.access import new_interview
 from pevok.interviews.conductor import Plan
 from pevok.interviews.run import begin
@@ -14,6 +16,17 @@ from pevok.interviews.run import begin
 EMAIL = "sam@example.com"
 TOKEN = "session-for-tests"
 COOKIE = {"Cookie": f"pevok_session={TOKEN}"}
+
+
+async def settled(sessions: Sessions) -> None:
+    """Waits until the server's worker has nothing left to do now."""
+    due = or_(Job.status == "running", and_(Job.status == "queued", Job.ready_at <= func.now()))
+    async with asyncio.timeout(10):
+        while True:
+            async with sessions() as db:
+                if await db.scalar(select(func.count()).select_from(Job).where(due)) == 0:
+                    return
+            await asyncio.sleep(0.05)
 
 
 async def sign_in_test_browser(db: AsyncSession) -> None:

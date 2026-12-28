@@ -6,6 +6,7 @@ from sqlalchemy import update
 from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
 from tests.integration.conftest import StartServer
+from tests.integration.helpers import settled
 from tests.integration.test_employer_api import answered, employer
 from tests.integration.test_query import queries
 
@@ -27,6 +28,7 @@ async def test_the_dashboard(start_server: StartServer, sessions: Sessions) -> N
             await db.execute(
                 update(Interview).where(Interview.id == UUID(old)).values(created_at=long_ago)
             )
+        await settled(sessions)
         with queries() as asked:
             found = await boss.get("/dashboard", days=7, zone="Africa/Accra")
         assert len(asked) <= 6, asked

@@ -13,7 +13,7 @@ from pevok.db.engine import Sessions
 from pevok.db.tables import Account, AnswerMessage, Change, Event, Interview
 from pevok.interviews.access import new_interview
 from pevok.interviews.privacy import delete_old
-from pevok.interviews.run import NEXT_STEP, TIME_UP, handlers
+from pevok.interviews.run import NEXT_STEP, REVIEW, TIME_UP, handlers
 from tests.integration.conftest import StartServer
 from tests.integration.helpers import EMAIL, plan
 from tests.integration.test_accounts_api import browser
@@ -244,9 +244,9 @@ async def test_candidates_are_told_how_long_answers_are_kept(
         assert (await sam.info())["keep_days"] == 30
 
 
-@pytest.mark.parametrize("kind", [NEXT_STEP, TIME_UP])
+@pytest.mark.parametrize("kind", [NEXT_STEP, REVIEW, TIME_UP])
 async def test_a_job_for_a_deleted_interview_ends_quietly(sessions: Sessions, kind: str) -> None:
-    await handlers(sessions, None)[kind]({"interview_id": str(uuid4()), "turn": 1})
+    await handlers(sessions, None)[kind]({"interview_id": str(uuid4()), "turn": 1, "question": 0})
 
 
 async def test_deleting_needs_an_employer(start_server: StartServer, sessions: Sessions) -> None:

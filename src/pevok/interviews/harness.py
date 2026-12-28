@@ -80,7 +80,7 @@ class Notebook:
     areas: tuple[ApprovedArea, ...] = field(repr=False)
     thinking: bool
     probed: frozenset[int]
-    """Points we already asked about. Each one gets one chance."""
+    """Points we already asked about. Each one gets one question, but we still look for proof."""
     asked_for: tuple[str, ...] = field(default=(), repr=False)
     """What a watcher asked for in this question."""
 
@@ -96,7 +96,7 @@ class Notebook:
         return Focus(
             **current.model_dump(),
             private_hints=cues,
-            points=tuple((n, p) for n, p in self.points().items() if n not in self.probed),
+            points=tuple(self.points().items()),
         )
 
     def exchange(self) -> list[Exchange]:
@@ -148,14 +148,16 @@ class Notebook:
         record = {"turn": self.turn, "asked": None, "covered": covered}
         if not open_points:
             return Review(record=record)
+        refused = None
         for n in open_points:
             words = " ".join(visible(found[n].ask).split()) if n in found else ""
             if not words:
                 continue
             if reason := self.before_question(words):
-                return Review(blocked=reason, record=record)
+                refused = refused or reason
+                continue
             return Review(words=words, record={**record, "asked": n})
-        return Review(blocked="no_question", record=record)
+        return Review(blocked=refused or "no_question", record=record)
 
     def _proof(self, quote: str) -> dict[str, int] | None:
         """Where the candidate said this in the current area. The latest answer counts first."""

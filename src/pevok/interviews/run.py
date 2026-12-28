@@ -14,7 +14,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.db.engine import Sessions
-from pevok.db.tables import AnswerMessage, Interview
+from pevok.db.query import Query
+from pevok.db.tables import AnswerMessage, Event, Interview
 from pevok.events.log import append
 from pevok.interviews import conductor
 from pevok.interviews.conductor import GRACE_SECONDS, Action, Ask, Finish, Plan, Progress, Skip
@@ -25,6 +26,8 @@ from pevok.jobs.queue import enqueue
 log = logging.getLogger(__name__)
 
 NEXT_STEP = "interview.next_step"
+REVIEW = "interview.review"
+"""Reads an answer that nobody waits for, only to look for proof in it."""
 TIME_UP = "interview.time_up"
 KEEP_OPEN = timedelta(hours=1)
 
@@ -90,6 +93,8 @@ async def pass_on(db: AsyncSession, interview_id: UUID, turn: int) -> None:
 async def end(db: AsyncSession, interview_id: UUID) -> None:
     """The candidate stops early."""
     row, plan, progress, _ = await _lock(db, interview_id)
+    if progress.status == "thinking":
+        await _read_later(db, interview_id, progress)
     await _apply(db, row, *conductor.end(plan, progress))
 
 
@@ -130,6 +135,7 @@ async def submit_answer(
         await _apply(db, row, progress, [])
         await enqueue(db, NEXT_STEP, _job(interview_id, turn), f"{interview_id}:{turn}")
     else:
+        await _read_later(db, interview_id, progress)
         await _apply(db, row, *conductor.move_on(plan, progress, now, None))
     return seq
 
@@ -182,7 +188,33 @@ def handlers(
                 )
             if failed:
                 await append(db, interview_id, "follow_up_failed", {"turn": turn}, "employer")
+                await _read_later(db, interview_id, progress)
             await _apply(db, row, *conductor.move_on(plan, progress, now, review.words))
+
+    async def review(job: dict[str, Any]) -> None:
+        """If the AI fails, the worker tries again later."""
+        interview_id, turn = UUID(job["interview_id"]), job["turn"]
+        if follow_ups is None:
+            return
+        async with sessions() as db:
+            row = await db.get(Interview, interview_id)
+            if row is None or await _was_read(db, interview_id, turn):
+                return
+            plan, progress = _read(row)
+            then = {"question": job["question"], "turn": turn, "status": "thinking"}
+            book = await notebook(db, interview_id, plan, progress.model_copy(update=then))
+            agreed = row.agreed_ai
+
+        reply = await follow_ups.suggest(book.before_model(), book.exchange(), agreed)
+        found = book.review(reply).record
+        if found is None:
+            return
+        async with sessions.begin() as db:
+            # The lock keeps two workers from saving it twice.
+            if await db.get(Interview, interview_id, with_for_update=True) is None:
+                return  # It was deleted.
+            if not await _was_read(db, interview_id, turn):
+                await append(db, interview_id, "lead_review", {**found, "asked": None}, "employer")
 
     async def time_up(job: dict[str, Any]) -> None:
         interview_id = UUID(job["interview_id"])
@@ -198,7 +230,19 @@ def handlers(
                 return
             await _apply(db, row, after, actions)
 
-    return {NEXT_STEP: next_step, TIME_UP: time_up}
+    return {NEXT_STEP: next_step, REVIEW: review, TIME_UP: time_up}
+
+
+async def _read_later(db: AsyncSession, interview_id: UUID, progress: Progress) -> None:
+    """Call before moving on, while `progress` still points at the answer."""
+    job = _job(interview_id, progress.turn) | {"question": progress.question}
+    await enqueue(db, REVIEW, job, f"{interview_id}:{progress.turn}")
+
+
+async def _was_read(db: AsyncSession, interview_id: UUID, turn: int) -> bool:
+    found = Query(Event).filter(interview_id=interview_id, kind="lead_review")
+    # At most 50 areas x 4 turns.
+    return any(e.data["turn"] == turn for e in await found.list(db, limit=200))
 
 
 async def _set_alarm(db: AsyncSession, interview_id: UUID, turn: int, after: timedelta) -> None:

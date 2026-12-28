@@ -16,10 +16,13 @@ people who hesitated for proof they had already given.
 - `evidence.py` looks for those words in the answer. Words nobody said count for nothing. It allows
   for a dropped "um" or a tidied verb, because an exact match punished people who hesitate. It
   refuses a quote that drops a "not".
-- Our code asks about the first point with no proof. Each point gets one chance, for everyone.
-- The question still passes the checks for private, leading, double and repeated questions.
+- Our code asks about the first point with no proof. Each point gets one question, for everyone.
+- The question still passes the checks for private, leading, double and repeated questions. If it
+  fails one, we try the next point with no proof.
 - A private `lead_review` event keeps which point had proof, and where the words are. It is a place
-  to look, never a score. Once every point had its chance, no AI is called.
+  to look, never a score.
+- Every answer is read, also the last one to a question and the answer to a follow-up. The candidate
+  never waits for a reading that cannot lead to a question. If the AI fails, we try again later.
 
 ## Limits
 

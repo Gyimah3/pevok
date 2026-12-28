@@ -78,12 +78,18 @@ def test_an_earlier_answer_still_counts() -> None:
     assert review.words is None and review.blocked is None
 
 
-def test_each_point_gets_one_chance_only() -> None:
+def test_each_point_gets_one_question_only() -> None:
     again = book("It is faster.", "It just is.", probed=(1,))
-    assert [n for n, _ in again.before_model().points] == [2, 3]
     assert again.review(lead("", "", "")).words == "What did you do?"
-    done = book("a", "b", "c", "d", probed=(1, 2, 3))
-    assert done.before_model().points == ()
+    done = book("a", "b", "c", "d", probed=(1, 2, 3)).review(lead("", "", ""))
+    assert (done.words, done.blocked) == (None, None)
+
+
+def test_proof_in_the_answer_to_a_follow_up_is_still_looked_for() -> None:
+    again = book("It is faster.", "I timed it with a load test.", probed=(3,))
+    assert [n for n, _ in again.before_model().points] == [1, 2, 3]
+    record = again.review(lead("", "", "timed it with a load test")).record
+    assert record is not None and [c["point"] for c in record["covered"]] == [3]
 
 
 def test_a_missing_question_falls_to_the_next_point() -> None:
@@ -109,6 +115,14 @@ def test_an_unfair_question_is_never_shown(ask: str, reason: str) -> None:
     reply = LeadDecision(points=[Covered(n=1, words="", ask=ask)])
     review = book("It improved.", looking_for="what they did").review(reply)
     assert (review.words, review.blocked) == (None, reason)
+
+
+def test_after_a_refused_question_it_tries_the_next_point() -> None:
+    reply = lead("", "", "")
+    reply.points[0] = Covered(n=1, words="", ask="Why did you stutter?")
+    review = book("It improved.").review(reply)
+    assert (review.words, review.blocked) == ("What did you do?", None)
+    assert review.record is not None and review.record["asked"] == 2
 
 
 def test_a_repeated_or_unknown_point_from_the_ai_changes_nothing() -> None:

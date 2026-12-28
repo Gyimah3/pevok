@@ -87,7 +87,7 @@ class Focus(PlanQuestion):
 
     private_hints: tuple[str, ...] = ()
     points: tuple[tuple[int, str], ...] = ()
-    """What the employer looks for and we have not asked about yet, with its number."""
+    """What the employer looks for, with its number."""
 
 
 class Suggestion(BaseModel):

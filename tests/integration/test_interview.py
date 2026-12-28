@@ -2,19 +2,30 @@ import asyncio
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import pytest
 from websockets.asyncio.client import connect
 
+from pevok.api.app import run_jobs
 from pevok.db.engine import Sessions
 from pevok.db.query import Query
 from pevok.db.tables import Interview, Job
 from pevok.events.log import read_after
 from pevok.interviews.access import agree, new_interview
 from pevok.interviews.conductor import Plan, PlanQuestion, Progress
-from pevok.interviews.follow_up import Exchange, FollowUps
-from pevok.interviews.run import Refused, arrive, begin, end, handlers, pass_on, submit_answer
+from pevok.interviews.follow_up import Covered, Exchange, FollowUps, LeadDecision
+from pevok.interviews.run import (
+    REVIEW,
+    Refused,
+    arrive,
+    begin,
+    end,
+    handlers,
+    pass_on,
+    submit_answer,
+)
 from pevok.jobs.worker import Worker
 from tests.integration.conftest import StartServer
 from tests.integration.helpers import COOKIE, EMAIL, begun, plan, sign_in_test_browser
@@ -22,14 +33,14 @@ from tests.integration.test_live import answer, get, hello, until
 
 
 class Always:
-    def __init__(self, words: str | None = "Why?", fails: bool = False) -> None:
+    def __init__(self, words: LeadDecision | str | None = "Why?", fails: bool = False) -> None:
         self.words = words
         self.fails = fails
         self.seen: list[list[Exchange]] = []
 
     async def suggest(
         self, question: PlanQuestion, exchange: list[Exchange], agreed: Sequence[str]
-    ) -> str | None:
+    ) -> LeadDecision | str | None:
         self.seen.append(exchange)
         if self.fails:
             raise ConnectionError("private words")
@@ -82,10 +93,8 @@ async def test_a_whole_interview_over_the_live_connection(
                 turn = event["data"]["turn"]
                 await ws.send(answer(f"m{turn}", f"Answer {turn}", turn))
     assert asked == [("q1", False), ("q1", True), ("q2", False), ("q2", True)]
-    assert ai.seen == [
-        [Exchange("Question 1?", "Answer 1")],
-        [Exchange("Question 2?", "Answer 3")],
-    ]
+    assert [Exchange("Question 1?", "Answer 1")] in ai.seen
+    assert [Exchange("Question 2?", "Answer 3")] in ai.seen
 
 
 async def test_starting_many_times_asks_one_question(sessions: Sessions) -> None:
@@ -337,7 +346,8 @@ async def test_notebook_replays_sources_and_limits_provider_context(sessions):
         ]
     )
     assert len(hints) == len(set(hints)) == 3
-    assert await work(sessions, Always())
+    while (await replay()).turn == 2:
+        assert await work(sessions, Always())
     await send(sessions, uid, 3, "Another example")
     later = await replay()
     assert later.turn == 3 and all(h.turn == 3 for h in later.accept(hints))
@@ -376,8 +386,6 @@ async def test_the_lead_sees_the_same_however_much_time_is_left(sessions, second
 
 
 async def test_the_lead_asks_once_for_each_point_and_keeps_its_reasons_private(sessions):
-    from pevok.interviews.follow_up import Covered, LeadDecision
-
     uid, _ = await begun(
         sessions, plan({"looking_for": "what they did\nhow they checked"}, {}, follow_ups=2)
     )
@@ -407,22 +415,85 @@ async def test_the_lead_asks_once_for_each_point_and_keeps_its_reasons_private(s
     ]
 
 
-async def test_no_ai_is_asked_when_every_point_had_its_chance(sessions):
-    from pevok.interviews.follow_up import Covered, LeadDecision
+def read_as(words: str, ask: str = "How did you check it?") -> LeadDecision:
+    return LeadDecision(points=[Covered(n=1, words=words, ask=ask)])
 
-    uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=2))
+
+async def reviews(sessions: Sessions, uid: UUID) -> list[dict[str, Any]]:
+    async with sessions() as db:
+        saved = await read_after(db, uid, 0, "employer")
+    return [e.data for e in saved if e.kind == "lead_review"]
+
+
+async def test_the_last_answer_to_a_question_is_read_too(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=1))
     await send(sessions, uid, 1, "It works.")
-    ai = Always(LeadDecision(points=[Covered(n=1, words="", ask="How did you check it?")]))
-    assert await work(sessions, ai)
-    await send(sessions, uid, 2, "It just does.")
-    assert await work(sessions, ai)
-    assert len(ai.seen) == 1
+    assert await work(sessions, Always(read_as("")))
+    seq = await send(sessions, uid, 2, "I timed it.")
+    # The candidate does not wait for this.
     assert (await events(sessions, uid))[-1] == ("question", "q2")
+    ai = Always(read_as("I timed it"))
+    assert await work(sessions, ai)
+    assert [e.said for e in ai.seen[0]] == ["It works.", "I timed it."]
+    proof = {"point": 1, "answer_seq": seq, "start": 0, "end": 10}
+    assert (await reviews(sessions, uid))[-1] == {"turn": 2, "asked": None, "covered": [proof]}
+    kinds = [k for k, _ in await events(sessions, uid)]
+    assert kinds.count("question") == 3
+
+
+async def test_reading_the_same_answer_twice_saves_it_once(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}))
+    await send(sessions, uid, 1, "I timed it.")
+    assert (await events(sessions, uid))[-1] == ("finished", None)
+    read = handlers(sessions, Always(read_as("I timed it")))[REVIEW]
+    job = {"interview_id": str(uid), "turn": 1, "question": 0}
+    await asyncio.gather(read(job), read(job))
+    assert len(await reviews(sessions, uid)) == 1
+
+
+async def test_an_answer_is_read_when_they_end_while_the_ai_thinks(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=1))
+    await send(sessions, uid, 1, "I timed it.")
+    async with sessions.begin() as db:
+        await end(db, uid)
+    ai = Always(read_as("I timed it"))
+    while await work(sessions, ai):
+        pass
+    assert [r["turn"] for r in await reviews(sessions, uid)] == [1]
+
+
+async def test_slow_reading_never_holds_up_someone_who_waits(sessions: Sessions) -> None:
+    class Stuck(Always):
+        async def suggest(
+            self, question: PlanQuestion, exchange: list[Exchange], agreed: Sequence[str]
+        ) -> str:
+            if question.id == "q1":
+                await asyncio.Event().wait()
+            return "Why?"
+
+    uid, _ = await begun(sessions, plan({"max_follow_ups": 0}, {}, follow_ups=1))
+    await send(sessions, uid, 1)
+    await send(sessions, uid, 2)
+    jobs = asyncio.create_task(run_jobs(sessions, Stuck(), 1))
+    try:
+        async with asyncio.timeout(5):
+            while len([k for k, _ in await events(sessions, uid) if k == "question"]) < 3:
+                await asyncio.sleep(0.05)
+    finally:
+        jobs.cancel()
+        await asyncio.gather(jobs, return_exceptions=True)
+
+
+async def test_an_answer_the_ai_could_not_read_is_tried_again(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=1))
+    await send(sessions, uid, 1, "I timed it.")
+    assert await work(sessions, Always(fails=True))
+    assert (await events(sessions, uid))[-1] == ("question", "q2")
+    assert await work(sessions, Always(read_as("I timed it")))
+    assert [r["turn"] for r in await reviews(sessions, uid)] == [1]
 
 
 async def test_a_refused_question_is_not_retried_or_stored(sessions):
-    from pevok.interviews.follow_up import Covered, LeadDecision
-
     uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=1))
     await send(sessions, uid, 1, "I changed the query.")
     ai = Always(LeadDecision(points=[Covered(n=1, words="", ask="Why did you stutter?")]))

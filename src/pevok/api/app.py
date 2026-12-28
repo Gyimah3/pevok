@@ -25,7 +25,7 @@ from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
 from pevok.interviews.follow_up import FollowUps
 from pevok.interviews.privacy import delete_old
-from pevok.interviews.run import handlers
+from pevok.interviews.run import REVIEW, handlers
 from pevok.jobs.worker import Worker
 from pevok.realtime.connection import Connection
 from pevok.realtime.wake import Typing, Wake
@@ -58,11 +58,18 @@ async def clean_up(sessions: Sessions) -> None:
 
 
 async def run_jobs(sessions: Sessions, follow_ups: FollowUps, tasks: int) -> None:
-    """Runs saved jobs until cancelled. A slow AI call holds up only one of the tasks."""
-    worker = Worker(sessions, handlers(sessions, follow_ups), lease=LEASE)
+    """Runs saved jobs until cancelled. A slow AI call holds up only one of the tasks.
+
+    Answers nobody waits for are read one at a time, so they never take a waiting person's place.
+    """
+    steps = handlers(sessions, follow_ups)
+    reader = Worker(sessions, {REVIEW: steps.pop(REVIEW)}, lease=LEASE)
+    worker = Worker(sessions, steps, lease=LEASE)
     async with asyncio.TaskGroup() as group:
         for _ in range(tasks):
             group.create_task(worker.run_forever(IDLE))
+        if tasks:
+            group.create_task(reader.run_forever(IDLE))
         group.create_task(clean_up(sessions))
 
 
