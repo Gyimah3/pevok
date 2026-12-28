@@ -34,7 +34,7 @@ An answer sent up to 10 seconds after the end of a "real" practice still counts.
 
 ## Accounts
 
-A phone app is optional and can be added under **Settings, Sign-in and security**. Pevok sends no email, so an address is never checked, and signing up shows whether an address already has an account.
+A phone app is optional and can be added under **Account Settings**. Press your name to open them. Pevok sends no email, so an address is never checked, and signing up shows whether an address already has an account.
 
 After a lost password or phone, check who is asking. Then:
 

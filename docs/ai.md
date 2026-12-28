@@ -2,9 +2,9 @@
 
 Pevok uses an AI for one thing in an interview: the words of a follow-up question. Without one, candidates get only your questions.
 
-There are two steps. On the server, set what the AI needs and restart Pevok. Then open **Settings, AI** and press **Choose** beside **Main AI**: pick a provider, type the model's name, press **Test**, then **Save**.
+There are two steps. On the server, set what the AI needs and restart Pevok. Then open **Company Settings, AI** and press **Choose** beside **Main AI**: pick a provider, type the model's name, press **Test**, then **Save**.
 
-Settings offers only the providers that are set up. The others are listed under **Connect another provider**, with the setting each one needs.
+Company Settings offers only the providers that are set up. The others are listed under **Connect another provider**, with the setting each one needs.
 
 Keys and server addresses are set on the server only. They are never typed into a page.
 
@@ -19,7 +19,7 @@ With Docker, AI settings belong in `install/ai.env`. In `install/.env` they neve
 
 ## The providers
 
-| Provider in Settings | Written as | What to set |
+| Provider in Company Settings | Written as | What to set |
 |---|---|---|
 | Anthropic | `anthropic:model-name` | `ANTHROPIC_API_KEY` |
 | OpenAI | `openai:model-name` | `OPENAI_API_KEY` |
@@ -30,7 +30,7 @@ With Docker, AI settings belong in `install/ai.env`. In `install/.env` they neve
 
 Use the model name exactly as the provider writes it. The model must be able to reply in a form we ask for, called structured output. **Test** tells you if it cannot.
 
-`PEVOK_MODEL`, such as `PEVOK_MODEL=ollama:some-model`, sets the main AI until you choose one in Settings. From then on, Settings wins, also when you turn the AI off. The backup and the limit are set in Settings only.
+`PEVOK_MODEL`, such as `PEVOK_MODEL=ollama:some-model`, sets the main AI until you choose one in Company Settings. From then on, that choice wins, also when you turn the AI off. The backup and the limit are set in Company Settings only.
 
 ## An AI company
 
@@ -50,7 +50,7 @@ Pevok also turns off LangSmith tracing, which would send a copy of every request
 
 ## Ollama
 
-Install [Ollama](https://ollama.com), pull a model, and choose **Ollama** with that model's name. There is no key. Settings offers it even when Ollama is not running, so press **Test**.
+Install [Ollama](https://ollama.com), pull a model, and choose **Ollama** with that model's name. There is no key. Company Settings offers it even when Ollama is not running, so press **Test**.
 
 Pevok looks for Ollama on the same computer. If it is somewhere else, set its address:
 
@@ -135,7 +135,7 @@ On Linux the AI server must also listen on an address the container can reach, n
 
 ## Main AI and backup
 
-You can choose a backup in Settings once there is a main AI. It is optional.
+You can choose a backup in Company Settings once there is a main AI. It is optional.
 
 - Pevok asks the main AI first. If that fails, it asks the backup.
 - Pevok asks two times at most for one follow-up, and waits up to 20 seconds each time. A backup does not make candidates wait longer.
@@ -178,7 +178,7 @@ The AI receives the question, what you are looking for, what to ask about, and w
 
 ## The monthly limit
 
-Providers charge by tokens, which are pieces of words. Under **Settings, AI** you see this month's tokens, and can set the most tokens a month with **Set Limit**. The smallest limit is 1,000. Months follow UTC.
+Providers charge by tokens, which are pieces of words. Under **Company Settings, AI** you see this month's tokens, and can set the most tokens a month with **Set Limit**. The smallest limit is 1,000. Months follow UTC.
 
 - At the limit, interviews go on without follow-ups until next month, or until you raise it.
 - Requests already on their way still finish, including the backup's. So a month can end a little over the limit.

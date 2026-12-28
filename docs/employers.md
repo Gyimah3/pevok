@@ -17,7 +17,7 @@ uv run pevok add-employer alex@example.com
 
 ## Your company's name and logo
 
-The first person to sign in is asked for both, and can do it later under **Settings, Name and logo**. Candidates then see them on every page, with a small "Interviews by Pevok" below.
+The first person to sign in is asked for both, and can do it later under **Company Settings, Name and Logo**. Candidates then see them on every page, with a small "Interviews by Pevok" below.
 
 - The logo shows only on interviews with the same company name, so an agency can interview for others.
 - The browser turns the picture into a small PNG before sending it. The server takes nothing else.
@@ -30,18 +30,23 @@ The first person to sign in is asked for both, and can do it later under **Setti
 3. **Read the answers.** There are no scores yet. Each question says why it has no answer, if it has none.
 4. **Decide.** The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.
 
-A candidate can ask for a person, or for a new link when theirs has ended. Both appear above the lists until someone deals with them. A new link ends the old one at once and keeps every answer.
+A candidate can ask for a person, or for a new link when theirs has ended. Both appear on **Candidates** and on the **Dashboard** until someone deals with them, and the number beside **Candidates** counts them. A new link ends the old one at once and keeps every answer.
 
 ## Settings
 
-Press your name to open them. **Yours:** name, light or dark, password, phone, backup codes, and signing out other browsers. Changes to signing in ask for your password and a code again. **The company's:** which AI asks follow-ups, its backup and monthly limit, how new interviews start, and how long answers are kept. See [connecting an AI](ai.md).
+There are two kinds.
+
+- **Account Settings** are only yours. Press your name to open them: name, light or dark, password, phone app, backup codes, and signing out other browsers. Changes to signing in ask for your password and a code again.
+- **Company Settings** are at the bottom of the side bar, and count for everyone: the name and logo, which AI asks follow-ups, its backup and monthly limit, how new interviews start, and how long answers are kept. See [connecting an AI](ai.md).
 
 ## Copies, deleting and the change log
+
+Press the three dots beside a candidate, in a list or on their page.
 
 - **Download Copy** saves one candidate as a JSON file: the questions, the answers, the decision and the full record.
 - **Delete Candidate** removes all of that at once. Their account goes too, unless they have another interview. It cannot be undone.
 - Candidates can do both themselves once they finish. Their copy leaves out who decided.
-- With `PEVOK_KEEP_DAYS=30`, Pevok deletes each new candidate 30 days after they finish, or after their link ends if they never did. Candidates see this before they start. Changing the setting, here or under **Settings, Candidate data**, does not change what earlier candidates were told.
+- With `PEVOK_KEEP_DAYS=30`, Pevok deletes each new candidate 30 days after they finish, or after their link ends if they never did. Candidates see this before they start. Changing the setting, here or under **Company Settings, Candidate Data**, does not change what earlier candidates were told.
 - **Changes** lists who did what. It stays after a candidate is deleted, without their name.
 
 Pevok cannot delete files someone downloaded, or your own database backups.
