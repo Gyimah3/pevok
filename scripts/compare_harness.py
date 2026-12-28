@@ -14,8 +14,11 @@ from pathlib import Path
 from statistics import median
 from uuid import uuid4
 
-from pevok.ai.chosen import open_follow_ups, open_lead
+from dotenv import load_dotenv
+
+from pevok.ai.chosen import open_follow_ups, open_lead, own_ai
 from pevok.ai.use import Meter
+from pevok.core.config import OwnAISettings
 from pevok.db.tables import Event
 from pevok.interviews.conductor import Plan, PlanQuestion, Progress
 from pevok.interviews.harness import Notebook, replay
@@ -41,9 +44,11 @@ async def main() -> None:
     parser.add_argument("--set", default="unseen", choices=["tuned", "checked", "unseen"])
     parser.add_argument("--path", default="lead", choices=["lead", "baseline"])
     args = parser.parse_args()
-    if company_of(args.model, None) != "ollama" and not args.yes:
+    load_dotenv()
+    own = own_ai(OwnAISettings())
+    if company_of(args.model, own) != "ollama" and not args.yes:
         parser.error("Remote models require --yes. Nothing was sent.")
-    lead, baseline = open_lead(args.model, None), open_follow_ups(args.model, None)
+    lead, baseline = open_lead(args.model, own), open_follow_ups(args.model, own)
     right: Counter[str] = Counter()
     total: Counter[str] = Counter()
     seconds: list[float] = []

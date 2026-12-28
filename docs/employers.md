@@ -25,7 +25,7 @@ The first person to sign in is asked for both, and can do it later under **Compa
 
 ## From questions to a decision
 
-1. **Write the questions.** They are saved while typing. **Save and Close** goes back to the list. If two people edit at once, the second is told instead of overwriting the first.
+1. **Write the questions.** List what a good answer shows, one thing on each line. The AI checks them one by one, and can ask about one that is missing. Two things on one line count as one, so half an answer can pass. They are saved while typing. **Save and Close** goes back to the list. If two people edit at once, the second is told instead of overwriting the first.
 2. **Invite someone.** Pevok makes a private link and shows it once. Send it yourself: Pevok does not send emails yet.
 3. **Read the answers.** There are no scores yet. Each question says why it has no answer, if it has none.
 4. **Decide.** The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.

@@ -2,8 +2,10 @@
 
     uv run python scripts/try_follow_ups.py ollama:some-model
 
-It uses the same code as an interview. Nobody can say in code whether a question is good, so read
-them yourself. Most of all the last five: a question must never touch what is private.
+This is the earlier way, where the AI decides by itself. Interviews now work as in
+`compare_harness.py`. Keep this to compare private matters and speed.
+Nobody can say in code whether a question is good, so read them yourself. Most of all
+the last five: a question must never touch what is private.
 """
 
 import argparse

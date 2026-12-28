@@ -1,6 +1,7 @@
 # 7. Our code decides whether to ask
 
-**Experimental. Keep this off the hiring path until people have checked it.**
+**In use since 2026-12-28, with the project owner's yes.** Tested only on made-up answers. People
+still have to check it with real ones before anyone calls it fair.
 
 ## What went wrong before
 

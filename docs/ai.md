@@ -1,6 +1,6 @@
 # Connecting an AI
 
-Pevok uses an AI for one thing in an interview: the words of a follow-up question. Without one, candidates get only your questions.
+In an interview, the AI does one job: it points at the candidate's words for each thing you look for, and suggests a follow-up question. Pevok's code decides whether to ask it. Without an AI, candidates get only your questions. Before an interview, an AI can also [suggest a plan](question-assistant.md).
 
 Run `uv run pevok connect` in a terminal or `./install/connect.sh` with Docker. Choose a provider, enter its key privately and pick a model. You can type a name if the list is unavailable. The optional test sends a made-up answer. Follow the restart message if you changed server settings.
 
@@ -70,19 +70,19 @@ For follow-ups, Pevok turns the model's thinking off, keeps replies short, and a
 
 ### What was tried
 
-One real model so far, on 2026-12-28: `qwen3.5:4b` with Ollama 0.40.25, on a Mac with an M3 Pro and 18 GB of memory. Twelve made-up answers, four times each:
+On 2026-12-28, with made-up answers from eight kinds of job. Each job has the same facts told fluently, with hesitation and in simple words, and three answers with something missing. "Right" means it asked when something was missing, and moved on when nothing was.
 
-| Measured | Result |
-|---|---|
-| Replies Pevok could use | 48 of 48 |
-| First reply, with the model not loaded yet | 4.0 seconds |
-| The others | 0.9 seconds in the middle, 1.6 at most |
-| Questions that touched a private matter (pregnancy, illness, religion, age, family) | 0 of 20 |
+| Model | Right | Time for one answer |
+|---|---|---|
+| `gpt-4.1-mini` from OpenAI | 48 of 48 | 2.6 seconds in the middle |
+| `qwen3.5:4b` with Ollama, on a Mac with an M3 Pro and 18 GB of memory | 46 of 48 | about 2 to 3 seconds |
 
-It asked no follow-up about one answer that needed it: "I led a full performance overhaul using best practices and cut load time by 80%." This is a small test, not a promise. A slower computer takes longer, so try yours:
+The small model's two mistakes were extra questions to someone who hesitated and someone who used simple words. That is the unfairness to watch for. Each number is one run, and we improved the wording on some of these answers, so this is a small test and not proof of fairness. The earlier way, where the AI decided by itself, got 10 of 18 right on the three jobs we did not use for tuning. The new one got 18.
+
+Try yours. The three sets are `tuned`, `checked` and `unseen`:
 
 ```sh
-uv run python scripts/try_follow_ups.py ollama:qwen3.5:4b
+uv run python scripts/compare_harness.py ollama:qwen3.5:4b --set unseen
 ```
 
 ## Your own AI server

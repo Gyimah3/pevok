@@ -1,7 +1,9 @@
 # Only what the image needs, so a secret can never end up in it.
 *
 !alembic.ini
+!LICENSE
 !migrations
+!NOTICE
 !pyproject.toml
 !README.md
 !src
