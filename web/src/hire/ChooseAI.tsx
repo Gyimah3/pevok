@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { Refused } from "../api";
-import { Button, say } from "../feedback";
+import { useEffect, useId, useRef, useState } from "react";
+import { explain, Refused } from "../api";
+import { Button, say, Spinner } from "../feedback";
 import { Group, Line } from "../inside/settings";
 import { Icon } from "../parts";
-import { api, type Settings as Chosen } from "./client";
+import { api, noticeSignOut, type Settings as Chosen } from "./client";
 import { Do, Problem, useRun } from "./parts";
 
 type Save = (changes: Partial<Chosen>) => Promise<void>;
@@ -25,12 +25,15 @@ const SLOTS = {
     name: "Main AI",
     empty: "None. Candidates get only your questions",
     remove: "Turn Off",
+    // A backup left behind would come back, unasked, with the next main AI.
+    off: { model: null, backup: null },
     removed: "No AI now. Candidates get only your questions",
   },
   backup: {
     name: "Backup",
     empty: "Takes over when the main AI fails",
     remove: "Remove",
+    off: { backup: null },
     removed: "Backup removed",
   },
 } as const;
@@ -41,6 +44,51 @@ async function check(model: string): Promise<number> {
   const found = await api.post<Check>("/settings/ai-test", { model });
   if (!found.ok) throw new Refused(`ai_${found.trouble}`, 0);
   return found.seconds;
+}
+
+/**
+ * One test at a time for each AI. It can take 20 seconds, so what it says names the model, and
+ * it says nothing once another test has begun or that model was given up.
+ */
+function useTest(name: string, reload: Props["reload"]) {
+  const now = useRef<string | null>(null);
+  const [testing, setTesting] = useState<string | null>(null);
+  const turnTo = (model: string | null) => {
+    now.current = model;
+    setTesting(model);
+  };
+  async function test(model: string) {
+    turnTo(model);
+    const finish = (words: string, bad = false) => {
+      if (now.current !== model) return;
+      turnTo(null);
+      say(`${name}, ${split(model)[1]}: ${words}`, bad);
+    };
+    try {
+      const seconds = await check(model).catch(noticeSignOut);
+      finish(`It works. It wrote a follow-up in ${seconds} seconds`);
+    } catch (error) {
+      finish(explain(error), true);
+    }
+    void reload();
+  }
+  /** Forgets a test of any other model. */
+  const keepOnly = (model: string | null) => {
+    if (now.current !== model) turnTo(null);
+  };
+  return { testing, test, keepOnly };
+}
+
+/** The button that opened a form gets the keyboard back when the form closes. */
+function useReturn(open: boolean) {
+  const button = useRef<HTMLButtonElement>(null);
+  const was = useRef(open);
+  useEffect(() => {
+    // Not when the person has already moved on to something else.
+    if (was.current && !open && document.activeElement === document.body) button.current?.focus();
+    was.current = open;
+  }, [open]);
+  return button;
 }
 
 function split(model: string | null): [provider: string, name: string] {
@@ -60,7 +108,7 @@ export function ChooseAI(props: Props) {
       key={which}
       slot={which}
       open={open === which}
-      setOpen={(yes) => setOpen(yes ? which : null)}
+      setOpen={(yes) => setOpen((now) => (yes ? which : now === which ? null : now))}
     />
   );
   return (
@@ -82,7 +130,7 @@ export function ChooseAI(props: Props) {
           <p className="s">Add its line to the server's settings file, then restart Pevok.</p>
           {missing.map((p) => (
             <Line key={p.id} name={p.name}>
-              <code>{p.setting}</code>
+              {p.setting ? <code>{p.setting}</code> : <span className="s">Not installed</span>}
             </Line>
           ))}
         </details>
@@ -102,14 +150,19 @@ function OneAI({
   const { name, empty } = SLOTS[slot];
   const model = chosen[slot];
   const [provider, called] = split(model);
+  const { testing, test, keepOnly } = useTest(name, reload);
+  const button = useReturn(open);
   const company = chosen.providers.find((p) => p.id === provider)?.name ?? provider;
   return (
     <div className="who">
       <Line name={name} about={model ? `${company}: ${called}` : empty}>
         {!open && (
-          <span className="acts">
-            {model && <TestButton model={model} name={name} reload={reload} />}
+          <span className="btns">
+            {model && (
+              <TestButton name={name} busy={testing === model} onTest={() => void test(model)} />
+            )}
             <button
+              ref={button}
               className="b"
               aria-label={`${model ? "Change" : "Choose"} ${name}`}
               onClick={() => setOpen(true)}
@@ -124,40 +177,47 @@ function OneAI({
           slot={slot}
           chosen={chosen}
           save={save}
-          reload={reload}
-          onClose={() => setOpen(false)}
+          testing={testing}
+          onTest={(next) => void test(next)}
+          onClose={(now) => {
+            keepOnly(now);
+            setOpen(false);
+          }}
         />
       )}
+      <span className="hide" role="status">
+        {testing && `Testing ${name}`}
+      </span>
     </div>
   );
 }
 
+/** It is not disabled while it works, because that would take the keyboard away from it. */
 function TestButton({
-  model,
   name,
+  busy,
   disabled,
-  reload,
+  onTest,
 }: {
-  model: string;
   name: string;
+  busy: boolean;
   disabled?: boolean;
-  reload: () => Promise<unknown>;
+  onTest: () => void;
 }) {
+  const words = busy ? "Testing" : "Test";
   return (
-    <Do
-      doing="Testing"
+    <button
+      type="button"
+      className="b"
       disabled={disabled}
-      aria-label={`Test ${name}`}
-      work={async () => {
-        try {
-          say(`It works. It wrote a follow-up in ${await check(model)} seconds`);
-        } finally {
-          void reload();
-        }
-      }}
+      aria-label={`${words} ${name}`}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
+      onClick={() => busy || onTest()}
     >
-      Test
-    </Do>
+      {busy && <Spinner />}
+      {words}
+    </button>
   );
 }
 
@@ -165,20 +225,28 @@ function ChooseForm({
   slot,
   chosen,
   save,
-  reload,
+  testing,
+  onTest,
   onClose,
-}: Props & { slot: Slot; onClose: () => void }) {
-  const { name, remove, removed } = SLOTS[slot];
+}: Omit<Props, "reload"> & {
+  slot: Slot;
+  testing: string | null;
+  onTest: (model: string) => void;
+  /** Gets the model that is chosen now. */
+  onClose: (now: string | null) => void;
+}) {
+  const { name, remove, off, removed } = SLOTS[slot];
   const model = chosen[slot];
   const { busy, problem, run } = useRun();
   const ready = chosen.providers.filter((p) => p.ready);
   const [was, called] = split(model);
-  const [provider, setProvider] = useState(
-    ready.some((p) => p.id === was) ? was : (ready[0]?.id ?? ""),
-  );
+  const [picked, setPicked] = useState(was);
+  const provider = ready.some((p) => p.id === picked) ? picked : (ready[0]?.id ?? "");
   const [typed, setTyped] = useState(called);
   const next = `${provider}:${typed.trim()}`;
-  const complete = /^\w+:\S+$/.test(next);
+  const spaces = /\s/.test(typed.trim());
+  const complete = typed.trim() !== "" && !spaces;
+  const why = useId();
   return (
     <form
       onSubmit={(event) => {
@@ -186,46 +254,70 @@ function ChooseForm({
         void run(() => save({ [slot]: next })).then((saved) => {
           if (!saved) return;
           say(`${name} saved`);
-          onClose();
+          onClose(next);
         });
       }}
     >
-      <div className="two">
-        <label className="f">
-          Provider
-          <select value={provider} onChange={(e) => setProvider(e.target.value)}>
-            {ready.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="f">
-          Model name
-          <input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            required
-            autoFocus
-            maxLength={150}
-            pattern="\s*\S+\s*"
-            title="No spaces"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </label>
-      </div>
-      {was && provider !== was && (
+      {ready.length === 0 ? (
+        <p className="s">No provider is ready. See “Connect another provider” below.</p>
+      ) : (
+        <div className="two">
+          <label className="f">
+            Provider
+            <select autoFocus value={provider} onChange={(e) => setPicked(e.target.value)}>
+              {ready.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="f">
+            Model name
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              required
+              maxLength={150}
+              aria-invalid={spaces || undefined}
+              aria-describedby={why}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        </div>
+      )}
+      {was && provider && provider !== was && (
         <p className="s">People who already agreed get no follow-ups from the new company.</p>
       )}
-      <Problem text={problem} />
-      <div className="acts">
-        <Button className="b p" busy={busy} disabled={!complete || next === model} doing="Saving">
-          Save
-        </Button>
-        <TestButton model={next} name={name} disabled={!complete || busy} reload={reload} />
-        <button type="button" className="b" onClick={onClose}>
+      <div id={why}>
+        <Problem text={spaces ? "A model name has no spaces." : problem} />
+      </div>
+      <div className="btns">
+        {ready.length > 0 && (
+          <>
+            <Button
+              className="b p"
+              busy={busy}
+              disabled={!complete || next === model}
+              doing="Saving"
+            >
+              Save
+            </Button>
+            <TestButton
+              name={name}
+              busy={testing === next}
+              disabled={!complete || busy}
+              onTest={() => onTest(next)}
+            />
+          </>
+        )}
+        <button
+          type="button"
+          className="b"
+          autoFocus={ready.length === 0}
+          onClick={() => onClose(model)}
+        >
           Cancel
         </button>
         {model && (
@@ -234,8 +326,8 @@ function ChooseForm({
               doing="Saving"
               done={removed}
               work={async () => {
-                await save({ [slot]: null });
-                onClose();
+                await save(off);
+                onClose(null);
               }}
             >
               {remove}
@@ -250,6 +342,7 @@ function ChooseForm({
 /** What was used this month, and the most that may be. */
 function Use({ chosen, save }: Props) {
   const [open, setOpen] = useState(false);
+  const button = useReturn(open);
   const { tokens } = chosen.used;
   const limit = chosen.month_tokens;
   const reached = limit !== null && tokens >= limit;
@@ -270,7 +363,7 @@ function Use({ chosen, save }: Props) {
         }
       >
         {!open && (
-          <button className="b" onClick={() => setOpen(true)}>
+          <button ref={button} className="b" onClick={() => setOpen(true)}>
             {limit === null ? "Set Limit" : "Change Limit"}
           </button>
         )}
@@ -289,13 +382,19 @@ function LimitForm({
   save: Save;
   onClose: () => void;
 }) {
-  const [typed, setTyped] = useState(limit === null ? "" : String(limit));
+  // What was typed, and the limit it was typed over. A colleague may change that meanwhile.
+  const [typed, setTyped] = useState<{ words: string; over: number | null } | null>(null);
+  const [warned, setWarned] = useState(false);
   const { busy, problem, run } = useRun();
-  const next = typed.trim() === "" ? null : Number(typed);
+  const words = typed ? typed.words : String(limit ?? "");
+  const next = words.trim() === "" ? null : Number(words);
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        const unseen = typed !== null && typed.over !== limit;
+        setWarned(unseen);
+        if (unseen) return setTyped({ ...typed, over: limit });
         void run(() => save({ month_tokens: next })).then((saved) => {
           if (!saved) return;
           say(next === null ? "No limit now" : "Limit saved");
@@ -309,17 +408,23 @@ function LimitForm({
           type="number"
           min={1000}
           max={1e12}
-          value={typed}
+          value={words}
           autoFocus
           placeholder="No limit"
-          onChange={(e) => setTyped(e.target.value)}
+          onChange={(e) => setTyped({ words: e.target.value, over: typed ? typed.over : limit })}
         />
         <small>
           Tokens are pieces of words. Prices differ, so set a money limit at your provider too.
         </small>
       </label>
-      <Problem text={problem} />
-      <div className="acts">
+      <Problem
+        text={
+          warned
+            ? `Someone ${limit === null ? "removed the limit" : `changed the limit to ${many(limit)}`} meanwhile. Press Save again to use yours.`
+            : problem
+        }
+      />
+      <div className="btns">
         <Button className="b p" busy={busy} disabled={next === limit} doing="Saving">
           Save
         </Button>

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
-import { begin, codeFor, PASSWORD, pevok, reply, signUp } from "./helpers";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { begin, codeFor, invite, PASSWORD, pevok, reply, signUp } from "./helpers";
 
 const LOGO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAABgAAAAMCAIAAAD3UuoiAAAAF0lEQVR4nGM4YRNFFcQwatCoQaMG4UMAVSqJ0IZfNu0AAAAASUVORK5CYII=",
@@ -324,51 +324,93 @@ test("settings open from the person's name, and are kept", async ({ page }, info
   }
 });
 
+/** Both looks of a page, light and dark. */
+async function pictures(page: Page, info: TestInfo, name: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    // Buttons fade from one look to the other.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: info.outputPath(`${name}-${colorScheme}.png`), fullPage: true });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+/** Settings belong to the whole company, so saving them for real would change other tests. */
+async function pretendSettings(page: Page, now: Record<string, unknown> = {}, ready = ["openai"]) {
+  const headers = { "X-Pevok": "1" };
+  const real = await (await page.request.get("/api/employer/settings", { headers })).json();
+  const providers = real.providers.map((p: { id: string }) => ({
+    ...p,
+    ready: ready.includes(p.id),
+  }));
+  const used = { requests: 312, tokens: 284500 };
+  await page.route("**/api/employer/settings", (route) => {
+    if (route.request().method() === "PUT") Object.assign(now, route.request().postDataJSON());
+    return route.fulfill({ json: { ...real, used, ...now, providers } });
+  });
+  return now;
+}
+
 test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page }, info) => {
   await employer(page);
-  // Settings belong to the whole company, so saving them for real would change other tests.
-  const now: Record<string, unknown> = {};
-  await page.route("**/api/employer/settings", async (route) => {
-    if (route.request().method() === "PUT") Object.assign(now, route.request().postDataJSON());
-    const real = await route.fetch({ method: "GET", postData: "" });
-    const providers = (await real.json()).providers.map((p: { id: string }) => ({
-      ...p,
-      ready: p.id === "openai" || p.id === "ollama",
-    }));
-    const used = { requests: 312, tokens: 284500 };
-    await route.fulfill({ json: { ...(await real.json()), ...now, providers, used } });
-  });
+  const now = await pretendSettings(page, {}, ["openai", "ollama"]);
   await page.route("**/settings/ai-test", (route) => {
     const works = route.request().postDataJSON().model !== "openai:typo";
     return route.fulfill({
       json: { ok: works, trouble: works ? null : "model", seconds: 1.2 },
     });
   });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const toast = page.locator(".toast");
   await page.goto("/hire/settings/ai");
-  await page.getByRole("button", { name: "Choose Main AI" }).click();
+  await button("Choose Main AI").click();
+  await expect(page.getByLabel("Provider")).toBeFocused();
+  await button("Cancel").click();
+  await expect(button("Choose Main AI")).toBeFocused();
+  await button("Choose Main AI").click();
   await page.getByLabel("Provider").selectOption("openai");
+  await page.getByLabel("Model name").fill("some model");
+  await expect(page.getByText("A model name has no spaces")).toBeVisible();
+  await expect(page.getByLabel("Model name")).toHaveAccessibleDescription(/no spaces/);
+  await pictures(page, info, "ai-space");
   await page.getByLabel("Model name").fill("typo");
-  await page.getByRole("button", { name: "Test Main AI" }).click();
-  await expect(page.locator(".toast")).toContainText("does not know this model");
+  await expect(page.getByText("A model name has no spaces")).toHaveCount(0);
+  await button("Test Main AI").click();
+  await expect(toast).toContainText("Main AI, typo: The provider does not know this model");
+  await expect(button("Test Main AI")).toBeFocused();
   await page.getByLabel("Model name").fill("some-model");
-  await page.getByRole("button", { name: "Test Main AI" }).click();
-  await expect(page.locator(".toast")).toContainText("It wrote a follow-up in 1.2 seconds");
-  await page.screenshot({ path: info.outputPath("ai-choose.png"), fullPage: true });
-  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await button("Test Main AI").click();
+  await expect(toast).toContainText(
+    "Main AI, some-model: It works. It wrote a follow-up in 1.2 seconds",
+  );
+  await pictures(page, info, "ai-choose");
+  await button("Save").click();
   await expect(page.getByText("OpenAI: some-model")).toBeVisible();
+  await expect(button("Change Main AI")).toBeFocused();
 
-  await page.getByRole("button", { name: "Choose Backup" }).click();
+  await button("Choose Backup").click();
   await page.getByLabel("Provider").selectOption("ollama");
   await page.getByLabel("Model name").fill("local-model");
-  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await button("Save").click();
   await expect(page.getByText("local-model")).toBeVisible();
+  await expect(button("Change Backup")).toBeFocused();
+  await button("Change Backup").click();
+  await button("Remove").click();
+  await expect(button("Choose Backup")).toBeFocused();
+  await button("Choose Backup").click();
+  await page.getByLabel("Provider").selectOption("ollama");
+  await page.getByLabel("Model name").fill("local-model");
+  await button("Save").click();
 
-  await page.getByRole("button", { name: "Set Limit" }).click();
+  await button("Set Limit").click();
+  await expect(page.getByLabel("Most tokens a month")).toBeFocused();
   await page.getByLabel("Most tokens a month").fill("200000");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await pictures(page, info, "ai-limit");
+  await button("Save").click();
   await expect(page.getByText("Over your limit of 200,000")).toBeVisible();
+  await expect(button("Change Limit")).toBeFocused();
   await noSidewaysScroll(page);
-  await page.screenshot({ path: info.outputPath("ai-chosen.png"), fullPage: true });
+  await pictures(page, info, "ai-chosen");
   expect(now).toEqual({
     model: "openai:some-model",
     backup: "ollama:local-model",
@@ -377,11 +419,141 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
   await page.getByText("Connect another provider").click();
   await expect(page.getByText("PEVOK_OWN_AI_URL")).toBeVisible();
   await noSidewaysScroll(page);
-  await page.screenshot({ path: info.outputPath("ai-more.png"), fullPage: true });
-  await page.getByRole("button", { name: "Change Main AI" }).click();
-  await page.getByRole("button", { name: "Turn Off" }).click();
+  await pictures(page, info, "ai-more");
+  await button("Change Main AI").click();
+  await button("Turn Off").click();
   await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
   await expect(page.getByText("local-model")).toHaveCount(0);
+  await expect(button("Choose Main AI")).toBeFocused();
+  // Or the backup would come back, unasked, with the next main AI.
+  expect(now).toMatchObject({ model: null, backup: null });
+});
+
+test("a slow test of an AI never speaks for another one", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { model: "openai:saved", backup: "openai:spare" });
+  const waiting = new Map<string, () => Promise<void>>();
+  await page.route("**/settings/ai-test", (route) => {
+    const json = { ok: false, trouble: "busy", seconds: 1 };
+    waiting.set(route.request().postDataJSON().model, () => route.fulfill({ json }));
+  });
+  const answer = async (model: string) => {
+    await expect.poll(() => waiting.has(model)).toBe(true);
+    const done = page.waitForResponse("**/settings/ai-test");
+    await waiting.get(model)!();
+    await (await done).finished();
+    waiting.delete(model);
+  };
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const toast = page.locator(".toast");
+  await page.goto("/hire/settings/ai");
+  await button("Test Main AI").click();
+  await expect(button("Testing Main AI")).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Testing Main AI" })).toBeAttached();
+  // It is still going on inside the form, and after closing it.
+  await button("Change Main AI").click();
+  await expect(button("Testing Main AI")).toBeVisible();
+  await page.getByLabel("Model name").fill("other");
+  await button("Test Main AI").click();
+  await answer("openai:saved");
+  await expect(button("Testing Main AI")).toBeVisible();
+  await expect(toast).toBeHidden();
+  await button("Cancel").click();
+  await expect(button("Test Main AI")).toBeVisible();
+  await answer("openai:other");
+  // Both tests may run at once, and each says which one it is.
+  await button("Test Main AI").click();
+  await button("Test Backup").click();
+  await answer("openai:spare");
+  await expect(toast).toContainText("Backup, spare: The provider is busy");
+  await expect(button("Testing Main AI")).toBeVisible();
+  await answer("openai:saved");
+  await expect(toast).toContainText("Main AI, saved: The provider is busy");
+  // One that was running when its model was saved goes on.
+  await button("Change Main AI").click();
+  await page.getByLabel("Model name").fill("next");
+  await button("Test Main AI").click();
+  await button("Save").click();
+  await expect(button("Change Main AI")).toBeVisible();
+  await expect(button("Testing Main AI")).toBeVisible();
+  await answer("openai:next");
+  await expect(toast).toContainText("Main AI, next: The provider is busy");
+});
+
+test("a colleague's newer AI limit is not overwritten unseen", async ({ page }) => {
+  await employer(page);
+  const now = await pretendSettings(page, { month_tokens: 500000 });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const reload = async (month_tokens: number) => {
+    now.month_tokens = month_tokens;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await expect(page.getByText(`at ${month_tokens.toLocaleString("en")}`)).toBeVisible();
+  };
+  const field = page.getByLabel("Most tokens a month");
+  await page.goto("/hire/settings/ai");
+  await button("Change Limit").click();
+  // Nothing typed yet, so the field simply follows.
+  await reload(600000);
+  await expect(field).toHaveValue("600000");
+  await field.fill("700000");
+  await reload(900000);
+  await button("Save").click();
+  await expect(page.getByText("Someone changed the limit to 900,000 meanwhile")).toBeVisible();
+  expect(now.month_tokens).toBe(900000);
+  await button("Save").click();
+  await expect(page.getByText("Stops at 700,000")).toBeVisible();
+});
+
+test("without a ready AI provider, the way out stays open", async ({ page }, info) => {
+  await employer(page);
+  const now = await pretendSettings(page, {}, []);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/hire/settings/ai");
+  await button("Choose Main AI").click();
+  await expect(
+    page.getByText("No provider is ready. See “Connect another provider”"),
+  ).toBeVisible();
+  await expect(page.getByText("OPENAI_API_KEY")).toBeVisible();
+  await pictures(page, info, "ai-none-ready");
+  await button("Cancel").click();
+  await expect(button("Choose Main AI")).toBeFocused();
+  now.model = "openai:gone";
+  await page.reload();
+  await button("Change Main AI").click();
+  await button("Turn Off").click();
+  await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
+  expect(now).toMatchObject({ model: null, backup: null });
+});
+
+test("long AI names stay inside a phone", async ({ page, context }, info) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await employer(page);
+  const long = "x".repeat(150);
+  await pretendSettings(page, { model: `openai:${long}`, backup: `openai:b${long.slice(1)}` });
+  await page.route("**/settings/ai-test", (route) =>
+    route.fulfill({ json: { ok: true, trouble: null, seconds: 1 } }),
+  );
+  await page.goto("/hire/settings/ai");
+  await page.getByRole("button", { name: "Test Main AI" }).click();
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("It works");
+  expect(await toast.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+  await noSidewaysScroll(page);
+  await pictures(page, info, "ai-long");
+  await page.getByRole("button", { name: "Change Main AI" }).click();
+  await noSidewaysScroll(page);
+
+  const candidate = await context.newPage();
+  await candidate.setViewportSize({ width: 360, height: 740 });
+  await candidate.route("**/api/candidate", async (route) => {
+    const response = await route.fetch();
+    const ai = [`own:${"long".repeat(15)}.${"name".repeat(15)}.example.com`];
+    await route.fulfill({ response, json: { ...(await response.json()), ai } });
+  });
+  await candidate.goto(invite(60));
+  await expect(candidate.getByText("an AI server at long")).toBeVisible();
+  await noSidewaysScroll(candidate);
+  await candidate.screenshot({ path: info.outputPath("ai-consent-long.png"), fullPage: true });
 });
 
 test("changes the password and signs in with the new one", async ({ page }) => {

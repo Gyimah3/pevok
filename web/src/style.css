@@ -281,6 +281,7 @@ small {
   background: var(--act);
   color: var(--on);
   font-size: 15px;
+  overflow-wrap: anywhere;
   font-weight: 500;
   box-shadow: 0 12px 40px #0004;
   pointer-events: none;
@@ -409,6 +410,7 @@ small {
   align-items: center;
   gap: 13px;
   min-height: 46px;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .ck input:not([role="switch"]) {

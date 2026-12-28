@@ -130,7 +130,7 @@ export function explain(error: unknown): string {
     case "ai_model":
       return "The provider does not know this model. Check its name.";
     case "ai_money":
-      return "The account at the provider has no credit left.";
+      return "The account at the provider has no credit left. Add some there, then try again.";
     case "ai_busy":
       return "The provider is busy or has a fault. Try again in a minute.";
     case "ai_unreachable":

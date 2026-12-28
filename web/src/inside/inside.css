@@ -1131,10 +1131,10 @@ label.swr {
 .keyf .b {
   min-height: 48px;
 }
-form > .acts {
+form > .btns {
   padding-top: 14px;
 }
-.acts .last {
+.btns .last {
   margin-left: auto;
 }
 .more {
@@ -1142,7 +1142,7 @@ form > .acts {
   margin: 0;
   border: 0;
 }
-.acts {
+.btns {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -1365,10 +1365,10 @@ code {
     margin-left: 0;
   }
   .swr:has(.seg),
-  .swr:has(.acts) {
+  .swr:has(.btns) {
     flex-wrap: wrap;
   }
-  .swr:has(.acts) > span:first-child {
+  .swr:has(.btns) > span:first-child {
     flex-basis: 100%;
   }
   .swr > .b {
