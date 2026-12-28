@@ -5,6 +5,7 @@ import { Loading, say } from "../feedback";
 import "../inside/inside.css";
 import { SIGNED_OUT } from "../inside/load";
 import { go, Link, Moved, usePath } from "../inside/parts";
+import { useDraftsOf } from "../inside/drafts";
 import { You } from "../inside/you";
 import { Icon, Logo, type IconName } from "../parts";
 import { api, pageOf, type Me } from "./client";
@@ -45,6 +46,7 @@ export default function Practice() {
     return () => removeEventListener(SIGNED_OUT, out);
   }, [load]);
   const inside = me?.signed_in === true;
+  useDraftsOf(me?.email);
   useEffect(() => {
     if (inside) setOpened(true);
   }, [inside]);

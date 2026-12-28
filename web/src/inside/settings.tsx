@@ -1,6 +1,7 @@
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button, say } from "../feedback";
 import { readTheme, setTheme, type Theme } from "../theme";
+import { useKept } from "./drafts";
 import { Choices, Problem, Section, useRun } from "./parts";
 
 export function ThemeChoice() {
@@ -60,23 +61,36 @@ export function Words({
   onSave: (value: string) => Promise<unknown>;
 }) {
   const { busy, problem, run } = useRun();
-  const [words, setWords] = useState(value);
+  const [typed, setTyped] = useKept<string>(name);
+  const words = typed ?? value;
+  const latest = useRef(words);
+  latest.current = words;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => onSave(words.trim())).then((saved) => saved && say(`${name} saved`));
+        void run(() => onSave(words.trim())).then((saved) => {
+          if (!saved) return;
+          // Not what was typed while it was saving.
+          if (latest.current === words) setTyped(undefined);
+          say(`${name} saved`);
+        });
       }}
     >
       <label className="f">
         <span className="hide">{name}</span>
-        <input {...rest} value={words} onChange={(e) => setWords(e.target.value)} />
+        <input
+          {...rest}
+          value={words}
+          onChange={(e) => setTyped(e.target.value === value ? undefined : e.target.value)}
+        />
       </label>
       <Problem text={problem} />
-      <div>
+      <div className="row">
         <Button className="b" busy={busy} disabled={words.trim() === value} doing="Saving">
           Save
         </Button>
+        {words.trim() !== value && !busy && <span className="s">Not saved yet</span>}
       </div>
     </form>
   );

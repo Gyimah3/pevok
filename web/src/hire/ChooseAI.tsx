@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { explain, Refused } from "../api";
 import { Button, say, Spinner } from "../feedback";
+import { isKept, useKept } from "../inside/drafts";
 import { Group, Line } from "../inside/settings";
 import { Icon, plural } from "../parts";
 import { api, noticeSignOut, type Save, type Settings as Chosen } from "./client";
@@ -99,9 +100,14 @@ const inCloud = (model: string) => /^ollama:.*:(.*-)?cloud$/i.test(model);
 
 const many = (n: number) => n.toLocaleString("en");
 
+const draftOf = (slot: Slot) => SLOTS[slot].name;
+const LIMIT = "Token limit";
+
 export function ChooseAI(props: Props) {
   const { chosen } = props;
-  const [open, setOpen] = useState<Slot | null>(null);
+  const [open, setOpen] = useState<Slot | null>(
+    () => (["model", "backup"] as const).find((which) => isKept(draftOf(which))) ?? null,
+  );
   const missing = chosen.providers.filter((p) => !p.ready);
   const noneReady = missing.length === chosen.providers.length;
   const slot = (which: Slot) => (
@@ -261,7 +267,7 @@ function ChooseForm({
   save,
   testing,
   onTest,
-  onClose,
+  onClose: close,
 }: Omit<Props, "reload"> & {
   slot: Slot;
   testing: string | null;
@@ -274,12 +280,16 @@ function ChooseForm({
   const ready = chosen.providers.filter((p) => p.ready);
   const [was, called] = split(model);
   // Until something is changed here, the form follows what a colleague chooses.
-  const [mine, setMine] = useState<{ picked: string; typed: string } | null>(null);
+  const [mine, setMine] = useKept<{ picked: string; typed: string }>(draftOf(slot));
   const { picked, typed } = mine ?? { picked: was, typed: called };
   const provider = ready.some((p) => p.id === picked) ? picked : ready[0]?.id;
   const next = `${provider}:${typed.trim()}`;
   const spaces = /\s/.test(typed.trim());
   const complete = typed.trim() !== "" && !spaces;
+  const onClose = () => {
+    setMine(undefined);
+    close();
+  };
   const why = useId();
   return (
     <form
@@ -357,7 +367,7 @@ function ChooseForm({
 
 /** What was used this month, and the most that may be. */
 function Use({ chosen, save }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => isKept(LIMIT));
   const button = useReturn(open);
   const { tokens } = chosen.used;
   const limit = chosen.month_tokens;
@@ -392,14 +402,18 @@ function Use({ chosen, save }: Props) {
 function LimitForm({
   limit,
   save,
-  onClose,
+  onClose: close,
 }: {
   limit: number | null;
   save: Save;
   onClose: () => void;
 }) {
   // What was typed, and the limit it was typed over. A colleague may change that meanwhile.
-  const [typed, setTyped] = useState<{ words: string; over: number | null } | null>(null);
+  const [typed, setTyped] = useKept<{ words: string; over: number | null }>(LIMIT);
+  const onClose = () => {
+    setTyped(undefined);
+    close();
+  };
   const [warned, setWarned] = useState(false);
   const { busy, problem, run } = useRun();
   const words = typed ? typed.words : String(limit ?? "");
@@ -408,7 +422,7 @@ function LimitForm({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        const unseen = typed !== null && typed.over !== limit;
+        const unseen = typed !== undefined && typed.over !== limit;
         setWarned(unseen);
         if (unseen) return setTyped({ ...typed, over: limit });
         void run(() => save({ month_tokens: next })).then((saved) => {

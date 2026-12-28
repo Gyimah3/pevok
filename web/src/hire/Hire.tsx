@@ -4,6 +4,7 @@ import { LinkEnded } from "../api";
 import { Notice } from "../brand";
 import { Loading } from "../feedback";
 import "../inside/inside.css";
+import { useDraftsOf } from "../inside/drafts";
 import { You } from "../inside/you";
 import { Icon, Logo, type IconName } from "../parts";
 import { Builder } from "./Builder";
@@ -46,6 +47,7 @@ export default function Hire({ setupKey }: { setupKey: string | null }) {
   }, [load]);
 
   const inside = me?.signed_in === true && me.account === "ready";
+  useDraftsOf(me?.email);
   useEffect(() => {
     if (!inside) return;
     setOpened(true);
