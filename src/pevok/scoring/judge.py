@@ -1,15 +1,14 @@
 """Asks any AI model LangChain supports for one opinion about one answer."""
 
 import json
-import unicodedata
 from typing import Any
 
-from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from pevok.scoring.engine import JudgeError
 from pevok.scoring.models import Answer, Judgement, Question
+from pevok.scoring.text import visible
 
 SYSTEM = """You check one interview answer against one thing the employer looks for.
 
@@ -28,16 +27,11 @@ Judge only what was said. Ignore names, grammar, spelling, accent, writing style
 and length."""
 
 
-def _visible(text: str) -> str:
-    """Drops invisible characters, which can hide instructions from human readers."""
-    return "".join(c for c in text if unicodedata.category(c) != "Cf")
-
-
 def build_messages(question: Question, answer: Answer) -> list[BaseMessage]:
     payload = {
         "question": question.text,
         "looking_for": question.looking_for,
-        "candidate_said": [_visible(turn) for turn in answer.turns],
+        "candidate_said": [visible(turn) for turn in answer.turns],
     }
     return [
         SystemMessage(SYSTEM),
@@ -48,13 +42,6 @@ def build_messages(question: Question, answer: Answer) -> list[BaseMessage]:
 class ModelJudge:
     def __init__(self, model: BaseChatModel) -> None:
         self._model: Any = model.with_structured_output(Judgement)
-
-    @classmethod
-    def from_name(cls, name: str) -> "ModelJudge":
-        """`name` is provider:model, for example ollama:some-model."""
-        if ":" not in name:
-            raise ValueError(f"Write the model as provider:model, not {name!r}")
-        return cls(init_chat_model(name, timeout=60, max_retries=2))
 
     def judge(self, question: Question, answer: Answer) -> Judgement:
         try:

@@ -1,0 +1,15 @@
+# Phases
+
+Each phase needs a yes from the project owner before it starts.
+
+| Phase | What | State |
+|---|---|---|
+| Foundation | database, live connection, saved jobs, checks | built |
+| 0 | prove the scoring against two trained people | scoring built, benchmark not built |
+| 1 | text interviews from start to finish | not started |
+| 2 | code tests and student practice | not started |
+| 3 | voice | not started |
+| 4 | outside AI agents and meeting tools | not started |
+| 5 | a public benchmark with 300 or more interviews | not started |
+
+**Stop rule:** if the AI agrees with people less than people agree with each other, there is no hiring release. Practice only.

@@ -25,9 +25,9 @@ def weighted_kappa(a: Sequence[Level], b: Sequence[Level]) -> float | None:
     n = len(a)
     observed = sum(_distance(x, y) for x, y in zip(a, b, strict=True)) / n
     count_a, count_b = Counter(a), Counter(b)
-    by_luck = sum(
-        count_a[x] * count_b[y] * _distance(x, y) for x in count_a for y in count_b
-    ) / (n * n)
+    by_luck = sum(count_a[x] * count_b[y] * _distance(x, y) for x in count_a for y in count_b) / (
+        n * n
+    )
     return None if by_luck == 0 else 1 - observed / by_luck
 
 

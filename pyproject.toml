@@ -1,13 +1,19 @@
 [project]
 name = "pevok"
 version = "0.0.1"
-description = "Open source AI interviewer. Phase 0: scoring you can check."
+description = "Open source AI interviewer that shows its proof."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
+  "alembic>=1.20.1",
+  "asyncpg>=0.32.0",
+  "fastapi>=0.169.1",
   "langchain>=1.7,<2",
   "pydantic>=2.14,<3",
+  "pydantic-settings>=2.16.4",
+  "sqlalchemy[asyncio]>=2",
+  "uvicorn[standard]>=0.58.0",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +27,14 @@ ollama = ["langchain-ollama>=1.2,<2"]
 pevok = "pevok.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.5"]
+dev = [
+    "pytest>=9.2",
+    "ruff>=0.17",
+    "mypy>=2.5",
+    "pytest-asyncio>=1.5.0",
+    "websockets>=17.4",
+    "httpx>=0.29.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -33,13 +46,17 @@ packages = ["src/pevok"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
+extend-exclude = ["migrations/versions"]
 line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+allowed-confusables = ["‘", "’"]
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]
+"tests/*" = ["S101", "S104", "S608"]
 
 [tool.mypy]
 strict = true

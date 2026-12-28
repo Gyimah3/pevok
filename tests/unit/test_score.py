@@ -4,7 +4,9 @@ from pevok.scoring.engine import ScoringFailed, score_answer
 from pevok.scoring.models import Answer, Judgement, Level, Question
 
 Q = Question(id="q1", text="Tell me about a bug.", looking_for="How they narrowed it down")
-A = Answer(question_id="q1", turns=["It took three days.", "I halved the date range until I found it."])
+A = Answer(
+    question_id="q1", turns=["It took three days.", "I halved the date range until I found it."]
+)
 GOOD = Judgement(
     level=Level.SHOWN, quote="I halved the date range", reason="A clear method.", missing=""
 )
@@ -48,7 +50,9 @@ def test_three_different_votes_give_no_score() -> None:
     assert score.needs_review
 
 
-@pytest.mark.parametrize("quote", ["", "   ", "I used the memory graph", "the", "It took ... found it"])
+@pytest.mark.parametrize(
+    "quote", ["", "   ", "I used the memory graph", "the", "It took ... found it"]
+)
 def test_a_quote_that_is_missing_invented_or_tiny_is_no_proof(quote: str) -> None:
     bad = reply(Level.SHOWN, quote)
     score = score_answer(Script(bad, bad, bad), Q, A)
@@ -58,7 +62,7 @@ def test_a_quote_that_is_missing_invented_or_tiny_is_no_proof(quote: str) -> Non
 
 def test_quote_may_differ_only_in_case_spacing_and_quote_marks() -> None:
     answer = Answer(question_id="q1", turns=["I said:  “it’s slow”, and showed   the numbers."])
-    vote = reply(Level.SHOWN, "i said: \"it's slow\", and showed the numbers")
+    vote = reply(Level.SHOWN, 'i said: "it\'s slow", and showed the numbers')
     assert score_answer(Script(vote, vote, vote), Q, answer).level is Level.SHOWN
 
 
@@ -105,3 +109,8 @@ def test_our_own_bugs_are_not_hidden_as_failed_votes() -> None:
 def test_answer_must_belong_to_the_question() -> None:
     with pytest.raises(ValueError, match="q2"):
         score_answer(Script(), Q, Answer(question_id="q2", turns=["x"]))
+
+
+def test_hidden_characters_do_not_break_a_real_quote() -> None:
+    answer = Answer(question_id="q1", turns=["I hal\u200bved the date range"])
+    assert score_answer(Script(GOOD, GOOD, GOOD), Q, answer).level is Level.SHOWN
