@@ -118,7 +118,11 @@ async def test_many_at_once_are_all_counted(sessions: Sessions) -> None:
 
 
 async def test_the_test_button(
-    ai: FakeAI, sessions: Sessions, start_server: StartServer, caplog: pytest.LogCaptureFixture
+    ai: FakeAI,
+    sessions: Sessions,
+    start_server: StartServer,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     host = await start_server()
     async with employer(host, sessions) as boss:
@@ -149,6 +153,12 @@ async def test_the_test_button(
         assert (over.status_code, over.json()["detail"]) == (409, "ai_limit")
         none = await boss.http.post("/api/employer/settings/ai-test", json={"model": "nobody:x"})
         assert (none.status_code, none.json()["detail"]) == (409, "no_ai_key")
+        monkeypatch.setenv("OLLAMA_HOST", "http://192.168.1.20:11434")
+        cloud = "ollama:kimi-k3:cloud"
+        tested = await boss.http.post("/api/employer/settings/ai-test", json={"model": cloud})
+        saved = await boss.http.put("/api/employer/settings", json={"backup": cloud})
+        for refused in (tested, saved):
+            assert (refused.status_code, refused.json()["detail"]) == (409, "ollama_elsewhere")
 
 
 async def test_candidates_agree_to_the_backup_too(

@@ -123,6 +123,8 @@ export function explain(error: unknown): string {
       return "This person has already started, so the link stays open.";
     case "no_ai_key":
       return "This server has no key for that AI yet. Add it, restart Pevok, then try again.";
+    case "ollama_elsewhere":
+      return "Pevok cannot use Ollama's cloud through an Ollama on another computer. Choose another model.";
     case "ai_limit":
       return "This month's AI limit is used up. Raise it first.";
     case "ai_key":

@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
-from pevok.ai.chosen import Check, ChosenAI, LimitReached, ProviderView
+from pevok.ai.chosen import AiTestResult, ChosenAI, LimitReached, ProviderView
 from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
 from pevok.api.logo import address, sent_picture
@@ -60,20 +60,20 @@ class Me(BaseModel):
     logo: str | None = None
 
 
-class UsedView(BaseModel):
+class AiUseView(BaseModel):
     """How much AI was used this month."""
 
     requests: int
     tokens: int
 
 
-class Try(BaseModel):
+class AiTest(BaseModel):
     model: Model
 
 
 class CompanyView(Choices):
     providers: list[ProviderView]
-    used: UsedView
+    used: AiUseView
     logo: str | None
 
 
@@ -298,23 +298,24 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
         return CompanyView(
             **now.model_dump(),
             providers=ai.providers(),
-            used=UsedView(requests=use.requests, tokens=use.tokens),
+            used=AiUseView(requests=use.requests, tokens=use.tokens),
             logo=address(picture),
         )
 
     @routes.put("/settings")
     async def save_settings(by: Employer, given: Choices) -> CompanyView:
-        if not all(ai.can_use(model) for model in (given.model, given.backup) if model):
-            raise HTTPException(409, "no_ai_key")
+        for model in (given.model, given.backup):
+            if model and (why_not := ai.why_not(model)):
+                raise HTTPException(409, why_not)
         async with sessions.begin() as db:
             await choose(db, given, by)
         return await read_settings(by)
 
     @routes.post("/settings/ai-test")
-    async def test_ai(_: Employer, given: Try) -> Check:
+    async def test_ai(_: Employer, given: AiTest) -> AiTestResult:
         """Sends a made-up answer. It can cost a little, so it counts towards the limit."""
-        if not ai.can_use(given.model):
-            raise HTTPException(409, "no_ai_key")
+        if why_not := ai.why_not(given.model):
+            raise HTTPException(409, why_not)
         try:
             return await ai.check(given.model)
         except LimitReached:

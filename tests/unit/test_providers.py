@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 
 from pevok.providers import chat
-from pevok.providers.chat import OwnAI, company_of
+from pevok.providers.chat import OwnAI, cloud_elsewhere, company_of, ignored_settings
 from pevok.providers.trouble import CannotOpen
 
 OWN = OwnAI("https://ai.example.com/v1", "own-value")
@@ -94,3 +94,37 @@ def test_ollamas_cloud_is_not_your_own_computer(
     """Ollama passes these on to its own company, wherever it runs."""
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
     assert company_of(f"ollama:{model}", None) == company
+
+
+def test_ollamas_cloud_through_another_computer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both would get the answers, but a candidate is told only one name."""
+    monkeypatch.setenv("OLLAMA_HOST", "http://192.168.1.20:11434")
+    assert cloud_elsewhere("ollama:kimi-k3:cloud")
+    assert not cloud_elsewhere("ollama:some-model")
+    assert not cloud_elsewhere("own:kimi-k3:cloud")
+    with pytest.raises(CannotOpen, match="Ollama on another computer"):
+        chat.open_model("ollama:kimi-k3:cloud")
+    chat.open_model("ollama:some-model")
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1")
+    assert not cloud_elsewhere("ollama:kimi-k3:cloud")
+
+
+def test_an_address_that_has_no_effect_gives_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    ignored = [name for provider in chat.PROVIDERS.values() for name in provider.ignored]
+    for provider in chat.PROVIDERS.values():
+        if provider.setting:
+            monkeypatch.delenv(provider.setting, raising=False)
+    for name in ignored:
+        monkeypatch.setenv(name, "https://me:secret@gateway.example.com")
+    assert ignored_settings(OWN) == [], "No company is ready, so nobody expects an effect"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "made-up-value")
+    assert ignored_settings(None) == [
+        "OPENROUTER_API_BASE has no effect: Pevok always uses OpenRouter's official address. "
+        "For a gateway, set PEVOK_OWN_AI_URL instead."
+    ]
+    for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.setenv(key, "made-up-value")
+    warnings = ignored_settings(None)
+    assert [line.split()[0] for line in warnings] == list(dict.fromkeys(ignored))
+    assert "secret" not in str(warnings)
+    assert "OPENAI_PROXY has no effect. For a proxy, set HTTPS_PROXY instead." in warnings

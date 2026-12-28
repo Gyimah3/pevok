@@ -124,6 +124,19 @@ async def test_a_redirect_is_not_followed(provider: str, company: Server, strang
     assert trouble(caught.value) is Trouble.UNREACHABLE
 
 
+async def test_google_follows_no_redirect_when_aiohttp_is_installed(
+    company: Server, stranger: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its library prefers aiohttp, which would follow one. We do not install aiohttp, so this
+    only makes the library believe that it is there. Using it would then fail in another way."""
+    monkeypatch.setattr("google.genai._api_client.has_aiohttp", True)
+    company.reply = Reply(307, {}, go_to=stranger.url)
+    with pytest.raises(Exception) as caught:
+        await ask("google_genai", company)
+    assert (len(company.asked), stranger.asked) == (1, [])
+    assert trouble(caught.value) is Trouble.UNREACHABLE
+
+
 async def test_an_own_server_is_not_told_who_you_are_at_openai(
     company: Server, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -265,7 +278,7 @@ async def test_an_empty_reply_is_a_reply_in_the_wrong_form(provider: str, compan
     ],
 )
 @pytest.mark.parametrize("provider", EVERY)
-async def test_real_errors_are_sorted(
+async def test_a_servers_errors_are_sorted(
     provider: str, status: int, said: str, expected: Trouble, company: Server
 ) -> None:
     company.reply = Reply(status, {"error": {"code": status, "message": said}})

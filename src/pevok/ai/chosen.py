@@ -10,13 +10,20 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.ai.use import Meter, count, used
-from pevok.core.config import Settings
+from pevok.core.config import OwnAISettings, Settings
 from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choices
 from pevok.interviews.conductor import PlanQuestion
 from pevok.interviews.follow_up import Exchange, ModelFollowUps
 from pevok.providers.backup import Rest, first_good
-from pevok.providers.chat import PROVIDERS, OwnAI, company_of, is_ready, open_model
+from pevok.providers.chat import (
+    PROVIDERS,
+    OwnAI,
+    cloud_elsewhere,
+    company_of,
+    is_ready,
+    open_model,
+)
 from pevok.providers.trouble import Trouble, trouble
 
 log = logging.getLogger(__name__)
@@ -46,13 +53,13 @@ class ProviderView(BaseModel):
     ready: bool
 
 
-class Check(BaseModel):
+class AiTestResult(BaseModel):
     ok: bool
     trouble: Trouble | None = None
     seconds: float
 
 
-def own_ai(settings: Settings) -> OwnAI | None:
+def own_ai(settings: OwnAISettings) -> OwnAI | None:
     if settings.own_ai_url is None:
         return None
     key = settings.own_ai_key
@@ -84,8 +91,11 @@ class ChosenAI:
             for id_, p in PROVIDERS.items()
         ]
 
-    def can_use(self, model: str) -> bool:
-        return is_ready(model.partition(":")[0], self._own)
+    def why_not(self, model: str) -> str | None:
+        """Why this server cannot use it, as a code for the page. None if it can."""
+        if cloud_elsewhere(model):
+            return "ollama_elsewhere"
+        return None if is_ready(model.partition(":")[0], self._own) else "no_ai_key"
 
     def companies(self, chosen: Choices) -> list[str]:
         """Who may receive a candidate's answers. They agree to all of them by name."""
@@ -106,7 +116,7 @@ class ChosenAI:
 
         return await first_good(models, ask, self._rest)
 
-    async def check(self, model: str) -> Check:
+    async def check(self, model: str) -> AiTestResult:
         """Asks for one real follow-up, so a good result means interviews will work too."""
         async with self._sessions() as db:
             if await _limit_reached(db, await choices(db, self._settings)):
@@ -118,7 +128,8 @@ class ChosenAI:
             self._rest.worked(model)
         except Exception as error:
             wrong = trouble(error)
-        return Check(ok=wrong is None, trouble=wrong, seconds=round(time.monotonic() - start, 1))
+        seconds = round(time.monotonic() - start, 1)
+        return AiTestResult(ok=wrong is None, trouble=wrong, seconds=seconds)
 
     async def _ask(
         self, job: str, model: str, question: PlanQuestion, exchange: list[Exchange]

@@ -24,12 +24,12 @@ from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
 from pevok.benchmark.run import Verdict, benchmark, calls_needed
 from pevok.benchmark.sheet import add_scores, write_sheet
-from pevok.core.config import Settings
+from pevok.core.config import OwnAISettings, Settings
 from pevok.core.email import clean_email
 from pevok.db.engine import make_engine
 from pevok.interviews.access import new_interview
 from pevok.interviews.conductor import Plan
-from pevok.providers.chat import open_model
+from pevok.providers.chat import ignored_settings, open_model
 from pevok.scoring.engine import VOTES, ScoringFailed
 from pevok.scoring.judge import ModelJudge
 
@@ -103,8 +103,9 @@ def _bench(args: argparse.Namespace) -> int:
         print("Nothing was sent. The candidates' words go to this model, and it may cost money.")
         print("Add --yes to go ahead.")
         return NOT_RUN
+    model = open_model(args.model, own_ai(OwnAISettings()))
     try:
-        result = benchmark(ModelJudge(open_model(args.model)), items, args.repeats)
+        result = benchmark(ModelJudge(model), items, args.repeats)
     except ScoringFailed as error:
         print(f"The model could not score the first answer, so the run stopped.\n{error.__cause__}")
         return NOT_RUN
@@ -158,6 +159,7 @@ def main() -> int:
     bench.add_argument("--out", type=Path, help="save the full result here")
     bench.add_argument("--yes", action="store_true", help="really send the answers to the model")
     args = parser.parse_args()
+    load_dotenv(".env")  # The AI libraries read their keys from the environment, not from Settings.
 
     try:
         match args.command:
@@ -173,11 +175,13 @@ def main() -> int:
         print(error, file=sys.stderr)
         return NOT_RUN
 
-    load_dotenv(".env")  # The AI libraries read their keys from the environment, not from Settings.
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
-    if args.command in ("serve", "worker") and settings.model:
-        # Say now if it cannot work, not during an interview.
-        open_model(settings.model, own_ai(settings))
+    if args.command in ("serve", "worker"):
+        # Say now what cannot work, not during an interview.
+        for warning in ignored_settings(own_ai(settings)):
+            print(f"Warning: {warning}", file=sys.stderr)
+        if settings.model:
+            open_model(settings.model, own_ai(settings))
     if args.command == "serve":
         uvicorn.run(
             create_app(settings),
