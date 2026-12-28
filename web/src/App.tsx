@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Account, useAction } from "./Account";
+import { Account } from "./Account";
 import { candidateApi, LinkEnded, type Info } from "./api";
 import { MyData } from "./MyData";
-import { candidatePath } from "./path";
+import { Do, Loading } from "./feedback";
 import { Notice, plural } from "./parts";
 import { Room } from "./Room";
 import { Welcome } from "./Welcome";
@@ -61,7 +61,9 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
         </div>
       </Notice>
     ) : (
-      <Notice title="Opening your interview" />
+      <Notice title="Opening your interview">
+        <Loading rows={2} />
+      </Notice>
     );
 
   const begun = info.status !== "ready";
@@ -71,7 +73,8 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
         info={info}
         failed={problem === "server"}
         onAgree={async (extraTime) => {
-          if (await ask(api.post<Info>("/agree", { extra_time: extraTime }))) setStep("ready");
+          if (await ask(api.post<Info>("/agree", { extra_time: extraTime, ai: info.ai })))
+            setStep("ready");
         }}
         onPerson={() => ask(api.post<Info>("/person"))}
       />
@@ -82,7 +85,6 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
         api={api}
         who={info}
         above={`${info.title} · ${info.company}`}
-        path={candidatePath(info, info.extra_time ? Math.round(info.minutes * 1.5) : info.minutes)}
         why="You need this to start, to come back later, and to see the decision."
         lost={`Ask ${info.company} to reset your sign-in.`}
         onChange={setInfo}
@@ -133,26 +135,23 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
 }
 
 function AskNewLink({ onAsk }: { onAsk: () => Promise<null> }) {
-  const { busy, problem, run } = useAction();
   const [asked, setAsked] = useState(false);
   return (
     <>
       <div>
-        <button
+        <Do
           className="b p"
-          disabled={busy || asked}
-          onClick={() =>
-            void run(async () => {
-              await onAsk();
-              setAsked(true);
-            })
-          }
+          disabled={asked}
+          doing="Asking"
+          work={async () => {
+            await onAsk();
+            setAsked(true);
+          }}
         >
-          Ask for a New Link
-        </button>
+          {asked ? "Asked" : "Ask for a New Link"}
+        </Do>
       </div>
       <div role="status">
-        {problem && <p className="bad">{problem}</p>}
         {asked && (
           <p className="m">
             If this link was real, the company can see your request. They will send you a new one.

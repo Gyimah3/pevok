@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { useAction } from "./Account";
 import { download, type Api } from "./api";
+import { Do, useAction } from "./feedback";
 
 /** A candidate's own answers: take a copy, or delete them. */
 export function MyData({ api, onDeleted }: { api: Api; onDeleted: () => void }) {
@@ -9,17 +9,15 @@ export function MyData({ api, onDeleted }: { api: Api; onDeleted: () => void }) 
   return (
     <>
       <div className="row">
-        <button
-          className="b"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => download("my-answers.json", await api.post<object>("/export")))
-          }
+        <Do
+          work={async () => download("my-answers.json", await api.post<object>("/export"))}
+          done="Your answers are downloaded"
+          doing="Preparing your copy"
         >
           Download My Answers
-        </button>
+        </Do>
         <button className="b g" disabled={busy} onClick={() => sure.current?.showModal()}>
-          Delete My Answers
+          {busy ? "Deleting" : "Delete My Answers"}
         </button>
       </div>
       <div role="alert">{problem && <p className="bad">{problem}</p>}</div>

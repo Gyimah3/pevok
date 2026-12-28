@@ -113,6 +113,8 @@ export function explain(error: unknown): string {
       return "People were invited with these questions, so they cannot be deleted.";
     case "already_started":
       return "This person has already started, so the link stays open.";
+    case "no_ai_key":
+      return "This server has no key for that AI yet. Add it, restart Pevok, then try again.";
     case "not_finished":
       return "This is not finished yet.";
     case "bad_request":

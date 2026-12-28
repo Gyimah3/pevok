@@ -11,12 +11,12 @@ async function employer(page: Page) {
   await expect(page.getByLabel("Email")).toHaveValue(email);
   expect(page.url()).not.toContain("#");
   const account = await signUp(page);
-  await expect(page.getByRole("heading", { name: "Interviews" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   return { email, ...account };
 }
 
 async function prepare(page: Page, title: string) {
-  await page.getByRole("button", { name: "New Interview" }).click();
+  await page.getByRole("button", { name: "New Interview" }).first().click();
   await page.getByLabel("Job title").fill(title);
   await page.getByLabel("Company").fill("Acme");
   for (const [text, aim] of [
@@ -66,7 +66,7 @@ test("from the first question to the decision", async ({ page, browser }, info) 
   await sam.getByRole("button", { name: "Skip Question" }).click();
   await expect(sam.getByRole("heading", { name: "Answers submitted" })).toBeVisible();
 
-  await page.getByRole("link", { name: /Candidates/ }).click();
+  await page.getByRole("link", { name: /^Candidates/ }).click();
   await page.getByRole("button", { name: /To Review/ }).click();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
   await shot("h2-candidates");
@@ -126,12 +126,13 @@ test("two tabs cannot overwrite each other", async ({ page, context }) => {
 
 test("an unfinished interview says what is missing", async ({ page }, info) => {
   await employer(page);
-  await page.getByRole("button", { name: "New Interview" }).click();
+  await page.getByRole("button", { name: "New Interview" }).first().click();
   await page.getByLabel("Company").fill("");
   await page.getByRole("button", { name: "Add Question" }).click();
   await page.getByRole("button", { name: "Invite Candidate" }).click();
-  await expect(page.getByText("Write the job title.")).toBeVisible();
-  await expect(page.getByText("Question 1 needs a question")).toBeVisible();
+  const missing = page.getByRole("dialog");
+  await expect(missing.getByText("Write the job title.")).toBeVisible();
+  await expect(missing.getByText("Question 1 needs a question")).toBeVisible();
   await page.screenshot({ path: info.outputPath("h6-missing.png") });
 });
 
@@ -148,6 +149,7 @@ test("requests for a person and a new link", async ({ page, browser }, info) => 
   await page.getByRole("button", { name: "Candidates", exact: true }).click();
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await page.getByRole("button", { name: "End Link" }).click();
+  await expect(page.locator(".toast")).toContainText("Link ended");
   await expect(page.getByRole("button", { name: "End Link" })).toHaveCount(0);
   await lee.reload();
   await lee.getByRole("button", { name: "Ask for a New Link" }).click();
@@ -180,6 +182,7 @@ test("signing in again keeps unsaved words", async ({ page, context }, info) => 
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByLabel("Job title")).toHaveValue("Written while signed out");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page.getByLabel("Email")).toBeEditable();
   await page.getByLabel("Email").fill(email);
@@ -232,4 +235,98 @@ test("take a copy, delete, and read the change log", async ({ page, browser }, i
   await page.getByRole("link", { name: "Changes" }).click();
   await expect(page.getByText(`${email} deleted a candidate`).first()).toBeVisible();
   await expect(page.getByText(bo)).toHaveCount(0);
+});
+
+test("every action says what came of it", async ({ page }) => {
+  await employer(page);
+  await prepare(page, unique("Baker"));
+  const message = page.locator(".toast");
+  await page
+    .getByRole("button", { name: /^Add: / })
+    .first()
+    .click();
+  await expect(message).toContainText("Question added");
+  await page.getByRole("button", { name: "Invite Candidate" }).click();
+  await page.getByLabel("Name").fill("Ama");
+  await page.getByLabel("Email").fill(`${randomUUID()}@example.com`);
+  await page.getByRole("button", { name: "Make Link" }).click();
+  await expect(message).toContainText("Ama is invited");
+  await page.getByRole("button", { name: "Close" }).click();
+
+  // While the server is slow the button says so and cannot be pressed twice.
+  await page.goto("/hire/settings/profile");
+  await page.route("**/account/name", async (route) => {
+    await new Promise((done) => setTimeout(done, 400));
+    await route.continue();
+  });
+  await page.getByLabel("Your name").fill("Esi");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Saving" })).toBeDisabled();
+  await expect(message).toContainText("Your name saved");
+
+  await page.route("**/account/name", (route) => route.abort());
+  await page.getByLabel("Your name").fill("Efua");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /connection/i })).toBeVisible();
+});
+
+test("finds an interview, and copies it into a new one", async ({ page }, info) => {
+  await employer(page);
+  const title = unique("Librarian");
+  await prepare(page, title);
+  await page.getByRole("link", { name: "Interviews", exact: true }).first().click();
+  await page.getByLabel("Search interviews").fill(title.toLowerCase());
+  await expect(page.getByRole("link", { name: new RegExp(title) })).toHaveCount(1);
+  await page.getByRole("button", { name: "List" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("h7-list.png") });
+  await noSidewaysScroll(page);
+  await page.getByLabel("Status").selectOption("open");
+  await expect(page.getByText("No interviews match")).toBeVisible();
+  await page.getByRole("button", { name: "Clear Search and Filters" }).click();
+
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  await page.getByRole("button", { name: "Copy One" }).click();
+  await page.getByRole("button", { name: "Copy", exact: true }).first().click();
+  await expect(page.getByRole("region", { name: "Question 1" })).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});
+
+test("settings open from the person's name, and are kept", async ({ page }, info) => {
+  await employer(page);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.screenshot({ path: info.outputPath("h8-settings-dark.png") });
+  for (const part of ["Sign-in and security", "AI", "New interviews", "Candidate data"]) {
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link", { name: part, exact: true })
+      .click();
+    await expect(page.getByRole("heading", { name: part, exact: true, level: 1 })).toBeVisible();
+    await noSidewaysScroll(page);
+  }
+});
+
+test("changes the password and signs in with the new one", async ({ page }) => {
+  const { email, key } = await employer(page);
+  await page.goto("/hire/settings/security");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  const next = "another long test phrase 7";
+  await page.getByLabel("Current password").fill(PASSWORD);
+  await page.getByLabel("New password").fill(next);
+  await page.getByLabel("6-digit code").fill(codeFor(key, 1));
+  await page.getByRole("button", { name: "Change Password" }).click();
+  await expect(page.locator(".toast")).toContainText("Password changed");
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("6-digit code").fill("000000");
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
 });

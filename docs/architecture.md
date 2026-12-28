@@ -65,7 +65,8 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 11. An invited candidate keeps the questions they were given. Later edits reach new invitations only.
 12. Deleting a candidate removes every answer. The change log stays, so it never holds a candidate's name, email or words.
 13. A candidate's copy exists only after they finish, because it shows every question.
+14. Answers go only to the AI company the candidate agreed to. If the employer picks another one later, that candidate gets no follow-up questions.
 
 ## Not built yet
 
-`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits.
+`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account.

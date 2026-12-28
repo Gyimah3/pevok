@@ -1,13 +1,14 @@
 import {
   useEffect,
   useRef,
-  useState,
   useSyncExternalStore,
+  Fragment,
   type AnchorHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
 } from "react";
-import { useAction } from "../Account";
-import { Icon } from "../parts";
+import { Do as PlainDo, useAction } from "../feedback";
+import { Icon, type IconName } from "../parts";
 import { noticeSignOut } from "./client";
 
 const MOVED = "pevok:moved";
@@ -15,7 +16,7 @@ const MOVED = "pevok:moved";
 export function go(path: string, replace = false) {
   history[replace ? "replaceState" : "pushState"](null, "", path);
   dispatchEvent(new Event(MOVED));
-  document.querySelector("main")?.scrollTo(0, 0);
+  scrollTo(0, 0);
 }
 
 export const usePath = () =>
@@ -87,15 +88,75 @@ export function useRun() {
   return {
     busy,
     problem,
-    run: (work: () => Promise<unknown>) =>
-      run(async () => void (await work().catch(noticeSignOut))),
+    run: (work: () => Promise<unknown>) => run(() => work().catch(noticeSignOut)),
   };
+}
+
+export const Do = ({ work, ...rest }: ComponentProps<typeof PlainDo>) => (
+  <PlainDo {...rest} work={() => work().catch(noticeSignOut)} />
+);
+
+/** Where this page is, above everything on it. */
+export function Page({
+  path,
+  className = "",
+  children,
+}: {
+  path: [name: string, href?: string][];
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <nav className="crumbs" aria-label="Where you are">
+        {path.map(([name, href], i) => (
+          <Fragment key={i}>
+            {i > 0 && <s aria-hidden="true">/</s>}
+            {href ? <Link href={href}>{name}</Link> : <b aria-current="page">{name}</b>}
+          </Fragment>
+        ))}
+      </nav>
+      <div className={`page ${className}`}>{children}</div>
+    </>
+  );
+}
+
+/** A few choices side by side, one of them chosen. */
+export function Choices<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+  look = "chips",
+}: {
+  label: string;
+  options: readonly (readonly [value: T, name: ReactNode, icon?: IconName])[];
+  value: T;
+  onChange: (value: T) => void;
+  look?: "chips" | "seg" | "view";
+}) {
+  return (
+    <div className={look} role="group" aria-label={label}>
+      {options.map(([key, name, icon]) => (
+        <button
+          key={key}
+          type="button"
+          className={look === "chips" ? "chip" : undefined}
+          aria-pressed={key === value}
+          aria-label={look === "view" ? String(name) : undefined}
+          title={look === "view" ? String(name) : undefined}
+          onClick={() => onChange(key)}
+        >
+          {icon && <Icon name={icon} />}
+          {look !== "view" && name}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** Links are private: anyone who has one can open the first page. */
 export function PrivateLink({ link, name }: { link: string; name: string }) {
-  const { busy, problem, run } = useAction();
-  const [copied, setCopied] = useState(false);
   const local = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(link);
   return (
     <>
@@ -103,7 +164,7 @@ export function PrivateLink({ link, name }: { link: string; name: string }) {
         Send this to {name} yourself, only to their own email. The first person to open it creates
         the account. We cannot show it again.
       </p>
-      <label>
+      <label className="f">
         Private link
         <input readOnly value={link} onFocus={(event) => event.target.select()} />
       </label>
@@ -113,20 +174,15 @@ export function PrivateLink({ link, name }: { link: string; name: string }) {
           address first.
         </p>
       )}
-      <Problem text={problem} />
       <div>
-        <button
+        <Do
           className="b p"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              await navigator.clipboard.writeText(link);
-              setCopied(true);
-            })
-          }
+          work={() => navigator.clipboard.writeText(link)}
+          done={`Link copied. Send it to ${name}`}
+          doing="Copying"
         >
-          {copied ? "Copied" : "Copy Link"}
-        </button>
+          Copy Link
+        </Do>
       </div>
     </>
   );
@@ -134,7 +190,7 @@ export function PrivateLink({ link, name }: { link: string; name: string }) {
 
 export function DaysOpen() {
   return (
-    <label>
+    <label className="f">
       The link works for
       <select name="days" defaultValue="7">
         {[1, 3, 7, 14, 30].map((days) => (

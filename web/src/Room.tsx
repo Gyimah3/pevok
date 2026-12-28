@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Info } from "./api";
 import { Connection } from "./connection";
+import { Button, Loading, say } from "./feedback";
 import { clockText, Icon, Mark, Notice } from "./parts";
 import type { Question } from "./state";
 
@@ -66,6 +67,13 @@ export function Room({
     if (status === "signed_out") onSignIn();
   }, [status, onSignIn]);
 
+  // Only once the server has it, so "saved" is always true.
+  const waiting = useRef(false);
+  useEffect(() => {
+    if (pending === null && waiting.current && !problem) say("Answer saved");
+    waiting.current = pending !== null;
+  }, [pending, problem]);
+
   if (status === "refused")
     return (
       <Notice title="This link has ended">
@@ -99,8 +107,8 @@ export function Room({
     );
 
   return (
-    <main className="iv">
-      <header className="it0">
+    <main className="solo sky room">
+      <header>
         <div className="sp">
           <b>{info.title}</b>
           {state.lastNumber > 0 && (
@@ -135,7 +143,7 @@ export function Room({
         ))}
       </div>
       <div className="mid">
-        <div className="foc">
+        <div className="talk">
           <div>
             <div role="status" className="notes">
               {problem && <p className="prev warn">{PROBLEMS[problem] ?? "That was not saved."}</p>}
@@ -148,13 +156,14 @@ export function Room({
                 </p>
               )}
             </div>
-            <p className="who">
+            <p className="by">
               <Mark />
               AI interviewer{question?.follow_up && " · follow-up"}
             </p>
             <div aria-live="polite">
-              <h1>{question?.text ?? (state.started ? "One moment…" : "Getting ready…")}</h1>
+              <h1>{question?.text ?? (state.started ? "One moment" : "Getting ready")}</h1>
             </div>
+            {!question && <Loading rows={2} />}
             {question && (
               <Answer
                 key={question.turn}
@@ -243,7 +252,7 @@ function Answer({
 
   return (
     <>
-      <div className="ans">
+      <div className="ans card">
         <textarea
           ref={box}
           aria-label="Your answer"
@@ -261,9 +270,15 @@ function Answer({
         />
         <div className="row">
           <small className="sp">Ctrl or ⌘ + Enter sends</small>
-          <button className="b p" disabled={!text.trim() || sending || timeUp} onClick={send}>
-            {sending ? "Saving…" : "Send Answer"}
-          </button>
+          <Button
+            className="b p"
+            busy={sending}
+            disabled={!text.trim() || timeUp}
+            doing="Saving"
+            onClick={send}
+          >
+            Send Answer
+          </Button>
         </div>
       </div>
       <div className="row">

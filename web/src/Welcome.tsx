@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { Info } from "./api";
-import { Icon, Panel, plural, Top } from "./parts";
-import { candidatePath } from "./path";
+import { Button } from "./feedback";
+import { Icon, plural, Top } from "./parts";
 
 const COMPANIES: Record<string, string> = {
   openai: "OpenAI",
@@ -26,52 +26,30 @@ interface Props {
 export function Welcome({ info, failed, onAgree, onPerson }: Props) {
   const [agreed, setAgreed] = useState(info.agreed);
   const [extraTime, setExtraTime] = useState(info.extra_time);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"agree" | "person" | null>(null);
   const minutes = extraTime ? Math.round(info.minutes * 1.5) : info.minutes;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
+  async function run(which: "agree" | "person", action: () => Promise<unknown>) {
+    setBusy(which);
     await action();
-    setBusy(false);
+    setBusy(null);
   }
 
   return (
-    <div className="split">
-      <main className="solo">
-        <Top about={`${info.title} · ${info.company}`} />
+    <main className="solo sky" style={{ "--at": 0.62 } as CSSProperties}>
+      <Top about={info.company} />
+      <div className="offer">
         <div>
-          <h1>
-            Your interviewer is an AI.
-            <br />
-            <span className="hl">A person decides.</span>
-          </h1>
-          <ul className="facts">
-            <li>
-              <Icon name="clock" />
-              <span>
-                <b>
-                  {plural(info.questions, "question")}, up to {plural(minutes, "minute")}
-                </b>
-                If time runs out, the rest does not count against you.
-              </span>
-            </li>
-            <li>
-              <Icon name="type" />
-              <span>
-                <b>You type your answers</b>
-                No camera, no microphone.
-              </span>
-            </li>
-            <li>
-              <Icon name="people" />
-              <span>
-                <b>A person at {info.company} reads them</b>
-                They tell you what they decide.
-              </span>
-            </li>
-          </ul>
+          <h1>Your interviewer is an AI. A person decides.</h1>
+          <p>
+            You answer in writing. Someone at {info.company} reads every answer and tells you what
+            they decide. If time runs out, the rest does not count against you.
+          </p>
           <details>
-            <summary>What it checks and who sees it</summary>
+            <summary>
+              What it checks and who sees it
+              <Icon name="chevron" />
+            </summary>
             <p>
               <b>Checks:</b> {info.checks.join(". ")}.
             </p>
@@ -95,56 +73,71 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
               </p>
             )}
           </details>
-          <div className="choices">
-            <label className="sw">
+        </div>
+        <div className="card">
+          <div className="job">
+            <span className="m">{info.company}</span>
+            <h2>{info.title}</h2>
+            <div className="tags">
+              <span className="tag">{plural(info.questions, "question")}</span>
+              <span className="tag">Up to {plural(minutes, "minute")}</span>
+              <span className="tag">No camera or microphone</span>
+            </div>
+          </div>
+          <div className="yes">
+            <label className="ck">
               <input
                 type="checkbox"
-                className="tick"
                 checked={agreed}
                 onChange={(e) => setAgreed(e.target.checked)}
               />
               <span>I agree to be interviewed by an AI.{whoReads(info.ai)}</span>
             </label>
-            <label className="sw">
+            <label className="ck">
               <input
                 type="checkbox"
-                className="tick"
                 checked={extraTime}
                 onChange={(e) => setExtraTime(e.target.checked)}
               />
               <span>I need extra time (half as much again)</span>
             </label>
-          </div>
-          <div className="row">
-            <button
+            <Button
               className="b p wide"
-              disabled={!agreed || busy}
-              onClick={() => void run(() => onAgree(extraTime))}
+              busy={busy === "agree"}
+              disabled={!agreed || busy !== null}
+              doing="Opening"
+              onClick={() => void run("agree", () => onAgree(extraTime))}
             >
               Continue
-            </button>
+              <Icon name="right" />
+            </Button>
             {!info.person_asked && (
-              <button className="b g" disabled={busy} onClick={() => void run(onPerson)}>
+              <Button
+                className="b g"
+                busy={busy === "person"}
+                disabled={busy !== null}
+                doing="Asking"
+                onClick={() => void run("person", onPerson)}
+              >
                 Ask for a Person Instead
-              </button>
+              </Button>
             )}
-          </div>
-          {info.account === "none" && (
-            <p className="s">
-              Next, you create an account so you can come back and see the decision.
-            </p>
-          )}
-          <div role="status">
-            {failed && (
-              <p className="bad">That did not work. Check your connection and try again.</p>
+            {info.account === "none" && (
+              <p className="s">
+                Next, you create an account so you can come back and see the decision.
+              </p>
             )}
-            {info.person_asked && (
-              <p className="m">You asked for a person. {info.company} can see your request.</p>
-            )}
+            <div role="status">
+              {failed && (
+                <p className="bad">That did not work. Check your connection and try again.</p>
+              )}
+              {info.person_asked && (
+                <p className="m">You asked for a person. {info.company} can see your request.</p>
+              )}
+            </div>
           </div>
         </div>
-      </main>
-      <Panel path={candidatePath(info, minutes)} />
-    </div>
+      </div>
+    </main>
   );
 }

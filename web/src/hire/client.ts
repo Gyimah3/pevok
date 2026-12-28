@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Api, explain, Refused, type Who } from "../api";
 
 export interface Me extends Who {
+  name: string;
   /** Who writes the follow-ups. Empty when no AI does. */
   ai: string | null;
 }
@@ -20,6 +21,8 @@ export interface Draft {
   company: string;
   minutes: number;
   follow_ups: number;
+  /** Years of experience: 0 to 1, 2 to 4, or 5 and more. */
+  level: number;
   questions: DraftQuestion[];
 }
 
@@ -36,6 +39,8 @@ export interface TemplateRow {
   title: string;
   questions: number;
   minutes: number;
+  level: number;
+  made_at: string;
   invited: number;
   review: number;
   done: number;
@@ -74,6 +79,31 @@ export interface Report extends Candidate {
 export interface Overview {
   counts: Record<Show, number>;
   requests: { id: string; name: string; email: string; title: string; wants: "person" | "link" }[];
+}
+
+export interface Settings {
+  company: string;
+  minutes: number;
+  follow_ups: number;
+  level: number;
+  keep_days: number | null;
+  /** provider:model, or empty when no AI is used. */
+  model: string | null;
+  providers: { id: string; name: string; key: string | null; ready: boolean }[];
+}
+
+export interface Security {
+  codes_left: number;
+  devices: { device: string; since: string; here: boolean }[];
+}
+
+export interface Dashboard {
+  days: { day: string; invited: number; finished: number }[];
+  people: { finished: number; answering: number; waiting: number };
+  decisions: { forward: number; not_now: number; review: number };
+  usual_minutes: number | null;
+  open_interviews: number;
+  interviews: { id: string; title: string; finished: number; invited: number }[];
 }
 
 export interface Change {
@@ -127,9 +157,19 @@ export function useLoad<T>(path: string) {
     addEventListener("focus", again);
     return () => removeEventListener("focus", again);
   }, [load]);
-  // While another path loads, do not show what belongs to the last one.
-  return { data: found?.path === path ? found.data : null, problem, load };
+  // While another path loads, `data` is empty. A list may show `last`, dimmed, meanwhile.
+  return {
+    data: found?.path === path ? found.data : null,
+    last: found?.data ?? null,
+    problem,
+    load,
+  };
 }
+
+export const YEARS = ["0 to 1 year", "2 to 4 years", "5 years or more"];
+
+export const dayOf = (time: string) =>
+  new Date(time).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 /** The year only when it is not this one. */
 export function when(time: string): string {

@@ -21,7 +21,9 @@ The first run makes `install/.env`. Keep a safe copy: without its secret key, no
 | `PEVOK_PUBLIC_URL` | the address in the links you send |
 | `NGROK_AUTHTOKEN` | turns on sharing |
 
-For follow-up questions, put `PEVOK_MODEL=provider:model` and that provider's key in `install/ai.env`. Answers are then sent to that provider, and candidates are told so.
+For follow-up questions, put the AI provider's key in `install/ai.env`, such as `OPENAI_API_KEY=...`, and start Pevok again. Then choose the provider under **Settings, AI**. Answers are sent to that provider, and candidates are told so before they agree. Keys are never typed into a page.
+
+What you choose in Settings wins over `PEVOK_KEEP_DAYS` and `PEVOK_MODEL`.
 
 ## Share it with ngrok
 

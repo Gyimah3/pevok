@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { download } from "../api";
+import { Button, Loading, say } from "../feedback";
 import { Icon, plural } from "../parts";
 import {
   api,
@@ -13,7 +14,7 @@ import {
 } from "./client";
 import { Pages, Requests } from "./Interviews";
 import { NewLink } from "./NewLink";
-import { Dialog, go, Link, Problem, useRun } from "./parts";
+import { Choices, Dialog, Do, go, Link, Page as Frame, Problem, useRun } from "./parts";
 
 const TABS: [Show, string][] = [
   ["all", "All"],
@@ -30,36 +31,31 @@ export function stateText(c: Candidate): string {
 }
 
 function chip(c: Candidate): string {
-  if (c.state === "review") return "chip look";
-  return c.state === "decided" && c.forward ? "chip yes" : "chip";
-}
-
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/);
-  const letters = [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => [...(w ?? "")][0]);
-  return letters.join("").toUpperCase();
+  if (c.state === "review") return "tag li";
+  return c.state === "decided" && c.forward ? "tag mo" : "tag";
 }
 
 export function Candidates(props: { overview: Overview | null; onChange: () => void }) {
-  const [show, setShow] = useState<Show>("all");
+  const asked = new URLSearchParams(location.search).get("show");
+  const [show, setShow] = useState<Show>(TABS.find(([key]) => key === asked)?.[0] ?? "all");
   const counts = props.overview?.counts;
   return (
-    <div className="w">
+    <Frame path={[["Candidates"]]}>
       <h1>Candidates</h1>
       <Requests {...props} />
-      <div className="tabs" role="group" aria-label="Show">
-        {TABS.map(([key, name]) => (
-          <button key={key} aria-pressed={show === key} onClick={() => setShow(key)}>
-            {name} {counts?.[key]}
-          </button>
-        ))}
-      </div>
+      <Choices
+        label="Show"
+        look="seg"
+        options={TABS.map(([key, name]) => [key, `${name} ${counts?.[key] ?? ""}`] as const)}
+        value={show}
+        onChange={setShow}
+      />
       <CandidateList
         key={show}
         filter={`show=${show}`}
         empty={show === "all" ? "Nobody yet. Open an interview to invite someone." : "Nobody here."}
       />
-    </div>
+    </Frame>
   );
 }
 
@@ -71,30 +67,39 @@ export function CandidateList({ filter, empty }: { filter: string; empty: string
   return (
     <>
       <Problem text={problem} />
-      {data?.rows.length === 0 && <p className="m">{empty}</p>}
-      <div className="list">
-        {data?.rows.map((c) => (
-          <Link key={c.id} className="li" href={`/hire/candidates/${c.id}`}>
-            <span className="face" aria-hidden="true">
-              {initials(c.name)}
-            </span>
-            <span className="sp">
-              <b>{c.name}</b>
-              <small>
-                {c.title} ·{" "}
-                {c.finished_at
-                  ? `Finished ${when(c.finished_at)}`
-                  : `Invited ${when(c.invited_at)}`}
-              </small>
-            </span>
-            <span className={chip(c)}>{stateText(c)}</span>
-          </Link>
-        ))}
-      </div>
+      {!data && !problem && <Loading rows={4} />}
+      {data?.rows.length === 0 && (
+        <div className="card none">
+          <p className="m">{empty}</p>
+        </div>
+      )}
+      {!!data?.rows.length && <People rows={data.rows} className="card people" />}
       <Pages after={after} next={data?.next ?? null} onMove={setAfter} />
     </>
   );
 }
+
+export const People = ({ rows, className }: { rows: Candidate[]; className: string }) => (
+  <div className={className}>
+    {rows.map((c) => (
+      <Link
+        key={c.id}
+        className={`per${c.state === "review" ? " wait-for" : ""}`}
+        href={`/hire/candidates/${c.id}`}
+      >
+        <span className="sp">
+          <b>{c.name}</b>
+          <small>
+            {c.title},{" "}
+            {c.finished_at ? `finished ${when(c.finished_at)}` : `invited ${when(c.invited_at)}`}
+          </small>
+        </span>
+        <span className={chip(c)}>{stateText(c)}</span>
+        <Icon name="right" />
+      </Link>
+    ))}
+  </div>
+);
 
 const NO_ANSWER: Partial<Record<Report["questions"][number]["state"], string>> = {
   passed: "The candidate skipped this question.",
@@ -116,55 +121,32 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
     onChange();
   };
   return (
-    <div className="w narrow">
-      <div>
-        <Link className="b g back" href="/hire/candidates">
-          <Icon name="back" />
-          Candidates
-        </Link>
-      </div>
+    <Frame path={[["Candidates", "/hire/candidates"], [c?.name ?? "Candidate"]]}>
       <Problem text={problem ?? failed} />
+      {!c && !problem && <Loading rows={4} tall />}
       {c && (
         <>
-          <div className="row top">
-            <div className="sp">
+          <div className="head">
+            <div>
               <h1>{c.name}</h1>
               <p className="m">
-                {c.title} · {c.email}
-              </p>
-              <p className="s">
-                {c.finished_at
-                  ? `Finished ${when(c.finished_at)} · ${c.minutes ? plural(c.minutes, "minute") : "under a minute"}`
-                  : `Invited ${when(c.invited_at)} · ${stateText(c)}`}
-                {c.extra_time && " · Asked for extra time"}
-                {c.ended_early && " · Ended early by the candidate"}
+                {c.title}, {c.email}
               </p>
             </div>
-            {c.state === "review" && (
-              <div className="row">
-                <button className="b" onClick={() => setDeciding(false)}>
-                  Not Now
-                </button>
-                <button className="b p" onClick={() => setDeciding(true)}>
-                  Move Forward
-                </button>
-              </div>
-            )}
             {(c.state === "invited" || c.state === "started") && (
               <>
                 {c.state === "invited" && !c.link_ended && (
-                  <button
+                  <Do
                     className="b g"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        await api.post(`/interviews/${id}/end-link`);
-                        changed();
-                      })
-                    }
+                    doing="Ending the link"
+                    done="Link ended. Nobody can open it now"
+                    work={async () => {
+                      await api.post(`/interviews/${id}/end-link`);
+                      changed();
+                    }}
                   >
                     End Link
-                  </button>
+                  </Do>
                 )}
                 <button className="b" onClick={() => setLinking(true)}>
                   Make New Link
@@ -172,84 +154,115 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
               </>
             )}
           </div>
-          {c.decision && (
-            <div className="ask stack">
-              <div className="row">
-                <span className="sp">
-                  <b>{c.decision.forward ? "Moved forward" : "Not now"}</b>
-                  <small>
-                    {c.decision.by} · {when(c.decision.at)}
-                  </small>
-                </span>
-                <button className="b g" onClick={() => setLinking(true)}>
-                  Make New Link
-                </button>
-                <button className="b g" onClick={() => setDeciding(c.decision!.forward)}>
-                  Change
-                </button>
-              </div>
-              {c.decision.message && <p className="words m">{c.decision.message}</p>}
-              <p className="s">
-                They see this when they open their link and sign in. No email was sent.
-              </p>
+          <div className="read">
+            <div className="stack">
+              {c.state === "invited" ? (
+                <div className="card none">
+                  <p className="m">Their answers appear here when they start.</p>
+                </div>
+              ) : (
+                c.questions.map((q, i) => (
+                  <section key={q.id} className="card a" aria-label={`Question ${i + 1}`}>
+                    <h2 className="asked">
+                      <span className="n">{i + 1}</span>
+                      {q.text}
+                    </h2>
+                    {q.said.map(
+                      (part, n) =>
+                        (part.answer !== null || part.follow_up) && (
+                          <div key={n} className="stack tight">
+                            {part.follow_up && (
+                              <p className="aside">
+                                <b>AI follow-up:</b> {part.asked}
+                              </p>
+                            )}
+                            {part.answer === null ? (
+                              <p className="aside">No answer.</p>
+                            ) : (
+                              <blockquote className="words">{part.answer}</blockquote>
+                            )}
+                          </div>
+                        ),
+                    )}
+                    {q.state !== "answered" && <p className="aside">{NO_ANSWER[q.state]}</p>}
+                    <p className="aim">
+                      <b>A good answer shows:</b> {q.looking_for}
+                    </p>
+                  </section>
+                ))
+              )}
             </div>
-          )}
-          {c.state === "invited" ? (
-            <p className="m">Their answers appear here when they start.</p>
-          ) : (
-            c.questions.map((q, i) => (
-              <section key={q.id} className="said" aria-label={`Question ${i + 1}`}>
-                <h2>
-                  {i + 1}. {q.text}
-                </h2>
-                <p className="s">
-                  <b>A good answer shows:</b> {q.looking_for}
-                </p>
-                {q.said.map(
-                  (part, n) =>
-                    (part.answer !== null || part.follow_up) && (
-                      <div key={n} className="stack tight">
-                        {part.follow_up && (
-                          <p className="m">
-                            <b>AI follow-up:</b> {part.asked}
-                          </p>
-                        )}
-                        {part.answer === null ? (
-                          <p className="s">No answer.</p>
-                        ) : (
-                          <blockquote className="words">{part.answer}</blockquote>
-                        )}
-                      </div>
-                    ),
-                )}
-                {q.state !== "answered" && <p className="s">{NO_ANSWER[q.state]}</p>}
+            <aside className="stack stick">
+              {c.state === "review" && (
+                <section className="card dec">
+                  <h2>Your decision</h2>
+                  <p className="s">You write what they read. Pevok never decides.</p>
+                  <button className="b p wide" onClick={() => setDeciding(true)}>
+                    Move Forward
+                  </button>
+                  <button className="b wide" onClick={() => setDeciding(false)}>
+                    Not Now
+                  </button>
+                </section>
+              )}
+              {c.decision && (
+                <section className="card dec">
+                  <h2>{c.decision.forward ? "Moved forward" : "Not now"}</h2>
+                  <p className="s">
+                    {c.decision.by}, {when(c.decision.at)}
+                  </p>
+                  {c.decision.message && <p className="words">{c.decision.message}</p>}
+                  <p className="s">
+                    They see this when they open their link and sign in. No email was sent.
+                  </p>
+                  <div className="row">
+                    <button className="b" onClick={() => setDeciding(c.decision!.forward)}>
+                      Change
+                    </button>
+                    <button className="b g" onClick={() => setLinking(true)}>
+                      Make New Link
+                    </button>
+                  </div>
+                </section>
+              )}
+              <section className="card dec">
+                <h2>Details</h2>
+                <dl className="kv">
+                  <Fact name="Invited" value={when(c.invited_at)} />
+                  {c.finished_at ? (
+                    <>
+                      <Fact name="Finished" value={when(c.finished_at)} />
+                      <Fact
+                        name="Time used"
+                        value={c.minutes ? plural(c.minutes, "minute") : "Under a minute"}
+                      />
+                    </>
+                  ) : (
+                    <Fact name="Now" value={stateText(c)} />
+                  )}
+                  {c.extra_time && <Fact name="Extra time" value="Asked for it" />}
+                  {c.ended_early && <Fact name="Ended early" value="By the candidate" />}
+                  <Fact
+                    name="Deleted on"
+                    value={c.delete_at ? when(c.delete_at) : "When someone deletes it"}
+                  />
+                </dl>
+                <Do
+                  doing="Preparing the copy"
+                  done="Copy downloaded"
+                  work={async () =>
+                    download(`${c.name}.json`, await api.post<object>(`/interviews/${id}/export`))
+                  }
+                >
+                  Download Copy
+                </Do>
+                <button className="b g bad" onClick={() => setDeleting(true)}>
+                  Delete Candidate
+                </button>
               </section>
-            ))
-          )}
+            </aside>
+          </div>
         </>
-      )}
-      {c && (
-        <div className="row said">
-          <p className="s sp">
-            {c.delete_at
-              ? `Pevok deletes this candidate on ${when(c.delete_at)}.`
-              : "Kept until someone deletes it."}
-          </p>
-          <button
-            className="b"
-            disabled={busy}
-            onClick={() =>
-              void run(async () =>
-                download(`${c.name}.json`, await api.post<object>(`/interviews/${id}/export`)),
-              )
-            }
-          >
-            Download Copy
-          </button>
-          <button className="b g" onClick={() => setDeleting(true)}>
-            Delete Candidate
-          </button>
-        </div>
       )}
       {c && deleting && (
         <Dialog title={`Delete ${c.name}?`} onClose={() => setDeleting(false)}>
@@ -259,19 +272,21 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
           </p>
           <Problem text={failed} />
           <div>
-            <button
+            <Button
               className="b p"
-              disabled={busy}
+              busy={busy}
+              doing="Deleting"
               onClick={() =>
                 void run(async () => {
                   await api.remove(`/interviews/${id}`);
                   go("/hire/candidates");
                   onChange();
+                  say("Candidate deleted");
                 })
               }
             >
               Delete for Good
-            </button>
+            </Button>
           </div>
         </Dialog>
       )}
@@ -296,9 +311,16 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
           }}
         />
       )}
-    </div>
+    </Frame>
   );
 }
+
+const Fact = ({ name, value }: { name: string; value: string }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd>{value}</dd>
+  </div>
+);
 
 const WORDS = {
   yes: "We would like to meet you. Someone from the team will write to you with times.",
@@ -335,18 +357,21 @@ function Decide({
           void run(async () => {
             await api.post(`/interviews/${candidate.id}/decision`, { forward, message });
             onDone();
+            say(`Decision saved. ${candidate.name} can see it now`);
           });
         }}
       >
-        <div className="tabs" role="group" aria-label="Decision">
-          <button type="button" aria-pressed={forward} onClick={() => choose(true)}>
-            Move forward
-          </button>
-          <button type="button" aria-pressed={!forward} onClick={() => choose(false)}>
-            Not now
-          </button>
-        </div>
-        <label>
+        <Choices
+          label="Decision"
+          look="seg"
+          options={[
+            ["yes", "Move forward"],
+            ["no", "Not now"],
+          ]}
+          value={forward ? "yes" : "no"}
+          onChange={(value) => choose(value === "yes")}
+        />
+        <label className="f">
           Message
           <textarea
             rows={5}
@@ -362,9 +387,9 @@ function Decide({
         </p>
         <Problem text={problem} />
         <div>
-          <button className="b p" disabled={busy}>
+          <Button className="b p" busy={busy} doing="Saving your decision">
             {forward ? "Show and Move Forward" : "Show and Close"}
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>

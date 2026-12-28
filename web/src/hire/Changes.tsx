@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLoad, when, type Change, type Page } from "./client";
 import { Pages } from "./Interviews";
-import { Link, Problem } from "./parts";
+import { Loading } from "../feedback";
+import { Link, Page as Frame, Problem } from "./parts";
 
 const SAID: Record<string, string> = {
   interview_made: "made an interview",
@@ -18,6 +19,7 @@ const SAID: Record<string, string> = {
   employer_invited: "made an employer link for",
   employer_joined: "created an employer account",
   sign_in_reset: "reset a sign-in",
+  settings_changed: "changed the settings",
 };
 
 const WHO: Record<string, string> = {
@@ -34,7 +36,7 @@ export function Changes() {
   const [after, setAfter] = useState("");
   const { data, problem } = useLoad<Page<Change>>(`/changes${after}`);
   return (
-    <div className="w">
+    <Frame path={[["Changes"]]}>
       <div>
         <h1>Change Log</h1>
         <p className="m">
@@ -42,9 +44,10 @@ export function Changes() {
         </p>
       </div>
       <Problem text={problem} />
-      <div className="list">
+      {!data && !problem && <Loading rows={6} />}
+      <div className="card people" hidden={!data?.rows.length}>
         {data?.rows.map((row, i) => (
-          <div key={i} className="li plain">
+          <div key={i} className="per plain">
             <span className="sp">
               <b>{said(row)}</b>
               <small>
@@ -62,6 +65,6 @@ export function Changes() {
         ))}
       </div>
       <Pages after={after} next={data?.next ?? null} onMove={setAfter} />
-    </div>
+    </Frame>
   );
 }

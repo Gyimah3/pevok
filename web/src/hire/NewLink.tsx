@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, say } from "../feedback";
 import { api } from "./client";
 import { DaysOpen, Dialog, PrivateLink, Problem, useRun } from "./parts";
 
@@ -15,18 +16,19 @@ export function NewLink({ id, name, onClose }: { id: string; name: string; onClo
           onSubmit={(event) => {
             event.preventDefault();
             const days = Number(new FormData(event.currentTarget).get("days"));
-            void run(async () =>
-              setLink((await api.post<{ link: string }>(`/interviews/${id}/link`, { days })).link),
-            );
+            void run(async () => {
+              setLink((await api.post<{ link: string }>(`/interviews/${id}/link`, { days })).link);
+              say("New link ready. The old one stopped working");
+            });
           }}
         >
           <p>The old link stops working at once. Answers they already sent stay saved.</p>
           <DaysOpen />
           <Problem text={problem} />
           <div>
-            <button className="b p" disabled={busy}>
+            <Button className="b p" busy={busy} doing="Making the link">
               Make New Link
-            </button>
+            </Button>
           </div>
         </form>
       )}

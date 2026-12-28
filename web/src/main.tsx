@@ -1,7 +1,10 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { Message } from "./feedback";
+import { Notice } from "./parts";
 import "./style.css";
+import { readTheme, setTheme } from "./theme";
 
 // Candidates never download the employer's pages.
 const Hire = lazy(() => import("./hire/Hire"));
@@ -19,6 +22,8 @@ function takeKey(): string | null {
   return sessionStorage.getItem(KEY);
 }
 
+setTheme(readTheme());
+
 // Opening another invitation in this tab only changes the part after #.
 addEventListener("hashchange", () => location.reload());
 
@@ -26,11 +31,12 @@ const key = takeKey();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {hiring ? (
-      <Suspense>
+      <Suspense fallback={<Notice title="Opening Pevok" />}>
         <Hire setupKey={location.pathname === "/hire/setup" ? key : null} />
       </Suspense>
     ) : (
       <App interviewKey={key} />
     )}
+    <Message />
   </StrictMode>,
 );
