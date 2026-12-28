@@ -29,7 +29,7 @@ make e2e      # take real interviews in a real browser
 ## Find your way
 
 - [How it fits together](docs/architecture.md)
-- [Connecting an AI](docs/ai.md)
+- [Connecting an AI](docs/ai.md) with `uv run pevok connect` or `./install/connect.sh`
 - [Adding a provider](docs/add-a-provider.md)
 - [Testing an AI model against people](docs/benchmark.md)
 - [The live connection](docs/live-connection.md)

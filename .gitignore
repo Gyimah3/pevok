@@ -12,3 +12,4 @@ results/private/
 !.env.example
 install/*.env
 install/*.sql
+install/.connect.*/

@@ -150,7 +150,7 @@ def _is_this_computer(host: str) -> bool:
     return address.is_loopback or address.is_unspecified
 
 
-def open_model(name: str, own: OwnAI | None = None) -> BaseChatModel:
+def open_model(name: str, own: OwnAI | None = None, key: str = "") -> BaseChatModel:
     """`name` is provider:model, for example ollama:some-model."""
     provider, _, model = name.partition(":")
     if not provider or not model:
@@ -164,8 +164,10 @@ def open_model(name: str, own: OwnAI | None = None) -> BaseChatModel:
     langsmith.configure(enabled=False)  # LangChain would send it a copy of every request.
     try:
         if provider == OWN and own is not None:
-            return _open_own(model, own)
+            return _open_own(model, OwnAI(own.url, key or own.key))
         extra = _only_what_we_ask(provider, PROVIDERS[provider].url)
+        if key and provider != "ollama":
+            extra["api_key"] = key
         opened: Any = init_chat_model(model, model_provider=provider, **extra)
         # LangChain has no setting for these.
         if provider == "google_genai":
@@ -177,17 +179,19 @@ def open_model(name: str, own: OwnAI | None = None) -> BaseChatModel:
             sdk.retry_config = None
             sdk.client.follow_redirects = sdk.async_client.follow_redirects = False
     except Exception as error:  # Every provider raises its own error types.
-        raise CannotOpen(f"Could not open {name}: {error}") from error
+        raise CannotOpen(f"Could not open {name}") from error
     return cast(BaseChatModel, opened)
 
 
-def open_for_short_replies(name: str, form: type[BaseModel], own: OwnAI | None = None) -> Any:
+def open_for_short_replies(
+    name: str, form: type[BaseModel], own: OwnAI | None = None, key: str = ""
+) -> Any:
     """An AI that replies in this form, for someone who is waiting.
 
     Say the form in words too. Many a small local model writes blank space without end, or gives up
     early, when Ollama holds it to an exact form. So there it is only held to JSON.
     """
-    model: Any = open_model(name, own)
+    model: Any = open_model(name, own, key)
     if name.partition(":")[0] != "ollama":
         return model.with_structured_output(form)
     model.reasoning = False  # It can take minutes. A model that cannot think accepts this too.

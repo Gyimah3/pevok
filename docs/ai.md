@@ -2,11 +2,11 @@
 
 Pevok uses an AI for one thing in an interview: the words of a follow-up question. Without one, candidates get only your questions.
 
-There are two steps. On the server, set what the AI needs and restart Pevok. Then open **Company Settings, AI** and press **Choose** beside **Main AI**: pick a provider, type the model's name, press **Test**, then **Save**.
+Run `uv run pevok connect` in a terminal or `./install/connect.sh` with Docker. Choose a provider, enter its key privately and pick a model. You can type a name if the list is unavailable. The optional test sends a made-up answer. Follow the restart message if you changed server settings.
 
-Company Settings offers only the providers that are set up. The others are listed under **Connect another provider**, with the setting each one needs.
+In **Company Settings → AI**, employers can save or remove a key with a fresh authenticator code over HTTPS or on localhost. Pevok checks access to the model list before saving. These keys are encrypted using the server secret. Keep that secret outside database backups. Changing it makes saved keys unreadable. A key in the server settings takes priority. Own server addresses can only be set from the server.
 
-Keys and server addresses are set on the server only. They are never typed into a page.
+The local speed test times two requests. The first can include loading. Up to three seconds on the second is rated fast, over eight too slow. These are provisional thresholds for a single interview. A busy server may take longer. The 4 GB download is offered with at least 8 GB of memory and 4 GB free when Pevok can measure them. In Docker the host must allow connections from the container on port 11434. Keep that port private.
 
 ## Where the settings go
 
@@ -50,7 +50,7 @@ Pevok also turns off LangSmith tracing, which would send a copy of every request
 
 ## Ollama
 
-Install [Ollama](https://ollama.com), pull a model, and choose **Ollama** with that model's name. There is no key. Company Settings offers it even when Ollama is not running, so press **Test**.
+Open [Ollama](https://ollama.com). In **Company Settings → AI → Add Model**, choose **Ollama**. Pick an installed model or use **Download** if the list is empty. You can stop the download. No key is needed. Press **Test Model**, review the timings and press **Save**.
 
 Pevok looks for Ollama on the same computer. If it is somewhere else, set its address:
 
@@ -114,22 +114,7 @@ Then choose **Your own AI server** and type the model's name as the server knows
 
 ## When Pevok runs in Docker
 
-Inside the container, `127.0.0.1` is the container itself. A server on the computer that runs Docker is called `host.docker.internal`. In `install/ai.env`:
-
-```sh
-PEVOK_OWN_AI_URL=http://host.docker.internal:1234/v1
-OLLAMA_HOST=http://host.docker.internal:11434
-```
-
-Set only the line you need.
-
-Docker Desktop, on a Mac or Windows, knows this name already. **On Linux it usually does not**, and `install/compose.yaml` does not add it. Make `install/compose.override.yaml`, which Docker reads by itself:
-
-```yaml
-services:
-  app:
-    extra_hosts: ["host.docker.internal:host-gateway"]
-```
+Pevok looks for Ollama at `http://host.docker.internal:11434` by default. The install includes the host mapping for Linux. Set `OLLAMA_HOST` in `install/ai.env` to use a different address. For another OpenAI-compatible server on the host, use an address such as `PEVOK_OWN_AI_URL=http://host.docker.internal:1234/v1`.
 
 On Linux the AI server must also listen on an address the container can reach, not only on `127.0.0.1`. For Ollama, that is a setting of the Ollama program itself. Use a firewall so the rest of the network cannot reach it.
 
@@ -145,7 +130,7 @@ You can choose a backup in Company Settings once there is a main AI. It is optio
 
 The libraries that connect to the providers could also ask again by themselves. Pevok turns that off, so your provider sees the same number of requests as Pevok counts. The same holds for `pevok bench`, so a busy provider can cost it an opinion.
 
-To turn the AI off, press **Change** beside **Main AI**, then **Turn Off**. This stops the backup too. A backup has a **Remove** button in the same place.
+To turn the AI off, press **Change** beside **Main AI**, then **Turn Off**. If you have a backup, choose **Turn Off Both** or **Make Backup Main**. A backup has a **Remove** button in the same place.
 
 ## What candidates agree to
 
@@ -190,15 +175,15 @@ This is not a money limit. Prices differ, so also set one in your provider's own
 
 ## What Test says
 
-**Test** asks the model for one follow-up about a made-up answer. It can cost a little. It changes no setting, so you can test a model before you save it. Pevok never shows the provider's own error text, which can hold a key.
+**Test** asks for a follow-up about a made-up answer. Local Ollama models are asked twice to measure the repeat time. It can cost a little. It changes no setting, so you can test a model before you save it. Pevok never shows the provider's own error text, which can hold a key.
 
 | It says | What to do |
 |---|---|
 | It works. It wrote a follow-up in … seconds | Nothing. Save it |
-| This server has no key for that AI yet | Set what the table above names, restart Pevok, try again |
+| This server has no key for that AI yet | Use **Add Model** to save a key or set it on the server and restart |
 | Pevok cannot use Ollama's cloud through an Ollama on another computer | Choose a model that runs on that computer, or see [Ollama](#ollama) |
 | This month's AI limit is used up | Raise the limit, or wait for next month |
-| The provider refused the key | Check the key on the server and that it may use this model, then restart. It also appears when Pevok could not set the connection up |
+| The provider refused the key | Check that the key may use this model. Replace it where it was set. It also appears when Pevok could not set the connection up |
 | The provider does not know this model | Check the spelling. For your own server, also check the address: a missing `/v1` often looks like this |
 | The account at the provider has no credit left | Add credit at the provider |
 | The provider is busy or has a fault | Wait a minute and try again |

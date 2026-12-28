@@ -1,0 +1,48 @@
+.provider-list {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  overflow: hidden;
+}
+.provider-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.provider-list button + button {
+  border-top: 1px solid var(--line);
+}
+.provider-list button:hover,
+.provider-list button:focus-visible,
+.model-result {
+  background: var(--side);
+}
+.provider-list button:focus-visible {
+  outline-offset: -3px;
+}
+.provider-list small {
+  margin-left: auto;
+  color: var(--ink2);
+  text-align: right;
+}
+.model-result {
+  padding: 14px;
+  border-radius: var(--r2);
+}
+.model-name {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .head:has(.add-model) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .add-model {
+    width: 100%;
+  }
+}

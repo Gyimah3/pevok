@@ -22,7 +22,7 @@ The first run makes `install/.env`. Keep a safe copy: without its secret key, no
 | `PEVOK_PUBLIC_URL` | the address in the links you send |
 | `NGROK_AUTHTOKEN` | turns on sharing |
 
-For follow-up questions, put the AI provider's key in `install/ai.env`, such as `OPENAI_API_KEY=...`, and start Pevok again. Then choose the provider and model under **Company Settings, AI**. Answers are sent to that AI, or to the backup if you choose one, and candidates are told so before they agree. Keys are never typed into a page.
+For follow-up questions, open **Company Settings → AI → Add Model** over HTTPS or on localhost. Alternatively run `./install/connect.sh` and follow its restart instructions. Candidates see who may receive their answers before agreeing. See [Connecting an AI](ai.md).
 
 You can also use Ollama or your own AI server. On the computer that runs Docker, they are not at `127.0.0.1`. See [connecting an AI](ai.md).
 

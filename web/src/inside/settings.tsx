@@ -1,7 +1,7 @@
-import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Button, say } from "../feedback";
 import { readTheme, setTheme, type Theme } from "../theme";
-import { useKept } from "./drafts";
+import { forgetIfUnchanged, useKept } from "./drafts";
 import { Choices, Problem, Section, useRun } from "./parts";
 
 export function ThemeChoice() {
@@ -63,8 +63,6 @@ export function Words({
   const { busy, problem, run } = useRun();
   const [typed, setTyped] = useKept<string>(name);
   const words = typed ?? value;
-  const latest = useRef(words);
-  latest.current = words;
   return (
     <form
       onSubmit={(event) => {
@@ -72,7 +70,7 @@ export function Words({
         void run(() => onSave(words.trim())).then((saved) => {
           if (!saved) return;
           // Not what was typed while it was saving.
-          if (latest.current === words) setTyped(undefined);
+          forgetIfUnchanged(name, typed);
           say(`${name} saved`);
         });
       }}

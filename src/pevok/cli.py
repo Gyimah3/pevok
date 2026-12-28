@@ -1,14 +1,21 @@
 import argparse
 import asyncio
+import getpass
 import hashlib
 import json
+import os
+import re
+import signal
 import sys
+import tempfile
+import warnings
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from pathlib import Path
 
 import uvicorn
 from dotenv import load_dotenv
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from pevok.accounts.accounts import (
@@ -18,7 +25,8 @@ from pevok.accounts.accounts import (
     remove_account,
     reset_practice,
 )
-from pevok.ai.chosen import ChosenAI, own_ai
+from pevok.ai.chosen import ChosenAI, LimitReached, own_ai
+from pevok.ai.credentials import saved, server_key
 from pevok.api.app import create_app, run_jobs
 from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
@@ -26,10 +34,12 @@ from pevok.benchmark.run import Verdict, benchmark, calls_needed
 from pevok.benchmark.sheet import add_scores, write_sheet
 from pevok.core.config import OwnAISettings, Settings
 from pevok.core.email import clean_email
-from pevok.db.engine import make_engine
+from pevok.db.engine import Sessions, make_engine
 from pevok.interviews.access import new_interview
+from pevok.interviews.company import Choices, choices, choose
 from pevok.interviews.conductor import Plan
-from pevok.providers.chat import ignored_settings, open_model
+from pevok.providers import catalog
+from pevok.providers.chat import PROVIDERS, cloud_elsewhere, ignored_settings, open_model
 from pevok.scoring.engine import VOTES, ScoringFailed
 from pevok.scoring.judge import ModelJudge
 
@@ -124,12 +134,172 @@ def _bench(args: argparse.Namespace) -> int:
     return EXIT[result.verdict]
 
 
+def write_settings(path: Path, updates: dict[str, str]) -> None:
+    """Replace the file in one rename. The temporary file starts private."""
+    if any(not value.isprintable() or "${" in value for value in updates.values()):
+        raise ValueError("Use a single line without variable references.")
+    before = path.read_text() if path.exists() else ""
+    remove = re.compile(r"^\s*(?:export\s+)?(" + "|".join(map(re.escape, updates)) + r")\s*=")
+    lines = [line for line in before.splitlines() if not remove.match(line)]
+    for name, value in updates.items():
+        escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+        lines.append(f"{name}='{escaped}'")
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write("\n".join(lines) + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def prompt(text: str, *, secret: bool = False) -> str:
+    # asyncio normally schedules cancellation for the next await. A terminal read
+    # blocks that await, so use the ordinary Ctrl-C handler during the read.
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        if not secret:
+            return input(text)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(text)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def yes(question: str) -> bool:
+    return prompt(question + " [y/N] ").strip().lower() in {"y", "yes"}
+
+
+async def connect(settings: Settings, sessions: Sessions, path: Path) -> int:
+    async with sessions() as db:
+        current = await choices(db, settings)
+        keys = await saved(db, settings)
+    if current.model and not yes(f"Replace the main AI ({current.model})?"):
+        return 0
+    local = await catalog.discover("ollama", "", None)
+    ids = list(PROVIDERS)
+    for i, provider in enumerate(ids, 1):
+        found = "key set" if server_key(settings, provider) or provider in keys else ""
+        if provider == "ollama":
+            found = {
+                "stopped": "open Ollama",
+                "not_found": "open or install at https://ollama.com",
+                "empty": "running, no models",
+                "ready": "running",
+            }.get(local.state or "", "offline")
+        print(i, PROVIDERS[provider].name, found)
+    choice = int(prompt("Provider number: "))
+    if not 1 <= choice <= len(ids):
+        raise ValueError
+    provider = ids[choice - 1]
+    updates = {}
+    key = server_key(settings, provider) or keys.get(provider, "")
+    if provider == "ollama":
+        if (
+            local.state == "empty"
+            and local.suggested
+            and yes(f"Download {local.suggested} (4 GB)?")
+        ):
+            async for event in catalog.download():
+                if "error" in event:
+                    print(
+                        "Update Ollama at https://ollama.com/download"
+                        if event["error"] == "upgrade"
+                        else "Download failed."
+                    )
+                    return NOT_RUN
+                print(event.get("completed", 0), "of", event.get("total", 0), "bytes", end="\r")
+            print("Download finished.")
+        elif local.error:
+            print("No local model available.", local.error)
+    else:
+        setting = PROVIDERS[provider].setting
+        if provider == "own":
+            address = prompt("Server address including /v1: ").strip()
+            OwnAISettings(own_ai_url=address)
+            updates["PEVOK_OWN_AI_URL"] = address
+            if address != settings.own_ai_url:
+                key = ""
+                updates["PEVOK_OWN_AI_KEY"] = ""
+            settings.own_ai_url = address
+            setting = "PEVOK_OWN_AI_KEY"
+        if not key or yes("Replace the existing key?"):
+            typed = prompt(
+                "API key (optional): " if provider == "own" else "API key: ", secret=True
+            ).strip()
+            if not typed and provider != "own":
+                raise ValueError
+            if setting:
+                updates[setting] = typed
+            key = typed
+        if provider == "own":
+            settings.own_ai_key = SecretStr(key)
+    listed = await catalog.discover(provider, key, own_ai(settings))
+    for i, name in enumerate(listed.models, 1):
+        print(i, name)
+    if not listed.models:
+        print("No list available. Type the model name.")
+    name = prompt("Model number or name: ").strip()
+    if name.isdecimal() and 1 <= int(name) <= len(listed.models):
+        name = listed.models[int(name) - 1]
+    model = provider + ":" + name
+    change = Choices(model=model)
+    ai = ChosenAI(sessions, settings)
+    if cloud_elsewhere(model):
+        print("Use a local Ollama model on that server.")
+        return NOT_RUN
+    if yes("Test with a made-up answer? One provider call may cost money. Local tests run twice."):
+        while True:
+            result = await ai.check(model, key)
+            if result.ok:
+                print("It works.", result.seconds, "seconds.")
+                if result.warm_seconds is not None:
+                    print("Repeat:", result.warm_seconds, "seconds.", result.speed)
+                break
+            print(
+                {
+                    "key": "Check your key.",
+                    "money": "Check your credit.",
+                    "busy": "Provider busy.",
+                    "model": "Check the model name.",
+                    "format": "Unexpected reply.",
+                    "unreachable": "Cannot reach the provider.",
+                }.get(result.trouble or "", "The test failed.")
+            )
+            if not yes("Try again?"):
+                if not yes("Save anyway?"):
+                    return NOT_RUN
+                break
+    async with sessions.begin() as db:
+        if (await choices(db, settings)).model != current.model:
+            print("Another person changed the main AI. Nothing saved.")
+            return NOT_RUN
+        await choose(db, change, "command line")
+        if updates:
+            write_settings(path, updates)
+    print("Saved. Restart Pevok and any workers." if updates else "Saved. Nothing else to do.")
+    return 0
+
+
+async def run_connect(settings: Settings) -> int:
+    engine = make_engine(settings.database_url)
+    try:
+        path = Path(os.getenv("PEVOK_CONNECT_FILE", ".env"))
+        return await connect(settings, async_sessionmaker(engine, expire_on_commit=False), path)
+    finally:
+        await engine.dispose()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="pevok")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="start the web server")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8700)
+    commands.add_parser("connect", help="set up the main AI")
     new = commands.add_parser("new-interview", help="make one interview and its secret key")
     new.add_argument("plan", type=Path, help="the questions, like data/sample-interview.json")
     new.add_argument("--email", type=clean_email, required=True, help="the candidate's email")
@@ -159,8 +329,13 @@ def main() -> int:
     bench.add_argument("--out", type=Path, help="save the full result here")
     bench.add_argument("--yes", action="store_true", help="really send the answers to the model")
     args = parser.parse_args()
+    if args.command == "connect" and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("Open a terminal to connect an AI.")
+        return NOT_RUN
     load_dotenv(".env")  # The AI libraries read their keys from the environment, not from Settings.
 
+    if os.getenv("PEVOK_DOCKER") == "1":
+        os.environ.setdefault("OLLAMA_HOST", "http://host.docker.internal:11434")
     try:
         match args.command:
             case "bench":
@@ -176,6 +351,16 @@ def main() -> int:
         return NOT_RUN
 
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
+    if args.command == "connect":
+        try:
+            return asyncio.run(run_connect(settings))
+        except (KeyboardInterrupt, EOFError):
+            print("Setup cancelled.")
+        except LimitReached:
+            print("Monthly AI limit reached.")
+        except Exception:
+            print("Setup failed. Check the settings and database connection.")
+        return NOT_RUN
     if args.command in ("serve", "worker"):
         # Say now what cannot work, not during an interview.
         for warning in ignored_settings(own_ai(settings)):

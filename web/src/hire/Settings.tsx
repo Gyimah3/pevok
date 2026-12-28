@@ -1,3 +1,4 @@
+import { AddModel } from "./AddModel";
 import { useState, type ReactNode } from "react";
 import { Loading, say } from "../feedback";
 import { Group, Line, Words } from "../inside/settings";
@@ -72,7 +73,11 @@ export function CompanySettings({
         </select>
       </label>
       <div className="stack">
-        <Head title={title} about={about} />
+        <Head title={title} about={about}>
+          {now === "ai" && chosen.data && (
+            <AddModel chosen={chosen.data} save={save} reload={chosen.load} />
+          )}
+        </Head>
         <Problem text={chosen.problem} />
         {chosen.data ? draw(chosen.data) : !chosen.problem && <Loading rows={3} />}
       </div>

@@ -117,7 +117,7 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
 
     @app.websocket("/live")
     async def live_connection(ws: WebSocket) -> None:
-        await Connection(ws, sessions, wake, settings).run()
+        await Connection(ws, sessions, wake, settings, ai.warm).run()
 
     if settings.web_dir.is_dir():
         page = settings.web_dir / "index.html"

@@ -372,6 +372,18 @@ class Accounts:
         link = authenticator.link_for(secret, company, email)
         return Setup(authenticator.typed_key(secret), link, authenticator.picture_of(link))
 
+    async def verify_code(self, email: str, token: str | None, code: str) -> None:
+        """Consume a fresh code with the same lockout as sign-in."""
+        async with self._at(email, token, "ready") as (_, account):
+            wait = _wait(account)
+            if not wait:
+                right = account.authenticator_at is not None and self._use_code(account, code)
+                _count(account, right)
+        if wait:
+            raise Refused("locked", wait)
+        if not right:
+            raise Refused("wrong_code")
+
     async def confirm_authenticator(self, email: str, token: str | None, code: str) -> list[str]:
         """Returns the backup codes. They cannot be read again later."""
         codes: list[str] = []

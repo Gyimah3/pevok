@@ -460,12 +460,13 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
     month_tokens: 200000,
   });
   await page.getByText("Connect another provider").click();
-  await expect(page.getByText("PEVOK_OWN_AI_URL")).toBeVisible();
+  await expect(page.getByText("uv run pevok connect", { exact: true })).toBeVisible();
   await noSidewaysScroll(page);
   await pictures(page, info, "ai-more");
   await button("Change Main AI").click();
   await pictures(page, info, "ai-change");
   await button("Turn Off").click();
+  await button("Turn Off Both").click();
   await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
   await expect(page.getByText("local-model")).toHaveCount(0);
   await expect(button("Choose Main AI")).toBeFocused();
@@ -648,8 +649,8 @@ test("without a ready AI provider, the page says what to do", async ({ page }, i
   await expect(page.getByText("No provider is ready", { exact: true })).toBeVisible();
   await expect(button("Choose Main AI")).toHaveCount(0);
   await expect(page.getByText("Connect a provider", { exact: true })).toBeVisible();
-  await expect(page.getByText("OPENAI_API_KEY")).toBeVisible();
-  await expect(page.getByText("Run make setup in Pevok's folder")).toBeVisible();
+  await expect(page.getByText("uv run pevok connect", { exact: true })).toBeVisible();
+  await expect(page.getByText("./install/connect.sh", { exact: true })).toBeVisible();
   await noSidewaysScroll(page);
   await pictures(page, info, "ai-none-ready");
   Object.assign(now, { model: "openai:gone", backup: "openai:spare" });
@@ -658,6 +659,7 @@ test("without a ready AI provider, the page says what to do", async ({ page }, i
   await expect(button("Remove")).toBeVisible();
   await pictures(page, info, "ai-none-ready-chosen");
   await button("Turn Off").click();
+  await button("Turn Off Both").click();
   await expect(page.locator(".toast")).toContainText("No AI now");
   await expect(button("Turn Off")).toHaveCount(0);
   expect(now).toMatchObject({ model: null, backup: null });
@@ -773,4 +775,158 @@ test("the first employer names the company, and candidates see its logo", async 
   await begin(sam, link);
   await expect(sam.locator("header")).toContainText("Engineer");
   await sam.screenshot({ path: info.outputPath("h9-room.png") });
+});
+
+test("Add Model tests a local choice before saving and asks about Backup", async ({
+  page,
+}, info) => {
+  await employer(page);
+  const now = await pretendSettings(page, { model: null, backup: null }, ["ollama"]);
+  await page.route("**/settings/models/ollama", (route) =>
+    route.fulfill({ json: { models: ["small", "large"], state: "ready" } }),
+  );
+  await page.route("**/settings/ai-test", (route) =>
+    route.fulfill({ json: { ok: true, seconds: 5.5, warm_seconds: 1.2, speed: "fast" } }),
+  );
+  await page.goto("/hire/company/ai");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  for (const model of ["small", "large"]) {
+    await button("Add Model").click();
+    await expect(page.getByText("Which AI should Pevok use?")).toBeVisible();
+    await pictures(page, info, "add-providers");
+    await page.getByRole("button", { name: /^Ollama/ }).click();
+    await page.getByRole("combobox", { name: "Choose a model" }).selectOption(model);
+    await button("Test Model").click();
+    await expect(page.getByText(/Fast enough/)).toBeVisible();
+    await pictures(page, info, "add-save");
+    await button("Save").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  expect(now).toMatchObject({ model: "ollama:small", backup: "ollama:large" });
+  await button("Change Main AI").click();
+  await button("Turn Off").click();
+  await button("Make Backup Main").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(now).toMatchObject({ model: "ollama:large", backup: null });
+});
+
+test("Add Model keeps keys out of the next screen and stops on a failed test", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { model: null, backup: null }, []);
+  await page.route("**/settings/ai-key", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      provider: "openai",
+      key: "fake-test-key",
+      code: "123456",
+    });
+    return route.fulfill({ json: {} });
+  });
+  await page.route("**/settings/models/openai", (route) =>
+    route.fulfill({ json: { models: [], error: "unreachable" } }),
+  );
+  await page.route("**/settings/ai-test", (route) =>
+    route.fulfill({ json: { ok: false, trouble: "model" } }),
+  );
+  await page.goto("/hire/company/ai");
+  await page.getByRole("button", { name: "Add Model" }).click();
+  await page.getByRole("button", { name: /^OpenAI/ }).click();
+  await page.getByLabel("API key").fill("fake-test-key");
+  await page.getByLabel("Authenticator code").fill("123456");
+  await page.getByRole("button", { name: "Check and Save Key" }).click();
+  await page.getByLabel("Model name").fill("typo");
+  await expect(page.locator("input[type=password]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Test Model" }).click();
+  await expect(page.getByText(/does not know this model/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+});
+
+test("removing Main clears the hidden Backup draft", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { model: "openai:main", backup: "openai:other" });
+  await page.goto("/hire/company/ai");
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await press("Change Backup");
+  await page.getByLabel("Model name").fill("different");
+  await press("Change Main AI");
+  await press("Turn Off");
+  await press("Turn Off Both");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => dispatchEvent(new Event("beforeunload", { cancelable: true }))),
+  ).toBe(true);
+});
+
+test("an old save cannot erase newer words after leaving and returning", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { company: "Original" });
+  const part = async (name: string) =>
+    page.evaluate((name) => {
+      history.pushState(null, "", "/hire/company/" + name);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, name);
+  let finish!: () => void;
+  const waiting = new Promise<void>((resolve) => (finish = resolve));
+  await page.route("**/api/employer/settings", async (route) => {
+    if (route.request().method() === "PUT") await waiting;
+    await route.fallback();
+  });
+  await page.goto("/hire/company/name");
+  const input = page.getByLabel("Company name");
+  await input.fill("First");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await part("ai");
+  await expect(page.getByRole("button", { name: "Add Model" })).toBeVisible();
+  await part("name");
+  await input.fill("Newer");
+  finish();
+  await expect(page.locator(".toast")).toContainText("Company name saved");
+  await expect(input).toHaveValue("Newer");
+});
+
+test("the model cannot change while its test is running", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { model: null, backup: null }, ["ollama"]);
+  await page.route("**/settings/models/ollama", (route) =>
+    route.fulfill({ json: { models: ["one", "two"], state: "ready" } }),
+  );
+  let finish!: () => void;
+  const waiting = new Promise<void>((resolve) => (finish = resolve));
+  await page.route("**/settings/ai-test", async (route) => {
+    await waiting;
+    await route.fulfill({ json: { ok: true, seconds: 1 } });
+  });
+  await page.goto("/hire/company/ai");
+  await page.getByRole("button", { name: "Add Model" }).click();
+  await page.getByRole("button", { name: /^Ollama/ }).click();
+  await page.getByRole("button", { name: "Test Model" }).click();
+  try {
+    await expect(page.getByRole("combobox", { name: "Choose a model" })).toBeDisabled();
+  } finally {
+    finish();
+  }
+  await expect(page.getByText("This will be your Main AI.")).toBeVisible();
+});
+
+test("Ollama downloads only on request and explains a required upgrade", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { model: null, backup: null }, ["ollama"]);
+  let downloads = 0;
+  await page.route("**/settings/models/ollama", (route) =>
+    route.fulfill({ json: { models: [], state: "empty", suggested: "qwen3.5:4b" } }),
+  );
+  await page.route("**/settings/ollama/download", (route) => {
+    downloads++;
+    return route.fulfill({
+      body: '{"completed":50,"total":100}\n{"error":"upgrade"}\n',
+      contentType: "application/x-ndjson",
+    });
+  });
+  await page.goto("/hire/company/ai");
+  await page.getByRole("button", { name: "Add Model" }).click();
+  await page.getByRole("button", { name: /^Ollama/ }).click();
+  await expect(page.getByText("qwen3.5:4b")).toBeVisible();
+  expect(downloads).toBe(0);
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await expect(page.getByText(/Update Ollama/)).toBeVisible();
+  expect(downloads).toBe(1);
 });

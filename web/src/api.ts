@@ -121,14 +121,18 @@ export function explain(error: unknown): string {
       return "People were invited with these questions, so they cannot be deleted.";
     case "already_started":
       return "This person has already started, so the link stays open.";
+    case "https_required":
+      return "Open Pevok over HTTPS or on localhost to change keys.";
+    case "server_key":
+      return "This key is set on the server. Ask the person running Pevok to change it.";
     case "no_ai_key":
-      return "This server has no key for that AI yet. Add it, restart Pevok, then try again.";
+      return "This server has no key for that AI yet. Use Add Model to connect it.";
     case "ollama_elsewhere":
       return "Pevok cannot use Ollama's cloud through an Ollama on another computer. Choose another model.";
     case "ai_limit":
       return "This month's AI limit is used up. Raise it first.";
     case "ai_key":
-      return "The provider refused the key. Check it on the server, then restart Pevok.";
+      return "The provider refused the key. Check it and try again.";
     case "ai_model":
       return "The provider does not know this model. Check its name.";
     case "ai_money":

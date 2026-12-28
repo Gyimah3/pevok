@@ -4,22 +4,26 @@ Every request needs the X-Pevok header. Browsers do not let another website send
 session cookie cannot be used from there. Everything about candidates needs a full sign-in.
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
 from fastapi import Query as Query_
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
-from pevok.ai.chosen import AiTestResult, ChosenAI, LimitReached, ProviderView
+from pevok.ai import credentials
+from pevok.ai.chosen import AiTestResult, ChosenAI, LimitReached, ProviderView, own_ai
 from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
 from pevok.api.logo import address, sent_picture
@@ -37,6 +41,8 @@ from pevok.interviews.company import Choices, Model, choices, choose, logo, set_
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.report import QuestionReport, conversation
 from pevok.interviews.run import Refused
+from pevok.providers import catalog
+from pevok.providers.chat import PROVIDERS
 
 PAGE = 50
 MOST_REQUESTS = 50
@@ -65,6 +71,25 @@ class AiUseView(BaseModel):
 
     requests: int
     tokens: int
+
+
+class KeyChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: str
+    code: str = Field(max_length=20, repr=False)
+    key: SecretStr | None
+
+
+def private_connection(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    local = {"localhost", "127.0.0.1", "::1"}
+    if origin and urlsplit(origin).scheme != "https" and urlsplit(origin).hostname not in local:
+        return False
+    return request.url.scheme == "https" or (
+        request.url.hostname in local
+        and request.client is not None
+        and request.client.host in local
+    )
 
 
 class AiTest(BaseModel):
@@ -294,18 +319,21 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
     @routes.get("/settings")
     async def read_settings(_: Employer) -> CompanyView:
         async with sessions() as db:
+            providers = ai.providers(await credentials.saved(db, settings))
             now, picture, use = await choices(db, settings), await logo(db), await used(db)
         return CompanyView(
             **now.model_dump(),
-            providers=ai.providers(),
+            providers=providers,
             used=AiUseView(requests=use.requests, tokens=use.tokens),
             logo=address(picture),
         )
 
     @routes.put("/settings")
     async def save_settings(by: Employer, given: Choices) -> CompanyView:
+        async with sessions() as db:
+            keys = await credentials.saved(db, settings)
         for model in (given.model, given.backup):
-            if model and (why_not := ai.why_not(model)):
+            if model and (why_not := ai.why_not(model, keys)):
                 raise HTTPException(409, why_not)
         async with sessions.begin() as db:
             await choose(db, given, by)
@@ -314,12 +342,65 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
     @routes.post("/settings/ai-test")
     async def test_ai(_: Employer, given: AiTest) -> AiTestResult:
         """Sends a made-up answer. It can cost a little, so it counts towards the limit."""
-        if why_not := ai.why_not(given.model):
+        async with sessions() as db:
+            keys = await credentials.saved(db, settings)
+        if why_not := ai.why_not(given.model, keys):
             raise HTTPException(409, why_not)
         try:
             return await ai.check(given.model)
         except LimitReached:
             raise HTTPException(409, "ai_limit") from None
+
+    @routes.get("/settings/models/{provider}")
+    async def models(_: Employer, provider: str) -> catalog.Catalog:
+        if provider not in PROVIDERS:
+            raise HTTPException(404, "unknown")
+        async with sessions() as db:
+            keys = await credentials.saved(db, settings)
+        key = credentials.server_key(settings, provider) or keys.get(provider, "")
+        if not key and provider not in ("ollama", "own"):
+            raise HTTPException(409, "no_ai_key")
+        return await catalog.discover(provider, key, own_ai(settings))
+
+    @routes.post("/settings/ai-key")
+    async def change_key(
+        request: Request, by: Employer, given: KeyChange, token: Token = None
+    ) -> CompanyView:
+        if not private_connection(request):
+            raise HTTPException(403, "https_required")
+        provider = given.provider
+        if provider not in PROVIDERS or provider == "ollama":
+            raise HTTPException(422, "bad_request")
+        if credentials.server_key(settings, provider):
+            raise HTTPException(409, "server_key")
+        key = given.key.get_secret_value().strip() if given.key is not None else None
+        if key is not None and (
+            not key or len(key) > 4096 or not key.isascii() or not key.isprintable()
+        ):
+            raise HTTPException(422, "bad_request")
+        with account_step():
+            await accounts.verify_code(by, token, given.code)
+        if key:
+            checked = await catalog.discover(provider, key, own_ai(settings))
+            if checked.error:
+                raise HTTPException(409, checked.error)
+        async with sessions.begin() as db:
+            await credentials.store(db, settings, provider, key)
+            verb = "Saved" if key else "Removed"
+            note(db, by, "settings_changed", about=f"{verb} {PROVIDERS[provider].name} key")
+        return await read_settings(by)
+
+    @routes.post("/settings/ollama/download")
+    async def pull(_: Employer) -> StreamingResponse:
+        found = await catalog.discover("ollama", "", None)
+        if not found.suggested:
+            raise HTTPException(409, found.error or "not_empty")
+
+        async def progress() -> AsyncIterator[str]:
+            async for event in catalog.download():
+                yield json.dumps(event) + "\n"
+
+        return StreamingResponse(progress(), media_type="application/x-ndjson")
 
     @routes.put("/logo")
     async def new_logo(by: Employer, request: Request) -> CompanyView:

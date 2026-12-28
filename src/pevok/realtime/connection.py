@@ -7,6 +7,7 @@ connection, a slow phone or a restarted server cannot lose one.
 import asyncio
 import contextlib
 import logging
+from collections.abc import Callable, Coroutine, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -43,8 +44,17 @@ SIGN_OF_LIFE = 4
 
 
 class Connection:
-    def __init__(self, ws: WebSocket, sessions: Sessions, wake: Wake, settings: Settings) -> None:
+    def __init__(
+        self,
+        ws: WebSocket,
+        sessions: Sessions,
+        wake: Wake,
+        settings: Settings,
+        warm: Callable[[Sequence[str]], Coroutine[Any, Any, None]] | None = None,
+    ) -> None:
         self._ws = ws
+        self._warm = warm
+        self._warming: asyncio.Task[None] | None = None
         self._sessions = sessions
         self._wake = wake
         self._settings = settings
@@ -115,6 +125,8 @@ class Connection:
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            if self._warming:
+                tasks.append(self._warming)
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -156,6 +168,8 @@ class Connection:
                     match message:
                         case Start():
                             await begin(db, interview_id)
+                            if self._warm and not self._warming:
+                                agreed = (await db.get_one(Interview, interview_id)).agreed_ai
                         case PassOn():
                             await pass_on(db, interview_id, message.turn)
                         case End():
@@ -168,6 +182,8 @@ class Connection:
                 await self._send({"type": "error", "code": refused.code, **about})
                 continue
             # The transaction is committed here, so "saved" is always true.
+            if isinstance(message, Start) and self._warm and not self._warming:
+                self._warming = asyncio.create_task(self._warm(agreed))
             if isinstance(message, SendAnswer):
                 await self._send({"type": "saved", "seq": seq, **about})
             self._wake.ring(interview_id)

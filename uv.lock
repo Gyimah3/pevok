@@ -1650,7 +1650,9 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },
+    { name = "cryptography" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "langchain" },
     { name = "langsmith" },
     { name = "pydantic" },
@@ -1679,7 +1681,6 @@ openrouter = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -1691,7 +1692,9 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "asyncpg", specifier = ">=0.32.0" },
+    { name = "cryptography", specifier = ">=46" },
     { name = "fastapi", specifier = ">=0.169.1" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "langchain", specifier = ">=1.7,<2" },
     { name = "langchain-anthropic", marker = "extra == 'anthropic'", specifier = ">=1.9,<2" },
     { name = "langchain-google-genai", marker = "extra == 'google'", specifier = ">=4.6,<5" },
@@ -1709,7 +1712,6 @@ provides-extras = ["openai", "anthropic", "openrouter", "google", "ollama"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.29.0" },
     { name = "mypy", specifier = ">=2.5" },
     { name = "pytest", specifier = ">=9.2" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },

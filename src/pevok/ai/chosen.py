@@ -9,12 +9,14 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pevok.ai.credentials import saved, server_key
 from pevok.ai.use import Meter, count, used
 from pevok.core.config import OwnAISettings, Settings
 from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choices
 from pevok.interviews.conductor import PlanQuestion
 from pevok.interviews.follow_up import Exchange, ModelFollowUps, Suggestion
+from pevok.providers import catalog
 from pevok.providers.backup import Rest, first_good
 from pevok.providers.chat import (
     PROVIDERS,
@@ -24,7 +26,7 @@ from pevok.providers.chat import (
     is_ready,
     open_for_short_replies,
 )
-from pevok.providers.trouble import Trouble, trouble
+from pevok.providers.trouble import CannotOpen, Trouble, trouble
 
 log = logging.getLogger(__name__)
 
@@ -51,12 +53,15 @@ class ProviderView(BaseModel):
     setting: str | None
     """What to set on the server. The value itself never leaves it."""
     ready: bool
+    source: str = "none"
 
 
 class AiTestResult(BaseModel):
     ok: bool
     trouble: Trouble | None = None
     seconds: float
+    warm_seconds: float | None = None
+    speed: str | None = None
 
 
 def own_ai(settings: OwnAISettings) -> OwnAI | None:
@@ -66,8 +71,8 @@ def own_ai(settings: OwnAISettings) -> OwnAI | None:
     return OwnAI(settings.own_ai_url, key.get_secret_value() if key else "")
 
 
-def open_follow_ups(model: str, own: OwnAI | None) -> ModelFollowUps:
-    return ModelFollowUps(open_for_short_replies(model, Suggestion, own))
+def open_follow_ups(model: str, own: OwnAI | None, key: str = "") -> ModelFollowUps:
+    return ModelFollowUps(open_for_short_replies(model, Suggestion, own, key))
 
 
 _open = lru_cache(maxsize=8)(open_follow_ups)
@@ -87,21 +92,51 @@ class ChosenAI:
         self._own = own_ai(settings)
         self._rest = Rest()
 
-    def providers(self) -> list[ProviderView]:
+    def providers(self, keys: dict[str, str]) -> list[ProviderView]:
         return [
-            ProviderView(id=id_, name=p.name, setting=p.setting, ready=is_ready(id_, self._own))
+            ProviderView(
+                id=id_,
+                name=p.name,
+                setting=p.setting,
+                ready=is_ready(id_, self._own) or id_ in keys,
+                source="server"
+                if server_key(self._settings, id_)
+                else "saved"
+                if id_ in keys
+                else "none",
+            )
             for id_, p in PROVIDERS.items()
         ]
 
-    def why_not(self, model: str) -> str | None:
+    def why_not(self, model: str, keys: dict[str, str]) -> str | None:
         """Why this server cannot use it, as a code for the page. None if it can."""
         if cloud_elsewhere(model):
             return "ollama_elsewhere"
-        return None if is_ready(model.partition(":")[0], self._own) else "no_ai_key"
+        return (
+            None
+            if model.partition(":")[0] in keys or is_ready(model.partition(":")[0], self._own)
+            else "no_ai_key"
+        )
 
     def companies(self, chosen: Choices) -> list[str]:
         """Who may receive a candidate's answers. They agree to all of them by name."""
         return list(dict.fromkeys(company_of(m, self._own) for m in chosen.models))
+
+    def _on_host(self, model: str) -> bool:
+        return model.startswith("ollama:") and company_of(model, self._own) in (
+            "ollama",
+            "own:host.docker.internal",
+        )
+
+    async def warm(self, agreed: Sequence[str]) -> None:
+        async with self._sessions() as db:
+            chosen = await choices(db, self._settings)
+        if (
+            chosen.model
+            and self._on_host(chosen.model)
+            and company_of(chosen.model, self._own) in agreed
+        ):
+            await catalog.warm(chosen.model.partition(":")[2])
 
     async def suggest(
         self, question: PlanQuestion, exchange: list[Exchange], agreed: Sequence[str]
@@ -118,15 +153,31 @@ class ChosenAI:
 
         return await first_good(models, ask, self._rest)
 
-    async def check(self, model: str) -> AiTestResult:
+    async def check(self, model: str, key: str = "") -> AiTestResult:
         """Asks for one real follow-up, so a good result means interviews will work too."""
+        await self._check_limit()
+        first = await self._measure(model, key)
+        if first.ok and self._on_host(model):
+            await self._check_limit()
+            second = await self._measure(model, key)
+            if not second.ok:
+                return second
+            first.warm_seconds = second.seconds
+            first.speed = (
+                "fast" if second.seconds <= 3 else "slow" if second.seconds <= 8 else "too_slow"
+            )
+        return first
+
+    async def _check_limit(self) -> None:
         async with self._sessions() as db:
             if await _limit_reached(db, await choices(db, self._settings)):
                 raise LimitReached
+
+    async def _measure(self, model: str, key: str) -> AiTestResult:
         start = time.monotonic()
         wrong = None
         try:
-            await self._ask(TEST, model, EXAMPLE, EXAMPLE_ANSWER)
+            await self._ask(TEST, model, EXAMPLE, EXAMPLE_ANSWER, key)
             self._rest.worked(model)
         except Exception as error:
             wrong = trouble(error)
@@ -134,11 +185,18 @@ class ChosenAI:
         return AiTestResult(ok=wrong is None, trouble=wrong, seconds=seconds)
 
     async def _ask(
-        self, job: str, model: str, question: PlanQuestion, exchange: list[Exchange]
+        self, job: str, model: str, question: PlanQuestion, exchange: list[Exchange], key: str = ""
     ) -> str | None:
         meter = Meter()
         try:
-            return await _open(model, self._own).suggest(question, exchange, [meter])
+            provider = model.partition(":")[0]
+            key = key or server_key(self._settings, provider)
+            if not key and provider != "ollama":
+                async with self._sessions() as db:
+                    key = (await saved(db, self._settings)).get(provider, "")
+                if not key and provider != "own":
+                    raise CannotOpen("The provider key is missing")
+            return await _open(model, self._own, key).suggest(question, exchange, [meter])
         except Exception as error:
             log.warning("AI %s failed: %s", model, trouble(error))
             raise

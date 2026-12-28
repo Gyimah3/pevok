@@ -97,7 +97,13 @@ export interface Settings {
   /** The AI stops for the month after this many. Empty for no limit. */
   month_tokens: number | null;
   used: { requests: number; tokens: number };
-  providers: { id: string; name: string; setting: string | null; ready: boolean }[];
+  providers: {
+    id: string;
+    name: string;
+    setting: string | null;
+    source: "server" | "saved" | "none";
+    ready: boolean;
+  }[];
 }
 
 export type Save = (changes: Partial<Settings>) => Promise<void>;

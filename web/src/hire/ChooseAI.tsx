@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { explain, Refused } from "../api";
 import { Button, say, Spinner } from "../feedback";
-import { isKept, useKept } from "../inside/drafts";
+import { forgetIfUnchanged, isKept, useKept } from "../inside/drafts";
 import { Group, Line } from "../inside/settings";
 import { Icon, plural } from "../parts";
 import { api, noticeSignOut, type Save, type Settings as Chosen } from "./client";
-import { Do, Problem, useRun } from "./parts";
+import { Dialog, Do, Problem, useRun } from "./parts";
 
 interface Props {
   chosen: Chosen;
@@ -108,6 +108,10 @@ export function ChooseAI(props: Props) {
   const [open, setOpen] = useState<Slot | null>(
     () => (["model", "backup"] as const).find((which) => isKept(draftOf(which))) ?? null,
   );
+  const [, clearBackup] = useKept(draftOf("backup"));
+  useEffect(() => {
+    if (!chosen.model && isKept(draftOf("backup"))) clearBackup(undefined);
+  }, [chosen.model]);
   const missing = chosen.providers.filter((p) => !p.ready);
   const noneReady = missing.length === chosen.providers.length;
   const slot = (which: Slot) => (
@@ -135,30 +139,10 @@ export function ChooseAI(props: Props) {
             {noneReady ? "Connect a provider" : "Connect another provider"}
             <Icon name="chevron" />
           </summary>
-          <p className="s">Add its line to the server's settings file, then restart Pevok.</p>
-          {missing.map(
-            (p) =>
-              p.setting && (
-                <Line key={p.id} name={p.name}>
-                  <code>{p.setting}</code>
-                </Line>
-              ),
-          )}
-          {missing.map(
-            (p) =>
-              // Without a setting, only its library can be missing. Docker always has them all.
-              !p.setting && (
-                <Line
-                  key={p.id}
-                  name={p.name}
-                  about={
-                    <>
-                      Run <code>make setup</code> in Pevok's folder, then restart Pevok
-                    </>
-                  }
-                />
-              ),
-          )}
+          <p className="s">
+            Use Add Model above, or run <code>uv run pevok connect</code> in a terminal. With
+            Docker, run <code>./install/connect.sh</code>.
+          </p>
         </details>
       )}
     </>
@@ -189,7 +173,7 @@ function OneAI({
     <div className="who">
       <Line name={name} about={words.filter(Boolean).join(". ") || empty}>
         {!ready ? (
-          model && <TurnOff slot={slot} save={save} />
+          model && <TurnOff backup={chosen.backup} slot={slot} save={save} />
         ) : open ? null : (
           <span className="row">
             {model && (
@@ -223,8 +207,59 @@ function OneAI({
   );
 }
 
-function TurnOff({ slot, save, onDone }: { slot: Slot; save: Save; onDone?: () => void }) {
+function TurnOff({
+  slot,
+  save,
+  onDone,
+  backup,
+}: {
+  backup: string | null;
+  slot: Slot;
+  save: Save;
+  onDone?: () => void;
+}) {
+  const [backupDraft] = useKept(draftOf("backup"));
   const { remove, removed, off } = SLOTS[slot];
+  const [ask, setAsk] = useState(false);
+  const { busy, problem, run } = useRun();
+  if (slot === "model" && backup) {
+    const finish = (promote: boolean) =>
+      void run(() => save({ model: promote ? backup : null, backup: null })).then((saved) => {
+        if (!saved) return;
+        forgetIfUnchanged(draftOf("backup"), backupDraft);
+        setAsk(false);
+        onDone?.();
+        say(promote ? "Backup is now Main" : removed);
+      });
+    return (
+      <>
+        <button type="button" className="b" onClick={() => setAsk(true)}>
+          Turn Off
+        </button>
+        {ask && (
+          <Dialog title="Remove Main AI?" onClose={() => setAsk(false)}>
+            <p className="model-name">Use {backup} as Main, or turn off both models?</p>
+            <p className="s">Answers go only to companies each candidate agreed to.</p>
+            <Problem text={problem} />
+            <div className="row">
+              <Button type="button" className="b" disabled={busy} onClick={() => finish(false)}>
+                Turn Off Both
+              </Button>
+              <Button
+                type="button"
+                className="b p"
+                busy={busy}
+                doing="Saving"
+                onClick={() => finish(true)}
+              >
+                Make Backup Main
+              </Button>
+            </div>
+          </Dialog>
+        )}
+      </>
+    );
+  }
   return (
     <Do doing="Saving" done={removed} work={() => save(off).then(onDone)}>
       {remove}
@@ -287,7 +322,7 @@ function ChooseForm({
   const spaces = /\s/.test(typed.trim());
   const complete = typed.trim() !== "" && !spaces;
   const onClose = () => {
-    setMine(undefined);
+    forgetIfUnchanged(draftOf(slot), mine);
     close();
   };
   const why = useId();
@@ -306,9 +341,15 @@ function ChooseForm({
         <label className="f">
           Provider
           <select
-            autoFocus
+            autoFocus={!mine}
             value={provider}
-            onChange={(e) => setMine({ picked: e.target.value, typed })}
+            onChange={(e) =>
+              setMine(
+                e.target.value === was && typed === called
+                  ? undefined
+                  : { picked: e.target.value, typed },
+              )
+            }
           >
             {ready.map((p) => (
               <option key={p.id} value={p.id}>
@@ -322,7 +363,13 @@ function ChooseForm({
             Model name
             <input
               value={typed}
-              onChange={(e) => setMine({ picked, typed: e.target.value })}
+              onChange={(e) =>
+                setMine(
+                  e.target.value === called && (provider === was || !model)
+                    ? undefined
+                    : { picked: provider ?? "", typed: e.target.value },
+                )
+              }
               required
               maxLength={150}
               aria-invalid={spaces || undefined}
@@ -357,7 +404,7 @@ function ChooseForm({
         </button>
         {model && (
           <span className="last">
-            <TurnOff slot={slot} save={save} onDone={onClose} />
+            <TurnOff backup={chosen.backup} slot={slot} save={save} onDone={onClose} />
           </span>
         )}
       </div>
@@ -411,7 +458,7 @@ function LimitForm({
   // What was typed, and the limit it was typed over. A colleague may change that meanwhile.
   const [typed, setTyped] = useKept<{ words: string; over: number | null }>(LIMIT);
   const onClose = () => {
-    setTyped(undefined);
+    forgetIfUnchanged(LIMIT, typed);
     close();
   };
   const [warned, setWarned] = useState(false);
@@ -439,9 +486,15 @@ function LimitForm({
           min={1000}
           max={1e12}
           value={words}
-          autoFocus
+          autoFocus={!typed}
           placeholder="No limit"
-          onChange={(e) => setTyped({ words: e.target.value, over: typed ? typed.over : limit })}
+          onChange={(e) =>
+            setTyped(
+              e.target.value === String(limit ?? "")
+                ? undefined
+                : { words: e.target.value, over: typed ? typed.over : limit },
+            )
+          }
         />
         <small>
           Tokens are pieces of words. Prices differ, so set a money limit at your provider too.

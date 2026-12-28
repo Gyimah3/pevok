@@ -7,10 +7,12 @@ services:
       dockerfile: install/Dockerfile
     depends_on:
       db: { condition: service_healthy }
+    extra_hosts: ["host.docker.internal:host-gateway"]
     env_file:
       - path: ai.env # The AI model and its key, if you use one.
         required: false
     environment:
+      PEVOK_DOCKER: "1"
       PEVOK_DATABASE_URL: postgresql+asyncpg://pevok:${PEVOK_DB_PASSWORD:?Run install/start.sh}@db/pevok
       PEVOK_SECRET_KEY: ${PEVOK_SECRET_KEY:?Run install/start.sh}
       PEVOK_PUBLIC_URL: ${PEVOK_PUBLIC_URL:-http://127.0.0.1:${PEVOK_PORT:-8700}}

@@ -192,3 +192,165 @@ async def test_a_page_opened_before_an_upgrade_can_still_agree(
             await sam.post("/agree", ai=sent)
             now = await sam.info()
             assert (now["agreed"], now["ai"]) == (True, agreed)
+
+
+async def test_key_changes_reach_a_running_worker(
+    ai, sessions, settings, start_server, monkeypatch, caplog
+):
+    from sqlalchemy import select
+
+    from pevok.accounts.authenticator import secret_for
+    from pevok.db.tables import Account
+    from pevok.providers import catalog
+    from tests.integration.test_accounts_api import code_now
+
+    monkeypatch.delenv("OPENAI_API_KEY")
+    worker = ChosenAI(sessions, settings)
+
+    async def listed(provider, key, own):
+        assert provider == "openai" and key == "test-private-value"
+        return catalog.Catalog(models=["good"])
+
+    monkeypatch.setattr(catalog, "discover", listed)
+    async with employer(await start_server(), sessions) as boss:
+        path = "/settings/ai-key"
+
+        async def fresh():
+            async with sessions.begin() as db:
+                account = await db.scalar(select(Account))
+                account.last_code_step = 0
+                return code_now(secret_for(settings.secret_key, account.authenticator_salt))
+
+        body = {"provider": "openai", "key": "test-private-value"}
+        assert (await boss.post(path, code="wrong", **body)).status_code == 403
+        code = await fresh()
+        result = await boss.post(path, code=code, **body)
+        assert result.is_success, result.text
+        assert (await boss.post(path, code=code, **body)).status_code == 403
+        from pevok.db.tables import ProviderKey
+
+        async with sessions() as db:
+            row = await db.get_one(ProviderKey, "openai")
+            assert body["key"] not in row.sealed
+        await put(boss, model="openai:good")
+        assert await worker.suggest(QUESTION, SAID, ["openai"]) == "Why?"
+        assert ai.asked == [("good", body["key"])]
+        monkeypatch.setenv("OPENAI_API_KEY", "server-value")
+        assert await worker.suggest(QUESTION, SAID, ["openai"]) == "Why?"
+        assert ai.asked[-1] == ("good", "server-value")
+        monkeypatch.delenv("OPENAI_API_KEY")
+        removed = await boss.post(path, provider="openai", code=await fresh(), key=None)
+        assert removed.is_success
+        assert body["key"] not in result.text + removed.text + caplog.text
+        assert (await boss.post("/settings/ai-test", model="openai:good")).status_code == 409
+
+
+async def test_warm_only_local_agreed_model(sessions, settings, monkeypatch):
+    from pevok.providers import catalog
+
+    warmed = []
+
+    async def warm(name):
+        warmed.append(name)
+
+    monkeypatch.setattr(catalog, "warm", warm)
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    await pick(sessions, model="ollama:example")
+    chosen = ChosenAI(sessions, settings)
+    await chosen.warm([])
+    await chosen.warm(["ollama"])
+    await pick(sessions, model="ollama:example:cloud")
+    await chosen.warm(["ollama-cloud"])
+    assert warmed == ["example"]
+
+
+async def test_remote_plain_http_cannot_change_key(start_server, sessions):
+    async with employer(await start_server(), sessions) as boss:
+        reply = await boss.http.post(
+            "/api/employer/settings/ai-key",
+            headers={"Origin": "http://other.example"},
+            json={"provider": "openai", "key": "test-only", "code": "000000"},
+        )
+        assert reply.json() == {"detail": "https_required"}
+
+
+async def test_speed_check_never_exceeds_the_limit(sessions, settings, monkeypatch):
+    from pevok.ai.chosen import AiTestResult, LimitReached
+
+    chosen = ChosenAI(sessions, settings)
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    await pick(sessions, month_tokens=1000)
+
+    async def measure(model, key):
+        async with sessions.begin() as db:
+            meter = Meter()
+            meter.tokens_in = 1000
+            await count(db, "test", model, meter)
+        return AiTestResult(ok=True, seconds=1)
+
+    monkeypatch.setattr(chosen, "_measure", measure)
+    with pytest.raises(LimitReached):
+        await chosen.check("ollama:small")
+
+
+async def test_removed_key_never_reopens_a_cached_connection(ai, sessions, settings, monkeypatch):
+    from pevok.providers.trouble import CannotOpen
+
+    chosen = ChosenAI(sessions, settings)
+    await pick(sessions, model="openai:good")
+    assert await chosen.suggest(QUESTION, SAID, ["openai"]) == "Why?"
+    monkeypatch.delenv("OPENAI_API_KEY")
+    monkeypatch.setenv("OPENAI_ADMIN_KEY", "never-use-this")
+    with pytest.raises(CannotOpen):
+        await chosen.suggest(QUESTION, SAID, ["openai"])
+    assert len(ai.asked) == 1
+
+
+async def test_ollama_download_needs_an_employer_and_an_explicit_post(
+    sessions, start_server, monkeypatch
+):
+    from tests.integration.test_employer_api import visitor
+    from tests.local_server import Reply, serve
+
+    seen = []
+
+    def answer(request):
+        seen.append(request.path)
+        if request.path == "/api/tags":
+            return Reply(200, {"models": []})
+        return Reply(412, {"error": "upgrade"})
+
+    with serve(answer) as address:
+        monkeypatch.setenv("OLLAMA_HOST", address)
+        from pevok.providers import catalog
+
+        monkeypatch.setattr(
+            catalog,
+            "local_capacity",
+            lambda: catalog.Catalog(state="empty", suggested=catalog.SUGGESTED),
+        )
+        host = await start_server()
+        async with visitor(host) as guest:
+            assert (await guest.post("/settings/ollama/download")).status_code == 403
+            assert not seen
+        async with employer(host, sessions) as boss:
+            found = await boss.get("/settings/models/ollama")
+            assert found["state"] == "empty" and seen == ["/api/tags"]
+            reply = await boss.post("/settings/ollama/download")
+            assert reply.json() == {"error": "upgrade"}
+            assert seen == ["/api/tags", "/api/tags", "/api/pull"]
+
+
+async def test_docker_host_ollama_measures_the_second_answer(sessions, settings, monkeypatch):
+    from pevok.ai.chosen import AiTestResult
+
+    monkeypatch.setenv("OLLAMA_HOST", "http://host.docker.internal:11434")
+    chosen = ChosenAI(sessions, settings)
+    times = iter([10, 4])
+
+    async def measure(model, key):
+        return AiTestResult(ok=True, seconds=next(times))
+
+    monkeypatch.setattr(chosen, "_measure", measure)
+    result = await chosen.check("ollama:small")
+    assert result.warm_seconds == 4 and result.speed == "slow"

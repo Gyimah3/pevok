@@ -14,6 +14,11 @@ function keep(name: string | null, words?: unknown) {
   for (const listener of listeners) listener();
 }
 
+/** A save may finish after the field was unmounted and edited on a later visit. */
+export function forgetIfUnchanged(name: string, submitted: unknown) {
+  if (kept.get(name) === submitted) keep(name);
+}
+
 export const isKept = (name: string) => kept.has(name);
 
 export function useKept<T>(name: string): [T | undefined, (next: T | undefined) => void] {
