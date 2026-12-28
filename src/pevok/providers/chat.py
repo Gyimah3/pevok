@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import langsmith
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
+from pydantic import BaseModel
 
 from pevok.providers.trouble import CannotOpen
 
@@ -178,6 +179,21 @@ def open_model(name: str, own: OwnAI | None = None) -> BaseChatModel:
     except Exception as error:  # Every provider raises its own error types.
         raise CannotOpen(f"Could not open {name}: {error}") from error
     return cast(BaseChatModel, opened)
+
+
+def open_for_short_replies(name: str, form: type[BaseModel], own: OwnAI | None = None) -> Any:
+    """An AI that replies in this form, for someone who is waiting.
+
+    Say the form in words too. Many a small local model writes blank space without end, or gives up
+    early, when Ollama holds it to an exact form. So there it is only held to JSON.
+    """
+    model: Any = open_model(name, own)
+    if name.partition(":")[0] != "ollama":
+        return model.with_structured_output(form)
+    model.reasoning = False  # It can take minutes. A model that cannot think accepts this too.
+    model.num_predict = 300  # Room for 400 letters. It also stops a reply that runs away.
+    model.temperature = 0.2
+    return model.with_structured_output(form, method="json_mode")
 
 
 def _open_own(model: str, own: OwnAI) -> BaseChatModel:

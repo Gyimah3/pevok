@@ -4,6 +4,7 @@ The libraries differ in what they do by themselves: ask again, follow a redirect
 from the environment. Candidates' words may go only where our own code sends them.
 """
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -12,9 +13,10 @@ import pytest
 from langchain_core.tracers.langchain import wait_for_all_tracers
 from langsmith.utils import get_env_var
 
+from pevok.ai.chosen import open_follow_ups
 from pevok.ai.use import Meter
 from pevok.interviews.conductor import PlanQuestion
-from pevok.interviews.follow_up import Exchange, ModelFollowUps
+from pevok.interviews.follow_up import Exchange
 from pevok.providers.chat import PROVIDERS, OwnAI, open_model
 from pevok.providers.trouble import Trouble, trouble
 from pevok.scoring.engine import JudgeError
@@ -61,10 +63,8 @@ def stranger() -> Iterator[Server]:
 
 
 async def ask(provider: str, company: Server, meter: Meter | None = None) -> str | None:
-    model = open_model(f"{provider}:some-model", OwnAI(company.url))
-    return await ModelFollowUps(model, seconds=5).suggest(
-        QUESTION, [Exchange("Tell me.", WORDS)], [meter] if meter else []
-    )
+    asker = open_follow_ups(f"{provider}:some-model", OwnAI(company.url))
+    return await asker.suggest(QUESTION, [Exchange("Tell me.", WORDS)], [meter] if meter else [])
 
 
 def test_named_companies_have_their_official_address() -> None:
@@ -224,6 +224,23 @@ def reply_from(provider: str, words: str, tokens: tuple[int, int], cut: bool = F
                 },
             }
     return Reply(200, body)
+
+
+async def test_a_local_model_is_kept_quick_and_short(company: Server) -> None:
+    """Left alone, a small one thinks for minutes, or writes blank space without end."""
+    company.reply = reply_from("ollama", '{"ask": true, "question": "How?"}', (100, 20))
+    assert await ask("ollama", company) == "How?"
+    sent = json.loads(company.asked[0].body)
+    assert (sent["think"], sent["format"]) == (False, "json")
+    assert sent["options"]["num_predict"] == 300
+    assert sent["options"]["temperature"] == 0.2
+
+
+@pytest.mark.parametrize("provider", NAMED)
+async def test_other_providers_still_get_the_exact_form(provider: str, company: Server) -> None:
+    with pytest.raises(Exception, match="Down"):
+        await ask(provider, company)
+    assert "Whether a follow-up question would help." in company.asked[0].body
 
 
 @pytest.mark.parametrize("cut", [False, True])

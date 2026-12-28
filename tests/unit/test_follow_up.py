@@ -13,9 +13,6 @@ class Model:
     def __init__(self, *replies: object) -> None:
         self.replies = list(replies)
 
-    def with_structured_output(self, schema: object) -> "Model":
-        return self
-
     async def ainvoke(self, messages: object, config: object = None) -> object:
         reply = self.replies.pop(0)
         if reply == "hang":
@@ -26,7 +23,7 @@ class Model:
 
 
 def ai(*replies: object) -> ModelFollowUps:
-    return ModelFollowUps(Model(*replies), seconds=0.05)  # type: ignore[arg-type]
+    return ModelFollowUps(Model(*replies), seconds=0.05)
 
 
 GOOD = Suggestion(ask=True, question=" Why\n that\u200b way? ")
@@ -47,6 +44,12 @@ async def test_no_follow_up_when_none_is_needed(no: tuple[bool, str]) -> None:
 async def test_a_bad_reply_is_an_error(bad: object) -> None:
     with pytest.raises((ConnectionError, TimeoutError, ValueError)):
         await ai(bad).suggest(Q, [])
+
+
+def test_the_form_is_told_in_words() -> None:
+    """Not every model is held to it in another way."""
+    told = [line[line.index("{") :] for line in SYSTEM.splitlines() if "{" in line]
+    assert [Suggestion.model_validate_json(form).ask for form in told] == [True, False]
 
 
 def test_the_candidates_words_are_only_data() -> None:

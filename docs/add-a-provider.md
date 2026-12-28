@@ -31,6 +31,7 @@ For another company, first check that LangChain's `init_chat_model` knows it and
 4. Add the name candidates see to `COMPANIES` in `web/src/whoReads.ts`, such as `mistralai: "Mistral"`, and a case to `web/src/whoReads.test.ts`. Without it they see the short name. If it runs on your own computer, handle it like `ollama` there.
 5. Add its key, commented out, to `.env.example`, and a row to the table in [connecting an AI](ai.md#the-providers).
 6. Check that **Test** names its failures well. `src/pevok/providers/trouble.py` sorts errors by their status and code. It uses their text only where a candidate's own words cannot fool it.
+7. Read the questions it writes for made-up answers: `uv run python scripts/try_follow_ups.py mistralai:model-name`. It says so before it can cost money.
 
 Every name in that table is one that candidates agree to. Do not add a second name for a company that is already there.
 

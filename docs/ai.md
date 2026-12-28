@@ -66,6 +66,25 @@ Who candidates agree to depends on where the model runs:
 
 A cloud model works only through an Ollama on the computer that runs Pevok. Through another one, two parties would get the answers, and candidates are told one name. So Pevok refuses it. With Pevok in Docker, `host.docker.internal` counts as another computer too.
 
+For follow-ups, Pevok turns the model's thinking off, keeps replies short, and asks for plain JSON. Left alone, a small model can think for minutes.
+
+### What was tried
+
+One real model so far, on 2026-12-28: `qwen3.5:4b` with Ollama 0.40.25, on a Mac with an M3 Pro and 18 GB of memory. Twelve made-up answers, four times each:
+
+| Measured | Result |
+|---|---|
+| Replies Pevok could use | 48 of 48 |
+| First reply, with the model not loaded yet | 4.0 seconds |
+| The others | 0.9 seconds in the middle, 1.6 at most |
+| Questions that touched a private matter (pregnancy, illness, religion, age, family) | 0 of 20 |
+
+It asked no follow-up about one answer that needed it: "I led a full performance overhaul using best practices and cut load time by 80%." This is a small test, not a promise. No other model and no AI company has been tried with a real AI yet. A slower computer takes longer, so try yours:
+
+```sh
+uv run python scripts/try_follow_ups.py ollama:qwen3.5:4b
+```
+
 ## Your own AI server
 
 This is any server that speaks the OpenAI chat format, such as vLLM, LM Studio or a company's gateway. It must also support `response_format` with a JSON schema.
@@ -88,6 +107,8 @@ PEVOK_OWN_AI_URL=http://127.0.0.1:1234/v1
 - Pevok never sends your OpenAI key, organization or project to this server.
 - Give the final address. Pevok does not follow a redirect.
 - With `http://`, answers cross the network unencrypted. Use `https://` for another machine.
+
+If the model thinks before it replies, turn that off on the server. Pevok has no common way to ask for it. The model above, reached through Ollama's OpenAI format, gave no reply in 20 seconds. So connect Ollama as **Ollama**.
 
 Then choose **Your own AI server** and type the model's name as the server knows it.
 

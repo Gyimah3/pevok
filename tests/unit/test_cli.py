@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tests.integration.fake_ai import fake_ai
 from tests.local_server import Reply, Request, serve
 
 SAMPLE = Path(__file__).parents[2] / "data" / "sample.jsonl"
@@ -23,6 +24,28 @@ def pevok(folder: Path, *args: str, before: str = "") -> subprocess.CompletedPro
     return subprocess.run(  # noqa: S603
         [sys.executable, "-c", code, *args], cwd=folder, env=clean, capture_output=True, text=True
     )
+
+
+def try_follow_ups(folder: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    script = SAMPLE.parents[1] / "scripts" / "try_follow_ups.py"
+    clean = {"PATH": os.environ["PATH"]}
+    return subprocess.run(  # noqa: S603
+        [sys.executable, script, *args], cwd=folder, env=clean, capture_output=True, text=True
+    )
+
+
+def test_follow_ups_are_not_tried_at_a_cost_without_a_yes(tmp_path: Path) -> None:
+    with fake_ai() as ai:
+        (tmp_path / ".env").write_text(f"PEVOK_OWN_AI_URL={ai.url}\n")
+        done = try_follow_ups(tmp_path, "own:some-model")
+        assert (done.returncode, ai.asked) == (3, []), done.stderr[-500:]
+        assert "may cost money" in done.stdout
+        done = try_follow_ups(tmp_path, "own:some-model", "--yes", "--tries", "1")
+        assert done.returncode == 0, done.stderr[-500:]
+        assert len(ai.asked) == 12
+        assert "Usable replies: 12 of 12" in done.stdout
+        done = try_follow_ups(tmp_path, "own:bad-words", "--yes", "--tries", "1")
+        assert "Usable replies: 0 of 12" in done.stdout
 
 
 def test_bench_reaches_an_own_server_without_a_database(tmp_path: Path) -> None:

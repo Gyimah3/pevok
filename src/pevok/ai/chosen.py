@@ -14,7 +14,7 @@ from pevok.core.config import OwnAISettings, Settings
 from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choices
 from pevok.interviews.conductor import PlanQuestion
-from pevok.interviews.follow_up import Exchange, ModelFollowUps
+from pevok.interviews.follow_up import Exchange, ModelFollowUps, Suggestion
 from pevok.providers.backup import Rest, first_good
 from pevok.providers.chat import (
     PROVIDERS,
@@ -22,7 +22,7 @@ from pevok.providers.chat import (
     cloud_elsewhere,
     company_of,
     is_ready,
-    open_model,
+    open_for_short_replies,
 )
 from pevok.providers.trouble import Trouble, trouble
 
@@ -66,9 +66,11 @@ def own_ai(settings: OwnAISettings) -> OwnAI | None:
     return OwnAI(settings.own_ai_url, key.get_secret_value() if key else "")
 
 
-@lru_cache(maxsize=8)
-def _open(model: str, own: OwnAI | None) -> ModelFollowUps:
-    return ModelFollowUps(open_model(model, own))
+def open_follow_ups(model: str, own: OwnAI | None) -> ModelFollowUps:
+    return ModelFollowUps(open_for_short_replies(model, Suggestion, own))
+
+
+_open = lru_cache(maxsize=8)(open_follow_ups)
 
 
 async def _limit_reached(db: AsyncSession, chosen: Choices) -> bool:
