@@ -8,6 +8,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import uvicorn
+from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from pevok.accounts.accounts import Refused, Side, invite_employer, remove_account
@@ -151,6 +152,7 @@ def main() -> int:
         print(error, file=sys.stderr)
         return NOT_RUN
 
+    load_dotenv(".env")  # The AI libraries read their keys from the environment, not from Settings.
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
     if args.command in ("serve", "worker") and settings.model:
         open_model(settings.model)  # Say now if it cannot work, not during an interview.
