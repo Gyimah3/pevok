@@ -48,7 +48,12 @@ test("watching an interview while it goes on", async ({ page, browser }, info) =
   const card = page.getByRole("article").filter({ hasText: name });
   await expect(card).toContainText("Tell me about a time you made something faster.");
   await expect(card).toContainText("Question 1 of 2");
-  await expect(page.getByText("Our search page took nine")).toHaveCount(0);
+  // The card shows their words as they type, and they can see that someone watches.
+  await expect(card).toContainText("Our search page took nine");
+  await expect(ama.getByText("Someone from Northwind is watching")).toBeVisible();
+  await ama.getByLabel("Your answer").press("End");
+  await ama.getByLabel("Your answer").pressSequentially(" long");
+  await expect(card).toContainText("Our search page took nine long");
   await expect(page.getByText("is invited. Now send them the link").first()).toBeHidden();
   await shot(page, "l2-live");
   await noSidewaysScroll(page);
@@ -57,9 +62,9 @@ test("watching an interview while it goes on", async ({ page, browser }, info) =
   await expect(page.getByText("Ama can see that you are watching")).toBeVisible();
   await expect(ama.getByText("Someone from Northwind is watching")).toBeVisible();
   const theirs = page.getByRole("region", { name: "Their page" });
-  await expect(theirs).toContainText("Our search page took nine");
+  await expect(theirs).toContainText("Our search page took nine long");
   await ama.getByLabel("Your answer").pressSequentially(" seconds to open.");
-  await expect(theirs).toContainText("Our search page took nine seconds to open.");
+  await expect(theirs).toContainText("Our search page took nine long seconds to open.");
   await shot(page, "l3-watch");
   await shot(ama, "l4-sign");
   await noSidewaysScroll(page);
@@ -80,8 +85,14 @@ test("watching an interview while it goes on", async ({ page, browser }, info) =
   // Watching again after a reload, and the sign goes when the watcher leaves.
   await page.reload();
   await expect(theirs).toContainText("Who helped you?");
-  await page.getByRole("link", { name: "Stop Watching" }).click();
+  await page.getByRole("link", { name: "All Interviews" }).click();
+  await expect(card).toContainText("Nothing written yet");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Changes" })
+    .click();
   await expect(ama.getByText("is watching")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Live/ }).click();
   await card.getByRole("link", { name }).click();
   await expect(ama.getByText("Someone from Northwind is watching")).toBeVisible();
   await reply(ama, "A colleague checked my numbers.");

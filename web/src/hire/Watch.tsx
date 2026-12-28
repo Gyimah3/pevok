@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { explain, Refused } from "../api";
 import { Button, Loading, say } from "../feedback";
 import { Icon, Logo, Mark, type IconName } from "../parts";
@@ -6,7 +6,8 @@ import { api, SIGNED_OUT } from "./client";
 import { Clock } from "./Clock";
 import "./live.css";
 import { Link, Problem, useRun } from "./parts";
-import { WatchLine, type Snapshot, type View } from "./watching";
+import { useWatch } from "./useWatch";
+import type { Snapshot, View } from "./watching";
 
 type Panel = "shown" | "answers" | "hint" | "activity";
 const PANELS: [Panel, string, IconName][] = [
@@ -15,24 +16,6 @@ const PANELS: [Panel, string, IconName][] = [
   ["hint", "Hint", "hint"],
   ["activity", "Activity", "clock"],
 ];
-
-const useWatch = (id: string) => {
-  const [line] = useState(() => {
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
-    return new WatchLine(`${scheme}://${location.host}/watch`, id);
-  });
-  useEffect(() => {
-    line.open();
-    addEventListener("offline", line.lost);
-    addEventListener("online", line.open);
-    return () => {
-      removeEventListener("offline", line.lost);
-      removeEventListener("online", line.open);
-      line.close();
-    };
-  }, [line]);
-  return [line, useSyncExternalStore(line.subscribe, line.read)] as const;
-};
 
 export function Watch({ id }: { id: string }) {
   const [line, now] = useWatch(id);
@@ -97,7 +80,7 @@ export function Watch({ id }: { id: string }) {
           ))}
         </div>
         <Link className="stop" href="/hire/live">
-          Stop Watching
+          All Interviews
         </Link>
       </footer>
     </main>

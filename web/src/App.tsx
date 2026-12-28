@@ -27,7 +27,6 @@ function Candidate({
   const api = useMemo(() => candidateApi(interviewKey ?? ""), [interviewKey]);
   const [info, setInfo] = useState<Info | null>(null);
   const [problem, setProblem] = useState<"link" | "server" | null>(interviewKey ? null : "link");
-  const [deleted, setDeleted] = useState(false);
   const [step, setStep] = useState<"welcome" | "ready" | "room" | null>(null);
 
   async function ask(request: Promise<Info>): Promise<boolean> {
@@ -51,12 +50,6 @@ function Candidate({
     onCompany({ name: info.company, logo: info.logo });
   }, [info, onCompany]);
 
-  if (deleted)
-    return (
-      <Notice title="Your answers are deleted">
-        <p>The company can no longer read them here. You can close this page.</p>
-      </Notice>
-    );
   if (problem === "link" || !interviewKey)
     return (
       <Notice title="This link does not work any more">
@@ -120,7 +113,7 @@ function Candidate({
       >
         {info.decision.message && <p className="words">{info.decision.message}</p>}
         <p className="m">A person at {info.company} made this decision.</p>
-        <MyData api={api} onDeleted={() => setDeleted(true)} />
+        <MyData api={api} company={info.company} />
       </Notice>
     );
   if (begun || step === "room")
@@ -130,7 +123,7 @@ function Candidate({
         info={info}
         start={step === "room"}
         onSignIn={reload}
-        myData={<MyData api={api} onDeleted={() => setDeleted(true)} />}
+        myData={<MyData api={api} company={info.company} />}
       />
     );
   return (

@@ -34,10 +34,10 @@ A candidate can ask for a person, or for a new link when theirs has ended. Both 
 
 ## Watching live
 
-**Live** shows the interviews that are going on, if the candidate was told that someone may watch. Press one to watch.
+**Live** shows the interviews that are going on, if the candidate was told that someone may watch. Each card shows the words as they are typed. Press one to see more and to send a hint.
 
 - You see the question, the time left, and the words as the candidate types them. Nothing is recorded.
-- The candidate is told before they agree, and sees "Maya is watching" while you do. They see your first name, or the company's name if you gave none.
+- The candidate is told before they agree, and sees "Maya is watching" while you do. That includes having their card on your screen. They see your first name, or the company's name if you gave none.
 - **Shown** lists what the AI has found in their words. It can miss things, and it is not a score.
 - **Hint** asks the AI to bring something up. It is checked for fairness first. The AI may leave it out when the time is short or the candidate already said it. Three hints is the most for one question.
 - **Changes** lists who watched and who sent a hint.
@@ -55,6 +55,7 @@ There are two kinds.
 Press the three dots beside a candidate, in a list or on their page.
 
 - **Download Copy** saves one candidate as a JSON file: the questions, the answers, the decision and the full record.
+- Candidates cannot delete their answers. They are told to ask you, and in many countries you must then do it.
 - **Delete Candidate** removes all of that at once. Their account goes too, unless they have another interview. It cannot be undone.
 - Candidates can do both themselves once they finish. Their copy leaves out who decided.
 - With `PEVOK_KEEP_DAYS=30`, Pevok deletes each new candidate 30 days after they finish, or after their link ends if they never did. Candidates see this before they start. Changing the setting, here or under **Company Settings, Candidate Data**, does not change what earlier candidates were told.

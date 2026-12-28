@@ -36,7 +36,7 @@ Runs on your own server, with the AI you choose. A person always decides.
 <td width="50%" valign="top"><b>Yours to run</b><br>Your server, your database, your name and logo. Set a backup AI and a monthly limit.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Fair to candidates</b><br>They see what each question is about first. They can ask for a person, or delete their data.</td>
+<td width="50%" valign="top"><b>Fair to candidates</b><br>They see what each question is about first. They can ask for a person, and download their answers.</td>
 <td width="50%" valign="top"><b>Practice for students</b><br>A separate side with ready questions, hints and a clock. No AI, no marks.</td>
 </tr>
 </table>

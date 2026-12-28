@@ -44,6 +44,8 @@
   background: var(--soft);
 }
 .livecard .small > div {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -73,10 +75,17 @@
   margin: 12px 12px 8px;
   font-weight: 600;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 2;
 }
-.livecard .small .m {
-  margin: 0 12px;
+.livecard .small .q {
+  flex: none;
+}
+.livecard .small .typed {
+  flex: 1;
+  overflow: hidden;
+  margin: 0 12px 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .livecard .body {
   padding: 16px 20px 18px;

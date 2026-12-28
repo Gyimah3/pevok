@@ -78,7 +78,6 @@ These take the key in the header `Authorization: Bearer ...`. Each answers with 
 | `POST /api/candidate/account...` | see [candidate accounts](accounts.md) |
 | `POST /api/candidate/person` | asks for a person instead |
 | `POST /api/candidate/export` | gives a copy of the answers, once signed in and finished |
-| `POST /api/candidate/delete` | deletes the interview for good, once signed in |
 
 ## When something is wrong
 

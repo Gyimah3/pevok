@@ -28,13 +28,12 @@ from pevok.core.config import Settings
 from pevok.core.text import Storable
 from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
-from pevok.events.changes import CANDIDATE
 from pevok.interviews.access import agree, ask_for_person, ask_new_link, find_open_interview
 from pevok.interviews.company import choices, logo_for
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.evidence import points
 from pevok.interviews.hiring import record_of
-from pevok.interviews.privacy import copy_for_candidate, delete_interview
+from pevok.interviews.privacy import copy_for_candidate
 
 bearer = HTTPBearer(auto_error=False)
 Token = Annotated[str | None, Cookie(alias=SESSION)]
@@ -171,12 +170,6 @@ def candidate_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> AP
                 # The copy holds every question, so it would show them early.
                 raise refusal(Refused("not_finished"))
             return copy_for_candidate(row, await record_of(db, candidate))
-
-    @routes.post("/delete", status_code=204)
-    async def delete(candidate: Candidate, token: Token = None) -> None:
-        async with sessions.begin() as db:
-            await only_theirs(db, candidate, token)
-            await delete_interview(db, candidate, CANDIDATE)
 
     @routes.post("/account")
     async def create(candidate: Candidate, new: NewAccount, response: Response) -> Info:

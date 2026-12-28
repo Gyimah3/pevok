@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Loading } from "../feedback";
 import { plural } from "../parts";
 import { Clock, Steps } from "./Clock";
 import { useLoad, type LiveCard, type Page } from "./client";
 import "./live.css";
 import { Link, None, Page as Frame, Problem } from "./parts";
+import { useInSight, useWatch } from "./useWatch";
 
 const LOOK_AGAIN = 4_000;
 
@@ -17,7 +18,7 @@ export function Live() {
       title="Live Interviews"
       about={
         count
-          ? `${plural(count, "interview")} ${count === 1 ? "is" : "are"} going on now.`
+          ? `${plural(count, "interview")} ${count === 1 ? "is" : "are"} going on now. Candidates can see that you are watching.`
           : "Interviews that are going on now."
       }
     >
@@ -40,21 +41,29 @@ export function Live() {
 
 function Card({ row, since }: { row: LiveCard; since: number }) {
   const place = `Question ${row.number} of ${row.questions}`;
+  const box = useRef<HTMLElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const [, now] = useWatch(row.id, useInSight(box));
+  const open = now.status === "live" ? now.view?.question : null;
+  const typed = open && now.typing?.turn === open.turn ? now.typing.text : "";
+  useEffect(() => {
+    if (page.current) page.current.scrollTop = page.current.scrollHeight;
+  }, [typed]);
   const clock = <Clock left={row.left} since={since} running={row.running} />;
   return (
-    <article className="card livecard">
+    <article ref={box} className="card livecard">
       <div className="small" aria-hidden="true">
         <div>
           <div className="top">
             <b>{row.company}</b>
             <span>{place}</span>
           </div>
-          <p className="q">{row.question ?? "The next question is on its way"}</p>
+          <p className="q">{open?.text ?? row.question ?? "The next question is on its way"}</p>
           {row.question && row.away === null && (
-            <p className="m">
-              Answering now
-              <i className="caret" />
-            </p>
+            <div className={typed ? "typed" : "typed m"} ref={page}>
+              {typed || (open ? "Nothing written yet" : "Connecting")}
+              {open && <i className="caret" />}
+            </div>
           )}
         </div>
       </div>

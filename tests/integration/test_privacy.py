@@ -77,16 +77,15 @@ async def test_another_interview_keeps_the_account(
         ]
 
 
-async def test_a_candidate_takes_a_copy_and_deletes(
+async def test_a_candidate_takes_a_copy_and_cannot_delete(
     start_server: StartServer, sessions: Sessions
 ) -> None:
     host = await start_server()
     async with employer(host, sessions) as boss:
         interview, key = await boss.invite(await boss.template())
         async with browser(host, key) as sam:
-            for path in ("/export", "/delete"):
-                early = await sam.post(path)
-                assert (early.status_code, early.json()["detail"]) == (403, "sign_in_first")
+            early = await sam.post("/export")
+            assert (early.status_code, early.json()["detail"]) == (403, "sign_in_first")
             await sam.sign_up()
             await answered(sessions, interview)
             decision = {"forward": False, "message": "Not this time."}
@@ -98,11 +97,10 @@ async def test_a_candidate_takes_a_copy_and_deletes(
             assert "record" not in copy
             assert BOSS not in str(copy)
 
-            assert (await sam.post("/delete")).status_code == 204
-            assert (await sam.http.get("/api/candidate")).status_code == 401
-        assert (await boss.get("/interviews"))["rows"] == []
-        latest = (await boss.get("/changes"))["rows"][0]
-        assert (latest["action"], latest["by"]) == ("candidate_deleted", "candidate")
+            # Only the company deletes answers, so they cannot vanish before a person reads them.
+            assert (await sam.post("/delete")).status_code in (404, 405)
+            assert (await sam.http.get("/api/candidate")).status_code == 200
+        assert len((await boss.get("/interviews"))["rows"]) == 1
 
 
 async def test_a_copy_does_not_show_the_questions_early(

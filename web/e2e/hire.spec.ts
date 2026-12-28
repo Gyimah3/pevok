@@ -260,7 +260,7 @@ test("signing in again keeps unsaved words", async ({ page, context }, info) => 
   await page.screenshot({ path: info.outputPath("h8-sign-in.png") });
 });
 
-test("take a copy, delete, and read the change log", async ({ page, browser }, info) => {
+test("take a copy, keep the answers, and read the change log", async ({ page, browser }, info) => {
   const { email } = await employer(page);
   const title = unique("Baker");
   await prepare(page, title);
@@ -276,15 +276,12 @@ test("take a copy, delete, and read the change log", async ({ page, browser }, i
   const saving = other.waitForEvent("download");
   await other.getByRole("button", { name: "Download My Answers" }).click();
   expect(await readFile(await (await saving).path(), "utf8")).toContain("My private words");
-  await other.getByRole("button", { name: "Delete My Answers" }).click();
-  await other.screenshot({ path: info.outputPath("p1-delete.png") });
-  await other.getByRole("button", { name: "Delete for Good" }).click();
-  await expect(other.getByRole("heading", { name: "Your answers are deleted" })).toBeVisible();
-  await other.reload();
-  await expect(other.getByRole("heading", { name: /does not work any more/ })).toBeVisible();
+  await expect(other.getByRole("button", { name: /Delete/ })).toHaveCount(0);
+  await expect(other.getByText("To have your answers deleted, ask")).toBeVisible();
+  await other.screenshot({ path: info.outputPath("p1-submitted.png") });
 
   await page.getByRole("button", { name: "Candidates", exact: true }).click();
-  await expect(page.getByRole("link", { name: new RegExp(ada) })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: new RegExp(ada) })).toBeVisible();
   await page.getByRole("link", { name: new RegExp(bo) }).click();
   const copying = page.waitForEvent("download");
   await more(page, bo, "Download Copy");
@@ -293,9 +290,6 @@ test("take a copy, delete, and read the change log", async ({ page, browser }, i
   await noSidewaysScroll(page);
   await page.getByRole("link", { name: "Changes" }).click();
   await expect(page.getByRole("link", { name: bo }).first()).toBeVisible();
-  await expect(
-    page.getByRole("row", { name: /Deleted a candidate.*The candidate/ }).first(),
-  ).toBeVisible();
   await page.screenshot({ path: info.outputPath("p3-log.png") });
   await noSidewaysScroll(page);
   await page.getByRole("link", { name: bo }).first().click();

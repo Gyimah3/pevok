@@ -58,7 +58,7 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
               {info.keep_days
                 ? `${plural(info.keep_days, "day")} after your interview ends. Then they are deleted.`
                 : `until ${info.company} deletes them.`}{" "}
-              You can download or delete them yourself once you finish.
+              You can download them once you finish. To have them deleted, ask {info.company}.
             </p>
             {/ngrok/.test(location.hostname) && (
               <p>
