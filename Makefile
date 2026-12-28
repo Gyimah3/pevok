@@ -24,7 +24,7 @@ web-check:
 
 e2e: web ## Take real interviews in a real browser
 	PEVOK_DB_PASSWORD=unused docker compose --profile test up -d --wait test-db
-	PEVOK_DATABASE_URL=$(TEST_DB) uv run alembic upgrade head
+	PEVOK_DATABASE_URL=$(TEST_DB) PEVOK_SECRET_KEY=only-for-tests-only-for-tests-only uv run alembic upgrade head
 	PEVOK_TEST_DATABASE_URL=$(TEST_DB) npm --prefix web run e2e
 
 db: ## Start the development database and bring its tables up to date

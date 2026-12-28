@@ -227,7 +227,8 @@ test("signing in again keeps unsaved words", async ({ page, context }, info) => 
   await page.getByLabel("6-digit code").fill(codeFor(key, 1));
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByLabel("Job title")).toHaveValue("Written while signed out");
-  await expect(page.getByText("Saved automatically")).toBeVisible();
+  // It tries again 3 seconds after a failed save, so the usual 5 leave too little for the request.
+  await expect(page.getByText("Saved automatically")).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page.getByLabel("Email")).toBeEditable();
@@ -327,7 +328,7 @@ test("finds an interview, and copies it into a new one", async ({ page }, info) 
   await page.getByRole("link", { name: "Interviews", exact: true }).first().click();
   await page.getByLabel("Search interviews").fill(title.toLowerCase());
   await expect(page.getByRole("link", { name: new RegExp(title) })).toHaveCount(1);
-  await page.getByRole("button", { name: "List" }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
   await page.screenshot({ path: info.outputPath("h7-list.png") });
   await noSidewaysScroll(page);

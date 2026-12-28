@@ -82,10 +82,15 @@ class KeyChange(BaseModel):
 
 
 def private_connection(request: Request) -> bool:
-    origin = request.headers.get("origin")
+    """Whether a key can be typed here without crossing a network unencrypted.
+
+    Browsers always send Origin with a change, and a page cannot alter it. It is the address the
+    person sees, so it stays right behind Docker and proxies, which hide the browser's own address.
+    """
     local = {"localhost", "127.0.0.1", "::1"}
-    if origin and urlsplit(origin).scheme != "https" and urlsplit(origin).hostname not in local:
-        return False
+    if origin := request.headers.get("origin"):
+        seen = urlsplit(origin)
+        return seen.scheme == "https" or seen.hostname in local
     return request.url.scheme == "https" or (
         request.url.hostname in local
         and request.client is not None
