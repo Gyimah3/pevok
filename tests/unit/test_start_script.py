@@ -15,7 +15,7 @@ def start(folder: Path, docker: str) -> subprocess.CompletedProcess[str]:
     pretend.parent.mkdir()
     pretend.write_text(f"#!/bin/sh\n{docker}\n")
     pretend.chmod(0o755)
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - our own script, with a made-up email
         ["/bin/sh", str(folder / "install" / "start.sh"), "you@example.com"],
         env={"PATH": f"{pretend.parent}:/usr/bin:/bin"},
         capture_output=True,
