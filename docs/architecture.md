@@ -5,7 +5,9 @@ browser ──/live──> realtime ──> interviews ──> events ──> da
                       ^                                      │
                       └────────── reads new events ──────────┘
                                                              │
-AI model <── providers    scoring <── benchmark    jobs <────┘
+AI model <── providers <── ai <── jobs <──────────────────────┘
+
+scoring <── benchmark
 ```
 
 **The database is the only source of truth.** The live connection repeats what is saved there and keeps nothing important itself.
@@ -17,7 +19,7 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 | Part | What it does | May use |
 |---|---|---|
 | `core` | settings and secret keys | nothing |
-| `providers` | opens any AI model, from one place | nothing |
+| `providers` | opens any AI model from one place, gives speech its shape, and handles failing providers | nothing |
 | `scoring` | gives an answer a level, with a checked quote | core |
 | `benchmark` | compares an AI model with two people | scoring |
 | `db` | tables and the database connection | core |
@@ -25,16 +27,17 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 | `jobs` | slow work that survives a crash | db |
 | `interviews` | questions, invitations, who may enter, what happens next, and the decision | core, db, events, jobs |
 | `practice` | practice interviews, their questions and saved answers | core, db |
+| `ai` | which AI is asked, what candidates agreed to, and how much was used | core, db, interviews, providers |
 | `accounts` | how candidates, employers and people who practise sign in | core, db |
 | `realtime` | the live connection | accounts, core, db, events, interviews |
-| `api` | puts the web server and worker together | accounts, core, db, events, interviews, jobs, practice, providers, realtime |
-| `cli` | the `pevok` command | accounts, core, db, api, interviews, jobs, benchmark, scoring, providers |
+| `api` | puts the web server and worker together | accounts, ai, core, db, events, interviews, jobs, practice, providers, realtime |
+| `cli` | the `pevok` command | accounts, ai, core, db, api, interviews, jobs, benchmark, scoring, providers |
 
 ## How one answer moves
 
 1. `realtime` receives it and `interviews/run.py` saves it. The clock stops.
 2. `interviews/conductor.py` checks whether there is time for a follow-up.
-3. If there is, a saved job asks the AI for its words. If the AI fails twice, the interview goes on without one.
+3. If there is, a saved job asks the AI for its words: the main one, then the backup. Pevok asks twice at most. If both tries fail, the interview goes on without one. See [connecting an AI](ai.md).
 4. The conductor picks the next question, or ends the interview.
 
 ## The pages
@@ -66,9 +69,9 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 11. An invited candidate keeps the questions they were given. Later edits reach new invitations only.
 12. Deleting a candidate removes every answer. The change log stays, so it never holds a candidate's name, email or words.
 13. A candidate's copy exists only after they finish, because it shows every question.
-14. Answers go only to the AI company the candidate agreed to. If the employer picks another one later, that candidate gets no follow-up questions.
+14. Answers go only to the AI companies the candidate agreed to, the backup included. A company the employer picks later gets nothing from that candidate. If none of the agreed ones is chosen any more, there are no follow-up questions.
 15. Practice is kept in its own tables. No employer page or request can reach it.
 
 ## Not built yet
 
-`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account. Practice has no AI, so it gives no marks.
+`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account. Practice has no AI, so it gives no marks. No real speech provider is included, and Pevok does not speak or listen yet. A coding agent cannot be used as the AI.

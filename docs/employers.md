@@ -34,7 +34,7 @@ A candidate can ask for a person, or for a new link when theirs has ended. Both 
 
 ## Settings
 
-Press your name to open them. **Yours:** name, light or dark, password, phone, backup codes, and signing out other browsers. Changes to signing in ask for your password and a code again. **The company's:** which AI asks follow-ups, how new interviews start, and how long answers are kept.
+Press your name to open them. **Yours:** name, light or dark, password, phone, backup codes, and signing out other browsers. Changes to signing in ask for your password and a code again. **The company's:** which AI asks follow-ups, its backup and monthly limit, how new interviews start, and how long answers are kept. See [connecting an AI](ai.md).
 
 ## Copies, deleting and the change log
 
