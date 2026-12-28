@@ -26,6 +26,9 @@ class CannotOpen(ValueError):
     """It is not set up on this server, so nothing was sent."""
 
 
+NO_MONEY = ("insufficient_quota", "billing_not_active")
+"""What OpenAI calls an account that must pay first."""
+
 HOPELESS = frozenset({Trouble.KEY, Trouble.MODEL, Trouble.MONEY})
 """Asking the same one again gives the same result."""
 
@@ -73,11 +76,13 @@ def _sort_refusal(status: int, details: dict[str, Any]) -> Trouble:
     match status:
         case 402:
             return Trouble.MONEY
-        case 429 if "insufficient_quota" in (details.get("code"), details.get("type")):
+        case _ if details.get("code") in NO_MONEY or details.get("type") in NO_MONEY:
             return Trouble.MONEY
         case 400 if text.startswith("your credit balance is too low"):  # Anthropic
             return Trouble.MONEY
-        case 400 if text.startswith(("api key not valid", "api key expired")):  # Google
+        case 400 if "API_KEY_INVALID" in _reasons(details):  # Google
+            return Trouble.KEY
+        case 400 if text.startswith(("api key not valid", "api key not found", "api key expired")):
             return Trouble.KEY
         case 400 if text.endswith("is not a valid model id"):  # OpenRouter
             return Trouble.MODEL
@@ -117,6 +122,13 @@ def _details(error: BaseException) -> dict[str, Any]:
             inner = found.get("error")
             return inner if isinstance(inner, dict) else found
     return {}
+
+
+def _reasons(details: dict[str, Any]) -> list[Any]:
+    """Google's own codes for what is wrong. It keeps them apart from its words."""
+    found = details.get("details")
+    listed = found if isinstance(found, list) else []
+    return [one.get("reason") for one in listed if isinstance(one, dict)]
 
 
 def _with_causes(error: BaseException) -> Iterator[BaseException]:
