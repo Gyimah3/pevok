@@ -43,6 +43,27 @@ async function inviteSomeone(page: Page, name: string): Promise<string> {
   return "/interview#" + link.split("#")[1];
 }
 
+test("the time bar in the editor is one bar, split by question", async ({ page }) => {
+  await employer(page);
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  for (const text of ["What was slow?", "Who helped you?"]) {
+    await page.getByRole("button", { name: "Add Question" }).click();
+    await page.getByLabel("Question", { exact: true }).fill(text);
+  }
+  const bar = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll(".time > *")];
+    const boxes = parts.map((part) => part.getBoundingClientRect());
+    return {
+      tops: new Set(boxes.map((b) => b.top)).size,
+      heights: new Set(boxes.map((b) => b.height)).size,
+      widest: Math.max(...boxes.slice(1).map((b, n) => b.left - boxes[n]!.right)),
+    };
+  });
+  expect(bar.tops).toBe(1);
+  expect(bar.heights).toBe(1);
+  expect(bar.widest).toBeLessThan(6);
+});
+
 test("from the first question to the decision", async ({ page, browser }, info) => {
   test.setTimeout(60_000);
   const errors: string[] = [];

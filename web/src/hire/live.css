@@ -37,13 +37,13 @@
   outline-offset: -2px;
 }
 /* Their page, made small */
-.small {
+.livecard .small {
   height: 190px;
   padding: 16px 16px 0;
   border-bottom: 1px solid var(--line);
   background: var(--soft);
 }
-.small > div {
+.livecard .small > div {
   height: 100%;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -52,7 +52,7 @@
   background: var(--card);
   font-size: 13px;
 }
-.small .top {
+.livecard .small .top {
   display: flex;
   gap: 12px;
   padding: 8px 12px;
@@ -60,14 +60,14 @@
   color: var(--ink3);
   font-size: 12.5px;
 }
-.small .top b {
+.livecard .small .top b {
   flex: 1;
   overflow: hidden;
   color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.small .q {
+.livecard .small .q {
   display: -webkit-box;
   overflow: hidden;
   margin: 12px 12px 8px;
@@ -75,7 +75,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
 }
-.small .m {
+.livecard .small .m {
   margin: 0 12px;
 }
 .livecard .body {
@@ -202,7 +202,7 @@
   color: var(--ink);
 }
 .tick,
-.time {
+.watch .time {
   font-variant-numeric: tabular-nums;
 }
 .theirs .inner {
@@ -325,11 +325,11 @@
 .watch aside .given small {
   color: inherit;
 }
-.turn {
+.watch .turn {
   display: grid;
   gap: 6px;
 }
-.turn + .turn {
+.watch .turn + .turn {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
@@ -340,14 +340,14 @@
   gap: 16px;
   padding: 14px 24px 16px;
 }
-.time {
+.watch .time {
   color: var(--ink2);
   white-space: nowrap;
 }
-.time b {
+.watch .time b {
   color: var(--ink);
 }
-.time i {
+.watch .time i {
   display: inline-block;
   width: 1px;
   height: 14px;
@@ -405,7 +405,7 @@
   .watch > footer {
     grid-template-columns: 1fr auto;
   }
-  .time {
+  .watch .time {
     display: none;
   }
 }
