@@ -13,6 +13,7 @@ from pevok.ai.credentials import saved, server_key
 from pevok.ai.planning import PlanningTask, Proposal
 from pevok.ai.use import Meter, count, used
 from pevok.core.config import OwnAISettings, Settings
+from pevok.core.keys import fingerprint
 from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choices
 from pevok.interviews.conductor import PlanQuestion
@@ -35,6 +36,7 @@ log = logging.getLogger(__name__)
 
 FOLLOW_UP = "follow_up"
 TEST = "test"
+CHECK_SECONDS = 600
 
 EXAMPLE = PlanQuestion(
     id="example",
@@ -57,6 +59,12 @@ class ProviderView(BaseModel):
     """What to set on the server. The value itself never leaves it."""
     ready: bool
     source: str = "none"
+
+
+class Connections(BaseModel):
+    models: list[str]
+    pending: list[str]
+    problem: str | None = None
 
 
 class AiTestResult(BaseModel):
@@ -94,6 +102,34 @@ class ChosenAI:
         self._settings = settings
         self._own = own_ai(settings)
         self._rest = Rest()
+        # A restart or a different server requires a fresh test.
+        self._verified: dict[str, tuple[str, float]] = {}
+
+    def _credential(self, model: str, keys: dict[str, str]) -> str:
+        provider = model.partition(":")[0]
+        return server_key(self._settings, provider) or keys.get(provider, "")
+
+    async def connections(self, db: AsyncSession, chosen: Choices, draft: Draft) -> Connections:
+        """Checking readiness never makes a billable request."""
+        automatic = draft.preparation is not None and draft.preparation.mode == "run"
+        if not draft.follow_ups or not chosen.models:
+            missing = automatic and draft.follow_ups and not chosen.models
+            return Connections(models=[], pending=[], problem="model_changed" if missing else None)
+        keys = await saved(db, self._settings)
+        result = Connections(models=chosen.models, pending=[])
+        if await _limit_reached(db, chosen):
+            result.problem = "ai_limit"
+        for model in chosen.models:
+            if why := self.why_not(model, keys):
+                result.problem = why
+            tested = self._verified.get(model)
+            if (
+                not tested
+                or time.monotonic() - tested[1] >= CHECK_SECONDS
+                or tested[0] != fingerprint(self._credential(model, keys))
+            ):
+                result.pending.append(model)
+        return result
 
     def providers(self, keys: dict[str, str]) -> list[ProviderView]:
         return [
@@ -179,12 +215,17 @@ class ChosenAI:
         except Refused:
             raise
         except Exception as error:
+            self._verified.pop(expected, None)
             raise Refused(f"ai_{trouble(error).value}") from None
         finally:
             await self._count("planning", expected, meter)
 
     async def check(self, model: str, key: str = "") -> AiTestResult:
         """Asks for one real follow-up, so a good result means interviews will work too."""
+        self._verified.pop(model, None)
+        if not key:
+            async with self._sessions() as db:
+                key = self._credential(model, await saved(db, self._settings))
         await self._check_limit()
         first = await self._measure(model, key)
         if first.ok and self._on_host(model):
@@ -196,6 +237,10 @@ class ChosenAI:
             first.speed = (
                 "fast" if second.seconds <= 3 else "slow" if second.seconds <= 8 else "too_slow"
             )
+        if first.ok:
+            if len(self._verified) >= 64:
+                self._verified.pop(next(iter(self._verified)))
+            self._verified[model] = fingerprint(key), time.monotonic()
         return first
 
     async def _check_limit(self) -> None:
@@ -228,6 +273,7 @@ class ChosenAI:
                     raise CannotOpen("The provider key is missing")
             return await _open(model, self._own, key).suggest(question, exchange, [meter])
         except Exception as error:
+            self._verified.pop(model, None)
             log.warning("AI %s failed: %s", model, trouble(error))
             raise
         finally:

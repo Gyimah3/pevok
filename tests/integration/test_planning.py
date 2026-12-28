@@ -38,6 +38,8 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
     def reply(request):
         body = json.loads(request.body)
         bodies.append(body)
+        if len(bodies) == 3:
+            return reply_from("own", json.dumps({"ask": True, "question": "How?"}), (100, 20))
         if len(bodies) > 1:
             return reply_from(
                 "own", json.dumps({"question": "Which charge would you check first?"}), (100, 20)
@@ -119,8 +121,9 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
             assert draft["questions"][0]["follow_up_about"] == AREAS[0]["probe"]
             assert sum(q["seconds"] for q in draft["questions"]) <= 12 * 60
             assert not approved.json()["missing"]
+            assert (await boss.post("/settings/ai-test", model="own:planner")).json()["ok"]
             await boss.invite(made["id"])
-            assert len(bodies) == 2
+            assert len(bodies) == 3
 
 
 @pytest.mark.parametrize(

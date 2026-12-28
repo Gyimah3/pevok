@@ -151,6 +151,8 @@ export function explain(error: unknown): string {
       return "Open Pevok over HTTPS or on localhost to change keys.";
     case "server_key":
       return "This key is set on the server. Ask the person running Pevok to change it.";
+    case "check_ai":
+      return "The AI connection needs a fresh test before you can make this link.";
     case "no_ai_key":
       return "This server has no key for that AI yet. Use Add Model to connect it.";
     case "ollama_elsewhere":
@@ -162,7 +164,7 @@ export function explain(error: unknown): string {
     case "ai_model":
       return "The provider does not know this model. Check its name.";
     case "ai_money":
-      return "The account at the provider has no credit left. Add some there, then try again.";
+      return "The AI provider reported a billing or credit problem. Check billing and available credit, then test again.";
     case "ai_busy":
       return "The provider is busy or has a fault. Try again in a minute.";
     case "ai_unreachable":

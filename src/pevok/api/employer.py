@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
 from pevok.ai import credentials
-from pevok.ai.chosen import AiTestResult, ChosenAI, LimitReached, ProviderView, own_ai
+from pevok.ai.chosen import AiTestResult, ChosenAI, Connections, LimitReached, ProviderView, own_ai
 from pevok.ai.planning import Proposal
 from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
@@ -557,11 +557,27 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
             finished_at=row.finished_at,
         )
 
+    @routes.get("/templates/{template_id}/connections")
+    async def connections(_: Employer, template_id: UUID) -> Connections:
+        async with database() as db:
+            row = await templates.find_template(db, template_id)
+            return await ai.connections(
+                db, await choices(db, settings), templates.Draft.model_validate(row.draft)
+            )
+
     @routes.post("/templates/{template_id}/invite")
     async def invite(by: Employer, template_id: UUID, given: Invitation) -> Invited:
         open_for = timedelta(days=given.days)
         async with database() as db:
-            keep_days = (await choices(db, settings)).keep_days
+            row = await templates.find_template(db, template_id, lock=True)
+            draft = templates.Draft.model_validate(row.draft)
+            if templates.missing(draft):
+                raise Refused("not_finished")
+            chosen = await choices(db, settings)
+            checks = await ai.connections(db, chosen, draft)
+            if checks.problem or checks.pending:
+                raise Refused(checks.problem or "check_ai")
+            keep_days = chosen.keep_days
             interview_id, key = await hiring.invite(
                 db,
                 template_id,

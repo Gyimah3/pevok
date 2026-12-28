@@ -1,4 +1,4 @@
-import { Api, type Who } from "../api";
+import { Api, Refused, type Who } from "../api";
 import { loader } from "../inside/load";
 
 export interface Me extends Who {
@@ -156,3 +156,16 @@ export const useLoad = loader(api);
 export const YEARS = ["0 to 1 year", "2 to 4 years", "5 years or more"];
 
 export { dayOf, noticeSignOut, SIGNED_OUT, when } from "../inside/load";
+
+interface AiTestResult {
+  ok: boolean;
+  trouble: string | null;
+  seconds: number;
+}
+
+/** Asks for one real follow-up about a made-up answer. */
+export async function checkConnection(model: string): Promise<number> {
+  const found = await api.post<AiTestResult>("/settings/ai-test", { model });
+  if (!found.ok) throw new Refused(`ai_${found.trouble}`, 0);
+  return found.seconds;
+}
