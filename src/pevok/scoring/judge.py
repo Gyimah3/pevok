@@ -6,9 +6,9 @@ from typing import Any
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
+from pevok.core.text import visible
 from pevok.scoring.engine import JudgeError
 from pevok.scoring.models import Answer, Judgement, Question
-from pevok.scoring.text import visible
 
 SYSTEM = """You check one interview answer against one thing the employer looks for.
 

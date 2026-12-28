@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter
 
 
 def _storable(text: str) -> str:
@@ -26,8 +26,20 @@ class Hello(_Message):
     """The last event number the browser already has."""
 
 
+class Start(_Message):
+    """The candidate is ready for the first question."""
+
+    type: Literal["start"]
+
+
 class SendAnswer(_Message):
     type: Literal["answer"]
     message_id: Id
-    question_id: Id
+    turn: int = Field(ge=1, lt=2**31)
+    """The turn of the question event being answered."""
     text: Text
+
+
+FromCandidate: TypeAdapter[Start | SendAnswer] = TypeAdapter(
+    Annotated[Start | SendAnswer, Field(discriminator="type")]
+)

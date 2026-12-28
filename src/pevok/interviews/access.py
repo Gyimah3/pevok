@@ -8,13 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.keys import fingerprint, new_key
 from pevok.db.tables import Interview
+from pevok.interviews.conductor import Plan
 
 
-async def new_interview(db: AsyncSession, open_for: timedelta) -> tuple[UUID, str]:
+async def new_interview(db: AsyncSession, plan: Plan, open_for: timedelta) -> tuple[UUID, str]:
     """Returns the interview and its key. The key cannot be read again later."""
     key = new_key()
     interview = Interview(
-        id=uuid4(), key_fingerprint=fingerprint(key), expires_at=datetime.now(UTC) + open_for
+        id=uuid4(),
+        key_fingerprint=fingerprint(key),
+        plan=plan.model_dump(mode="json"),
+        expires_at=datetime.now(UTC) + open_for,
     )
     db.add(interview)
     await db.flush()

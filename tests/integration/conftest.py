@@ -1,7 +1,8 @@
 import asyncio
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 import pytest_asyncio
@@ -15,6 +16,7 @@ from pevok.api.app import create_app
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Base
+from pevok.interviews.follow_up import FollowUps
 
 ROOT = Path(__file__).parents[2]
 
@@ -39,6 +41,7 @@ def settings(database_url: str) -> Settings:
         allowed_origins=["http://localhost:3000"],
         hello_seconds=0.5,
         poll_seconds=0.2,
+        worker_tasks=2,
     )
 
 
@@ -52,7 +55,8 @@ async def sessions(settings: Settings) -> AsyncIterator[Sessions]:
     await engine.dispose()
 
 
-StartServer = Callable[[], Awaitable[str]]
+class StartServer(Protocol):
+    def __call__(self, follow_ups: FollowUps | None = None) -> Awaitable[str]: ...
 
 
 @pytest_asyncio.fixture
@@ -60,8 +64,10 @@ async def start_server(settings: Settings, sessions: Sessions) -> AsyncIterator[
     """Starts a real server on a free port. Call it twice to get two servers."""
     running: list[tuple[uvicorn.Server, asyncio.Task[None]]] = []
 
-    async def start() -> str:
-        config = uvicorn.Config(create_app(settings), host="127.0.0.1", port=0, log_level="warning")
+    async def start(follow_ups: FollowUps | None = None) -> str:
+        config = uvicorn.Config(
+            create_app(settings, follow_ups), host="127.0.0.1", port=0, log_level="warning"
+        )
         server = uvicorn.Server(config)
         task = asyncio.create_task(server.serve())
         running.append((server, task))

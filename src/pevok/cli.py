@@ -10,7 +10,7 @@ from pathlib import Path
 import uvicorn
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from pevok.api.app import create_app
+from pevok.api.app import create_app, open_follow_ups, run_jobs
 from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
 from pevok.benchmark.run import Verdict, benchmark, calls_needed
@@ -18,6 +18,7 @@ from pevok.benchmark.sheet import add_scores, write_sheet
 from pevok.core.config import Settings
 from pevok.db.engine import make_engine
 from pevok.interviews.access import new_interview
+from pevok.interviews.conductor import Plan
 from pevok.providers.chat import open_model
 from pevok.scoring.engine import VOTES, ScoringFailed
 from pevok.scoring.judge import ModelJudge
@@ -27,10 +28,19 @@ NOT_RUN = 3
 EXIT = {Verdict.PASS: 0, Verdict.STOP: 1, Verdict.NOT_ENOUGH: 2}
 
 
-async def _new_interview(settings: Settings, hours: float) -> None:
+async def _work(settings: Settings, tasks: int) -> None:
+    engine = make_engine(settings.database_url)
+    try:
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        await run_jobs(sessions, open_follow_ups(settings), tasks)
+    finally:
+        await engine.dispose()
+
+
+async def _new_interview(settings: Settings, plan: Plan, hours: float) -> None:
     engine = make_engine(settings.database_url)
     async with async_sessionmaker(engine).begin() as db:
-        interview_id, key = await new_interview(db, timedelta(hours=hours))
+        interview_id, key = await new_interview(db, plan, timedelta(hours=hours))
     await engine.dispose()
     print(f"interview {interview_id}\nkey       {key}")
 
@@ -70,8 +80,11 @@ def main() -> int:
     serve = commands.add_parser("serve", help="start the web server")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8700)
-    new = commands.add_parser("new-interview", help="make an empty interview to develop with")
+    new = commands.add_parser("new-interview", help="make one interview and its secret key")
+    new.add_argument("plan", type=Path, help="the questions, like data/sample-interview.json")
     new.add_argument("--hours", type=float, default=24)
+    work = commands.add_parser("worker", help="run only the saved jobs, on another machine")
+    work.add_argument("--tasks", type=int, default=8)
     sheet = commands.add_parser("sheet", help="make a spreadsheet for one person to score")
     sheet.add_argument("data", type=Path)
     sheet.add_argument("out", type=Path)
@@ -104,8 +117,14 @@ def main() -> int:
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
     if args.command == "serve":
         uvicorn.run(
-            create_app(settings), host=args.host, port=args.port, ws_max_size=MAX_MESSAGE_BYTES
+            create_app(settings, open_follow_ups(settings)),
+            host=args.host,
+            port=args.port,
+            ws_max_size=MAX_MESSAGE_BYTES,
         )
+    elif args.command == "worker":
+        asyncio.run(_work(settings, args.tasks))
     else:
-        asyncio.run(_new_interview(settings, args.hours))
+        plan = Plan.model_validate_json(args.plan.read_text(encoding="utf-8"))
+        asyncio.run(_new_interview(settings, plan, args.hours))
     return 0

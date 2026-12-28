@@ -13,16 +13,25 @@ Connect to `/live`. Every message is JSON.
 **2. The server answers, then sends events in order.**
 
 ```json
-{"type": "ready", "after": 0}
-{"type": "event", "seq": 1, "kind": "answer", "data": {}, "at": "2026-12-28T12:00:00+00:00"}
+{"type": "ready", "after": 0, "now": "2026-12-28T12:00:00+00:00"}
+{"type": "event", "seq": 1, "kind": "question", "at": "...",
+ "data": {"turn": 1, "question_id": "bug", "text": "...", "follow_up": false, "seconds": 240}}
 ```
 
 Event numbers can skip: some events are only for the employer.
 
-**3. The browser sends an answer** with its own new `message_id`.
+The kinds are `question`, `answer`, `time_up` and `finished`. To show the time left, compare the question's `at` with the server's `now`, not with the clock on the candidate's device.
+
+**3. The browser starts** when the candidate is ready. Sending it again is harmless.
 
 ```json
-{"type": "answer", "message_id": "...", "question_id": "...", "text": "..."}
+{"type": "start"}
+```
+
+**4. The browser sends an answer** with its own new `message_id` and the `turn` of the question.
+
+```json
+{"type": "answer", "message_id": "...", "turn": 1, "text": "..."}
 {"type": "saved", "message_id": "...", "seq": 2}
 ```
 
@@ -34,6 +43,8 @@ Until `saved` arrives, keep the answer and send it again with the **same** `mess
 |---|---|
 | `bad_message` | The message was not understood. Nothing was saved. |
 | `message_id_reused` | That id was already used for different words. |
+| `not_this_question` | That question is no longer open. |
+| `time_up` | The answer came more than 5 seconds after the time ran out. |
 | `interview_closed` | The interview is over. |
 
 | Close code | Meaning | Reconnect? |

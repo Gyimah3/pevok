@@ -6,7 +6,7 @@ Each phase needs a yes from the project owner before it starts.
 |---|---|---|
 | Foundation | database, live connection, saved jobs, checks | built |
 | 0 | prove the scoring against two trained people | tool built, waiting for real interviews and two people |
-| 1 | text interviews from start to finish | not started |
+| 1 | text interviews from start to finish | running an interview is built; accounts, employer side and pages are not |
 | 2 | code tests and student practice | not started |
 | 3 | voice | not started |
 | 4 | outside AI agents and meeting tools | not started |

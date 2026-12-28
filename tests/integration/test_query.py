@@ -36,6 +36,7 @@ async def ten(sessions: Sessions) -> Sessions:
         for n in range(10):
             row = Interview(
                 key_fingerprint=f"k{n}",
+                plan={},
                 last_seq=n,
                 expires_at=START,
                 created_at=START + timedelta(days=n // 2),
@@ -47,6 +48,7 @@ async def ten(sessions: Sessions) -> Sessions:
                     AnswerMessage(
                         interview_id=row.id,
                         message_id=f"m{m}",
+                        turn=m,
                         question_id=f"q{m}",
                         text=f"100% of {n}",
                         seq=m,
@@ -197,7 +199,7 @@ async def test_a_new_row_does_not_shift_the_next_page(ten: Sessions) -> None:
     newest = Q.order_by("-created_at")
     async with ten.begin() as db:
         first = await newest.page(db, size=4)
-        db.add(Interview(key_fingerprint="new", expires_at=START))
+        db.add(Interview(key_fingerprint="new", plan={}, expires_at=START))
         await db.flush()
         second = await newest.page(db, size=6, after=first.next)
     assert len({r.id for r in [*first.rows, *second.rows]}) == 10

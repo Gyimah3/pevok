@@ -39,6 +39,10 @@ class Interview(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     key_fingerprint: Mapped[str] = mapped_column(unique=True)
+    plan: Mapped[dict[str, Any]]
+    """The questions as they were when the candidate was invited."""
+    progress: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    """Where the interview is now. Only `interviews/run.py` changes it."""
     last_seq: Mapped[int] = mapped_column(default=0)
     expires_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -73,6 +77,7 @@ class AnswerMessage(Base):
         ForeignKey("interview.id", ondelete="CASCADE"), primary_key=True
     )
     message_id: Mapped[str] = mapped_column(primary_key=True)
+    turn: Mapped[int]
     question_id: Mapped[str]
     text: Mapped[str]
     seq: Mapped[int]

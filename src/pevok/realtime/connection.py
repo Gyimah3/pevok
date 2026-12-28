@@ -7,6 +7,7 @@ connection, a slow phone or a restarted server cannot lose one.
 import asyncio
 import contextlib
 import logging
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -17,8 +18,8 @@ from pevok.core.config import Settings
 from pevok.db.engine import Sessions
 from pevok.events.log import read_after
 from pevok.interviews.access import find_open_interview
-from pevok.interviews.answers import AnswerRefused, submit_answer
-from pevok.realtime.messages import Hello, SendAnswer
+from pevok.interviews.run import Refused, begin, submit_answer
+from pevok.realtime.messages import FromCandidate, Hello, Start
 from pevok.realtime.wake import Wake
 
 log = logging.getLogger(__name__)
@@ -64,10 +65,12 @@ class Connection:
             await self._ws.close(WRONG_KEY)
             return
 
-        await self._send({"type": "ready", "after": hello.after})
+        await self._send(
+            {"type": "ready", "after": hello.after, "now": datetime.now(UTC).isoformat()}
+        )
         tasks = [
             asyncio.create_task(self._send_events(interview_id, hello.after)),
-            asyncio.create_task(self._take_answers(interview_id)),
+            asyncio.create_task(self._listen(interview_id)),
         ]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -100,25 +103,29 @@ class Connection:
                     with contextlib.suppress(TimeoutError):
                         await asyncio.wait_for(bell.wait(), self._settings.poll_seconds)
 
-    async def _take_answers(self, interview_id: UUID) -> None:
+    async def _listen(self, interview_id: UUID) -> None:
         while True:
             try:
-                answer = SendAnswer.model_validate_json(await self._receive())
+                message = FromCandidate.validate_json(await self._receive())
             except ValidationError:
                 await self._send({"type": "error", "code": "bad_message"})
                 continue
+            if isinstance(message, Start):
+                async with self._sessions.begin() as db:
+                    await begin(db, interview_id)
+                self._wake.ring(interview_id)
+                continue
+            about = {"message_id": message.message_id}
             try:
                 async with self._sessions.begin() as db:
                     seq = await submit_answer(
-                        db, interview_id, answer.message_id, answer.question_id, answer.text
+                        db, interview_id, message.message_id, message.turn, message.text
                     )
-            except AnswerRefused as refused:
-                await self._send(
-                    {"type": "error", "code": refused.code, "message_id": answer.message_id}
-                )
+            except Refused as refused:
+                await self._send({"type": "error", "code": refused.code, **about})
                 continue
             # The transaction is committed here, so "saved" is always true.
-            await self._send({"type": "saved", "message_id": answer.message_id, "seq": seq})
+            await self._send({"type": "saved", "seq": seq, **about})
             self._wake.ring(interview_id)
 
     async def _receive(self) -> str | bytes:

@@ -1,0 +1,24 @@
+{
+  "seconds": 900,
+  "questions": [
+    {
+      "id": "bug",
+      "text": "Tell me about a hard bug you fixed.",
+      "looking_for": "How they narrowed down the cause",
+      "seconds": 240
+    },
+    {
+      "id": "team",
+      "text": "Tell me about a disagreement at work.",
+      "looking_for": "How they worked towards a decision with the other person",
+      "seconds": 240,
+      "required": false
+    },
+    {
+      "id": "late",
+      "text": "Tell me about a deadline you nearly missed.",
+      "looking_for": "What they did early to protect the deadline",
+      "seconds": 240
+    }
+  ]
+}

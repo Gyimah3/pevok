@@ -4,8 +4,8 @@ import unicodedata
 from collections import Counter
 from typing import Protocol
 
+from pevok.core.text import visible
 from pevok.scoring.models import Answer, Judgement, Level, Question, Score
-from pevok.scoring.text import visible
 
 VOTES = 3
 MIN_QUOTE_WORDS = 3
