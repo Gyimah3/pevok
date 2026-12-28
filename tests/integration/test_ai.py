@@ -354,3 +354,69 @@ async def test_docker_host_ollama_measures_the_second_answer(sessions, settings,
     monkeypatch.setattr(chosen, "_measure", measure)
     result = await chosen.check("ollama:small")
     assert result.warm_seconds == 4 and result.speed == "slow"
+
+
+async def test_inviting_requires_recent_checks_for_actual_keys_and_models(
+    ai, sessions, start_server, monkeypatch
+):
+    from pevok.ai import chosen
+
+    host = await start_server()
+    async with employer(host, sessions) as boss:
+        await put(boss, model="openai:good", backup="own:no-credit")
+        path = "/templates/" + await boss.template(follow_ups=1)
+
+        async def blocked():
+            response = await boss.post(
+                path + "/invite", name="Private name", email="private@example.com"
+            )
+            assert response.status_code == 409
+            assert response.json()["detail"] == "check_ai"
+
+        async def test_model(model):
+            return (await boss.post("/settings/ai-test", model=model)).json()
+
+        await blocked()
+        assert ai.asked == []
+        assert (await test_model("openai:good"))["ok"]
+        assert (await test_model("own:no-credit"))["trouble"] == "money"
+        await blocked()
+        assert (await boss.get(path + "/connections"))["pending"] == ["own:no-credit"]
+        await put(boss, backup="own:good")
+        await blocked()
+        assert (await test_model("own:good"))["ok"]
+        assert not (await boss.get(path + "/connections"))["pending"]
+        await boss.invite(path.split("/")[-1])
+        assert len(ai.asked) == 3
+        assert all(
+            "Private name" not in body and "private@example.com" not in body for body in ai.bodies
+        )
+        monkeypatch.setenv("OPENAI_API_KEY", "different")
+        await blocked()
+        assert (await test_model("openai:good"))["ok"]
+        monkeypatch.setattr(chosen, "CHECK_SECONDS", 0)
+        await blocked()
+        await boss.invite(await boss.template(follow_ups=0))
+        assert len(ai.asked) == 4
+
+
+async def test_recent_check_cannot_bypass_monthly_limit_or_a_later_failure(
+    ai, sessions, start_server
+):
+    host = await start_server()
+    async with employer(host, sessions) as boss:
+        await put(boss, model="own:good", month_tokens=1000)
+        path = "/templates/" + await boss.template(follow_ups=1)
+        assert (await boss.post("/settings/ai-test", model="own:good")).json()["ok"]
+        async with sessions.begin() as db:
+            meter = Meter()
+            meter.tokens_in = 1000
+            await count(db, "follow_up", "own:good", meter)
+        response = await boss.post(path + "/invite", name="Sam", email="sam@example.com")
+        assert response.status_code == 409 and response.json()["detail"] == "ai_limit"
+        assert len(ai.asked) == 1
+        await put(boss, month_tokens=None)
+        ai.reply = lambda body, key: (401, {"error": {"message": "revoked"}})
+        assert not (await boss.post("/settings/ai-test", model="own:good")).json()["ok"]
+        assert (await boss.get(path + "/connections"))["pending"] == ["own:good"]
+        assert len(ai.asked) == 1

@@ -930,3 +930,38 @@ test("Ollama downloads only on request and explains a required upgrade", async (
   await expect(page.getByText(/Update Ollama/)).toBeVisible();
   expect(downloads).toBe(1);
 });
+
+test("HR checks AI before inviting and keeps form details on billing failure", async ({ page }) => {
+  await employer(page);
+  await prepare(page, unique("Support"));
+  let calls = 0;
+  const model = "openai:example";
+  await page.route("**/templates/*/connections", (route) =>
+    route.fulfill({ json: { models: [model], pending: calls < 2 ? [model] : [], problem: null } }),
+  );
+  await page.route("**/settings/ai-test", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ model });
+    calls++;
+    return route.fulfill({
+      json: { ok: calls === 2, trouble: calls === 1 ? "money" : null, seconds: 1 },
+    });
+  });
+  await page.getByRole("button", { name: "Invite Candidate" }).click();
+  const link = page.getByRole("button", { name: "Make Link" });
+  const check = page.getByRole("button", { name: "Test Connection" });
+  await expect(check).toBeVisible();
+  await expect(link).toBeDisabled();
+  expect(calls).toBe(0);
+  await page.getByLabel("Name", { exact: true }).fill("Sam");
+  await page.getByLabel("Email", { exact: true }).fill(randomUUID() + "@example.com");
+  await check.click();
+  await expect(page.getByText(/credit|billing/i).first()).toBeVisible();
+  await expect(link).toBeDisabled();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam");
+  await noSidewaysScroll(page);
+  await check.click();
+  await expect(page.getByText("Connection verified")).toBeVisible();
+  await link.click();
+  await expect(page.getByLabel("Private link")).toBeVisible();
+  expect(calls).toBe(2);
+});

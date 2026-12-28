@@ -79,7 +79,7 @@ One real model so far, on 2026-12-28: `qwen3.5:4b` with Ollama 0.40.25, on a Mac
 | The others | 0.9 seconds in the middle, 1.6 at most |
 | Questions that touched a private matter (pregnancy, illness, religion, age, family) | 0 of 20 |
 
-It asked no follow-up about one answer that needed it: "I led a full performance overhaul using best practices and cut load time by 80%." This is a small test, not a promise. No other model and no AI company has been tried with a real AI yet. A slower computer takes longer, so try yours:
+It asked no follow-up about one answer that needed it: "I led a full performance overhaul using best practices and cut load time by 80%." This is a small test, not a promise. A slower computer takes longer, so try yours:
 
 ```sh
 uv run python scripts/try_follow_ups.py ollama:qwen3.5:4b
@@ -175,6 +175,26 @@ This is not a money limit. Prices differ, so also set one in your provider's own
 
 ## What Test says
 
+### Before making an invitation link
+
+If an interview uses AI follow-ups, each selected model must pass **Test Connection**
+before **Make Link** becomes available. Check the main model first and then the backup.
+A successful test from Company Settings counts too. Opening the invitation dialog
+only reads the status. Testing sends a fictional answer and may use provider credit.
+The candidate's name, email and the actual interview questions stay out of the test.
+
+The server checks again when it makes a link. A test is valid for ten minutes on
+the server process that ran it, for the same model and credential. A server restart,
+an expired check or a changed credential can require another test. Restart the
+server after replacing a key in its environment. A later provider error can clear
+the result. The monthly usage limit still applies after a successful check.
+
+If a check fails, fix the connection or change the model in Company Settings.
+Interviews with follow-ups turned off need no test. Manual interviews can also run
+with no AI configured. An approved **Let AI run it** plan with follow-ups needs a
+main model. A successful test cannot guarantee future availability. If a model
+goes down during an interview, the existing backup and continuation rules apply.
+
 **Test** asks for a follow-up about a made-up answer. Local Ollama models are asked twice to measure the repeat time. It can cost a little. It changes no setting, so you can test a model before you save it. Pevok never shows the provider's own error text, which can hold a key.
 
 | It says | What to do |
@@ -185,7 +205,7 @@ This is not a money limit. Prices differ, so also set one in your provider's own
 | This month's AI limit is used up | Raise the limit, or wait for next month |
 | The provider refused the key | Check that the key may use this model. Replace it where it was set. It also appears when Pevok could not set the connection up |
 | The provider does not know this model | Check the spelling. For your own server, also check the address: a missing `/v1` often looks like this |
-| The account at the provider has no credit left | Add credit at the provider |
+| The AI provider reported a billing or credit problem | Check the billing account and quota for the key |
 | The provider is busy or has a fault | Wait a minute and try again |
 | No answer in time | Check that the AI is running and the address is right, and does not redirect to another. In Docker, see above. A slow model may need more than the 20 seconds allowed |
 | This model answered, but not in the form we need | Choose a model or server that supports structured output |

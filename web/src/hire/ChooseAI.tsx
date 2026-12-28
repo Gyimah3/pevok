@@ -1,22 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { explain, Refused } from "../api";
+import { explain } from "../api";
 import { Button, say, Spinner } from "../feedback";
 import { forgetIfUnchanged, isKept, useKept } from "../inside/drafts";
 import { Group, Line } from "../inside/settings";
 import { Icon, plural } from "../parts";
-import { api, noticeSignOut, type Save, type Settings as Chosen } from "./client";
+import { checkConnection, noticeSignOut, type Save, type Settings as Chosen } from "./client";
 import { Dialog, Do, Problem, useRun } from "./parts";
 
 interface Props {
   chosen: Chosen;
   save: Save;
   reload: () => Promise<unknown>;
-}
-
-interface AiTestResult {
-  ok: boolean;
-  trouble: string | null;
-  seconds: number;
 }
 
 const SLOTS = {
@@ -38,13 +32,6 @@ const SLOTS = {
 } as const;
 type Slot = keyof typeof SLOTS;
 
-/** Asks for one real follow-up about a made-up answer. */
-async function check(model: string): Promise<number> {
-  const found = await api.post<AiTestResult>("/settings/ai-test", { model });
-  if (!found.ok) throw new Refused(`ai_${found.trouble}`, 0);
-  return found.seconds;
-}
-
 /**
  * One test at a time for each AI. It can take 20 seconds, so what it says names the model, and
  * it says nothing once another test has begun or that model was given up.
@@ -64,7 +51,7 @@ function useTest(name: string, reload: Props["reload"]) {
       say(`${name}, ${split(model)[1]}: ${words}`, bad);
     };
     try {
-      const seconds = await check(model).catch(noticeSignOut);
+      const seconds = await checkConnection(model).catch(noticeSignOut);
       finish(`It works. It wrote a follow-up in ${plural(seconds, "second")}`);
     } catch (error) {
       finish(explain(error), true);
