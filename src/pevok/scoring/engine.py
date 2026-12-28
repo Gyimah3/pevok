@@ -64,16 +64,18 @@ def score_answer(judge: Judge, question: Question, answer: Answer) -> Score:
         return Score(question_id=question.id, level=Level.NO_PROOF)
 
     votes: list[tuple[Level, Judgement]] = []
+    problem: Exception | None = None
     for _ in range(VOTES):
         try:
             vote = judge.judge(question, answer)
-        except (JudgeError, TimeoutError):
+        except (JudgeError, TimeoutError) as error:
+            problem = error
             continue
         votes.append((_checked(vote, answer.turns), vote))
 
     failed = VOTES - len(votes)
     if len(votes) < 2:
-        raise ScoringFailed(f"{failed} of {VOTES} votes failed for {question.id}")
+        raise ScoringFailed(f"{failed} of {VOTES} votes failed for {question.id}") from problem
 
     levels = [level for level, _ in votes]
     level, count = Counter(levels).most_common(1)[0]

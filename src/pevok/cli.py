@@ -1,16 +1,30 @@
 import argparse
 import asyncio
-from datetime import timedelta
+import hashlib
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from importlib.metadata import version
+from pathlib import Path
 
 import uvicorn
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from pevok.api.app import create_app
+from pevok.benchmark.data import load_items, save_items
+from pevok.benchmark.report import describe
+from pevok.benchmark.run import Verdict, benchmark, calls_needed
+from pevok.benchmark.sheet import add_scores, write_sheet
 from pevok.core.config import Settings
 from pevok.db.engine import make_engine
 from pevok.interviews.access import new_interview
+from pevok.providers.chat import open_model
+from pevok.scoring.engine import VOTES, ScoringFailed
+from pevok.scoring.judge import ModelJudge
 
 MAX_MESSAGE_BYTES = 256 * 1024
+NOT_RUN = 3
+EXIT = {Verdict.PASS: 0, Verdict.STOP: 1, Verdict.NOT_ENOUGH: 2}
 
 
 async def _new_interview(settings: Settings, hours: float) -> None:
@@ -21,7 +35,36 @@ async def _new_interview(settings: Settings, hours: float) -> None:
     print(f"interview {interview_id}\nkey       {key}")
 
 
-def main() -> None:
+def _bench(args: argparse.Namespace) -> int:
+    items = load_items(args.data)
+    calls = calls_needed(items, args.repeats)
+    print(f"{len(items)} answers x {args.repeats} repeats x {VOTES} opinions = {calls} calls")
+    print(f"Model: {args.model}")
+    if not args.yes:
+        print("Nothing was sent. The candidates' words go to this model, and it may cost money.")
+        print("Add --yes to go ahead.")
+        return NOT_RUN
+    try:
+        result = benchmark(ModelJudge(open_model(args.model)), items, args.repeats)
+    except ScoringFailed as error:
+        print(f"The model could not score the first answer, so the run stopped.\n{error.__cause__}")
+        return NOT_RUN
+    report = {
+        "model": args.model,
+        "pevok": version("pevok"),
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "data_sha256": hashlib.sha256(args.data.read_bytes()).hexdigest(),
+        "repeats": args.repeats,
+        **result.model_dump(mode="json"),
+    }
+    print(describe(result))
+    if args.out:
+        args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Saved to {args.out}")
+    return EXIT[result.verdict]
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(prog="pevok")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="start the web server")
@@ -29,7 +72,34 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8700)
     new = commands.add_parser("new-interview", help="make an empty interview to develop with")
     new.add_argument("--hours", type=float, default=24)
+    sheet = commands.add_parser("sheet", help="make a spreadsheet for one person to score")
+    sheet.add_argument("data", type=Path)
+    sheet.add_argument("out", type=Path)
+    add = commands.add_parser("add-scores", help="add one person's filled spreadsheet to the data")
+    add.add_argument("data", type=Path)
+    add.add_argument("person", help="a made-up name, such as person1")
+    add.add_argument("sheet", type=Path)
+    bench = commands.add_parser("bench", help="compare an AI model with two people")
+    bench.add_argument("data", type=Path)
+    bench.add_argument("--model", required=True, help="provider:model")
+    bench.add_argument("--repeats", type=int, default=5)
+    bench.add_argument("--out", type=Path, help="save the full result here")
+    bench.add_argument("--yes", action="store_true", help="really send the answers to the model")
     args = parser.parse_args()
+
+    try:
+        match args.command:
+            case "bench":
+                return _bench(args)
+            case "sheet":
+                write_sheet(load_items(args.data), args.out)
+                return 0
+            case "add-scores":
+                save_items(add_scores(load_items(args.data), args.person, args.sheet), args.data)
+                return 0
+    except (ValueError, OSError) as error:
+        print(error, file=sys.stderr)
+        return NOT_RUN
 
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
     if args.command == "serve":
@@ -38,3 +108,4 @@ def main() -> None:
         )
     else:
         asyncio.run(_new_interview(settings, args.hours))
+    return 0

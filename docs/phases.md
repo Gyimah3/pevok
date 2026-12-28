@@ -5,7 +5,7 @@ Each phase needs a yes from the project owner before it starts.
 | Phase | What | State |
 |---|---|---|
 | Foundation | database, live connection, saved jobs, checks | built |
-| 0 | prove the scoring against two trained people | scoring built, benchmark not built |
+| 0 | prove the scoring against two trained people | tool built, waiting for real interviews and two people |
 | 1 | text interviews from start to finish | not started |
 | 2 | code tests and student practice | not started |
 | 3 | voice | not started |

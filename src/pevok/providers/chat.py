@@ -9,4 +9,7 @@ def open_model(name: str) -> BaseChatModel:
     provider, _, model = name.partition(":")
     if not provider or not model:
         raise ValueError(f"Write the model as provider:model, not {name!r}")
-    return init_chat_model(name)
+    try:
+        return init_chat_model(name)
+    except Exception as error:  # Every provider raises its own error types.
+        raise ValueError(f"Could not open {name}: {error}") from error

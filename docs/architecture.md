@@ -5,7 +5,7 @@ browser ──/live──> realtime ──> interviews ──> events ──> da
                       ^                                      │
                       └────────── reads new events ──────────┘
                                                              │
-AI model <── providers <── scoring          jobs <───────────┘
+AI model <── providers    scoring <── benchmark    jobs <────┘
 ```
 
 **The database is the only source of truth.** The live connection repeats what is saved there and keeps nothing important itself.
@@ -18,14 +18,15 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 |---|---|---|
 | `core` | settings and secret keys | nothing |
 | `providers` | opens any AI model, from one place | nothing |
-| `scoring` | gives an answer a level, with a checked quote | providers |
+| `scoring` | gives an answer a level, with a checked quote | nothing |
+| `benchmark` | compares an AI model with two people | scoring |
 | `db` | tables and the database connection | core |
 | `events` | the ordered record of an interview | db |
 | `jobs` | slow work that survives a crash | db |
 | `interviews` | who may enter, and saving answers once | core, db, events |
 | `realtime` | the live connection | core, db, events, interviews |
 | `api` | puts the web server together | core, db, realtime |
-| `cli` | the `pevok` command | core, db, api, interviews |
+| `cli` | the `pevok` command | core, db, api, interviews, benchmark, scoring, providers |
 
 ## Rules that must stay true
 

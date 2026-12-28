@@ -8,14 +8,15 @@ ROOT = Path(__file__).parents[2] / "src" / "pevok"
 MAY_USE: dict[str, set[str]] = {
     "core": set(),
     "providers": set(),
-    "scoring": {"providers"},
+    "scoring": set(),
+    "benchmark": {"scoring"},
     "db": {"core"},
     "events": {"db"},
     "jobs": {"db"},
     "interviews": {"core", "db", "events"},
     "realtime": {"core", "db", "events", "interviews"},
     "api": {"core", "db", "realtime"},
-    "cli": {"core", "db", "api", "interviews"},
+    "cli": {"core", "db", "api", "interviews", "benchmark", "scoring", "providers"},
 }
 
 
