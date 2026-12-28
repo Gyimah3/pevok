@@ -265,7 +265,10 @@ function SignIn<W extends Who>({ api, who, above, lost, other, onChange }: Props
         <>
           {other}
           <details>
-            <summary>Cannot sign in?</summary>
+            <summary className="sign-in-help">
+              Cannot sign in?
+              <Icon name="chevron" />
+            </summary>
             <p>
               Lost your phone? Use one of your backup codes. Lost your password, or the codes too?{" "}
               {lost}

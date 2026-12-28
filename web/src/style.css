@@ -864,6 +864,14 @@ summary {
   font-weight: 500;
   list-style: none;
 }
+.sign-in-help {
+  color: var(--vio);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.sign-in-help:hover {
+  text-decoration-thickness: 2px;
+}
 summary::-webkit-details-marker {
   display: none;
 }
