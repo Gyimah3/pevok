@@ -77,10 +77,13 @@ export function useCandidates({
         run: () => setAsking({ what: "delete", c }),
       },
     ];
-    const canEnd = c.state === "invited" && !c.link_ended;
-    return all.filter(
-      ({ name }) => !(name === "Open" && inside) && !(name === "End Link" && !canEnd),
-    );
+    const useless = [
+      inside && "Open",
+      // Nothing is left to do with a link until someone decides.
+      c.state === "review" && "Make New Link",
+      (c.state !== "invited" || c.link_ended) && "End Link",
+    ];
+    return all.filter(({ name }) => !useless.includes(name));
   };
   const dialogs = (
     <>
