@@ -18,7 +18,25 @@ export interface DraftQuestion {
   required: boolean;
 }
 
+export interface Area {
+  area: string;
+  why: string;
+  question: string;
+  evidence: string;
+  probe: string;
+}
+export interface Preparation {
+  mode: "run" | "help";
+  field: string;
+  description: string;
+  priorities: string;
+  seniority: "junior" | "intermediate" | "senior";
+  tone: "friendly" | "direct" | "formal";
+  areas: Area[];
+}
+
 export interface Draft {
+  preparation?: Preparation | null;
   title: string;
   company: string;
   minutes: number;

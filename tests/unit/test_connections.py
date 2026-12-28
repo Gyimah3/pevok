@@ -6,7 +6,6 @@ from the environment. Candidates' words may go only where our own code sends the
 
 import json
 from collections.abc import Iterator
-from typing import Any
 
 import langsmith
 import pytest
@@ -22,7 +21,7 @@ from pevok.providers.trouble import Trouble, trouble
 from pevok.scoring.engine import JudgeError
 from pevok.scoring.judge import ModelJudge
 from pevok.scoring.models import Answer, Question
-from tests.local_server import Reply, Request, serve
+from tests.local_server import Reply, Request, reply_from, serve
 
 QUESTION = PlanQuestion(id="a", text="Tell me.", looking_for="proof", seconds=60)
 WORDS = "I fixed the billing system"
@@ -172,60 +171,6 @@ async def test_no_copy_goes_to_langsmith(
     assert all(WORDS in request.body for request in company.asked)
 
 
-def reply_from(provider: str, words: str, tokens: tuple[int, int], cut: bool = False) -> Reply:
-    """A reply in the form that provider uses."""
-    into, out = tokens
-    message = {"role": "assistant", "content": words}
-    body: dict[str, Any]
-    match provider:
-        case "anthropic":
-            body = {
-                "id": "1",
-                "type": "message",
-                "role": "assistant",
-                "model": "m",
-                "content": [{"type": "text", "text": words}],
-                "stop_reason": "max_tokens" if cut else "end_turn",
-                "usage": {"input_tokens": into, "output_tokens": out},
-            }
-        case "google_genai":
-            said = {"role": "model", "parts": [{"text": words}]}
-            body = {
-                "candidates": [{"content": said, "finishReason": "MAX_TOKENS" if cut else "STOP"}],
-                "usageMetadata": {
-                    "promptTokenCount": into,
-                    "candidatesTokenCount": out,
-                    "totalTokenCount": into + out,
-                },
-            }
-        case "ollama":
-            body = {
-                "model": "m",
-                "created_at": "2026-12-28T00:00:00Z",
-                "message": message,
-                "done": True,
-                "done_reason": "length" if cut else "stop",
-                "prompt_eval_count": into,
-                "eval_count": out,
-            }
-        case _:
-            choice = {"index": 0, "finish_reason": "length" if cut else "stop", "message": message}
-            body = {
-                "id": "1",
-                "object": "chat.completion",
-                "created": 0,
-                "model": "m",
-                "system_fingerprint": None,
-                "choices": [choice],
-                "usage": {
-                    "prompt_tokens": into,
-                    "completion_tokens": out,
-                    "total_tokens": into + out,
-                },
-            }
-    return Reply(200, body)
-
-
 async def test_a_local_model_is_kept_quick_and_short(company: Server) -> None:
     """Left alone, a small one thinks for minutes, or writes blank space without end."""
     company.reply = reply_from("ollama", '{"ask": true, "question": "How?"}', (100, 20))
@@ -302,3 +247,74 @@ async def test_a_servers_errors_are_sorted(
     with pytest.raises(Exception) as caught:
         await ask(provider, company)
     assert trouble(caught.value) is expected
+
+
+@pytest.mark.parametrize("provider", EVERY)
+@pytest.mark.parametrize("fault", ["none", "private", "extra", "short"])
+async def test_planning_contract_across_providers(
+    provider: str, company: Server, fault: str
+) -> None:
+    from pevok.ai.planning import PlanningTask, Proposal
+    from pevok.interviews.planning import Preparation
+    from pevok.interviews.run import Refused
+    from pevok.interviews.templates import Draft
+    from pevok.providers.chat import open_for_short_replies
+
+    draft = Draft(
+        title="Support",
+        company="Hidden Company",
+        preparation=Preparation(
+            mode="run",
+            field="Billing",
+            description="Resolve duplicate payments for customers.",
+            priorities="Keep accounts safe.",
+        ),
+    )
+    areas = [
+        dict(
+            area=name,
+            why="Needed",
+            question=f"How would you handle {name}?",
+            evidence="Explains steps",
+            probe="If unclear, ask why.",
+        )
+        for name in ("billing", "privacy", "disputes")
+    ]
+    if fault == "private":
+        areas[0]["probe"] = "Are you married?"
+    if fault == "extra":
+        areas[0]["decision"] = "hire"
+    if fault == "short":
+        areas.pop()
+    result = {"areas": areas}
+    company.reply = reply_from(provider, json.dumps(result), (100, 120))
+    if provider == "anthropic":
+        assert isinstance(company.reply.body, dict)
+        company.reply.body.update(
+            content=[dict(type="tool_use", id="1", name="Proposal", input=result)],
+            stop_reason="tool_use",
+        )
+    if provider == "openrouter":
+        assert isinstance(company.reply.body, dict)
+        call = dict(
+            type="function", id="1", function=dict(name="Proposal", arguments=json.dumps(result))
+        )
+        company.reply.body["choices"][0].update(
+            message=dict(role="assistant", content=None, tool_calls=[call]),
+            finish_reason="tool_calls",
+        )
+    meter = Meter()
+    task = PlanningTask(draft, None)
+    model = open_for_short_replies(
+        f"{provider}:some-model", Proposal, OwnAI(company.url), budget=1400
+    )
+    if fault == "none":
+        assert (await task.run(model, meter)).model_dump() == result
+    else:
+        with pytest.raises((Refused, ValueError)):
+            await task.run(model, meter)
+    assert len(company.asked) == 1
+    body = company.asked[0].body
+    assert "Keep accounts safe." in body and "Hidden Company" not in body
+    assert (meter.requests, meter.tokens_in, meter.tokens_out) == (1, 100, 120)
+    assert "1400" in body

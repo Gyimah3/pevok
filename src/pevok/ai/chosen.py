@@ -10,12 +10,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.ai.credentials import saved, server_key
+from pevok.ai.planning import PlanningTask, Proposal
 from pevok.ai.use import Meter, count, used
 from pevok.core.config import OwnAISettings, Settings
 from pevok.db.engine import Sessions
 from pevok.interviews.company import Choices, choices
 from pevok.interviews.conductor import PlanQuestion
 from pevok.interviews.follow_up import Exchange, ModelFollowUps, Suggestion
+from pevok.interviews.run import Refused
+from pevok.interviews.templates import Draft
 from pevok.providers import catalog
 from pevok.providers.backup import Rest, first_good
 from pevok.providers.chat import (
@@ -152,6 +155,31 @@ class ChosenAI:
             return await self._ask(FOLLOW_UP, model, question, exchange)
 
         return await first_good(models, ask, self._rest)
+
+    async def plan(self, draft: Draft, expected: str, rewrite: int | None) -> Proposal:
+        """Only the displayed Main receives the job. A rewrite costs one request."""
+        task = PlanningTask(draft, rewrite)
+        async with self._sessions() as db:
+            chosen = await choices(db, self._settings)
+            if not chosen.model or chosen.model != expected:
+                raise Refused("model_changed")
+            if await _limit_reached(db, chosen):
+                raise Refused("ai_limit")
+            keys = await saved(db, self._settings)
+        if reason := self.why_not(expected, keys):
+            raise Refused(reason)
+        provider = expected.partition(":")[0]
+        key = server_key(self._settings, provider) or keys.get(provider, "")
+        meter = Meter()
+        try:
+            model = open_for_short_replies(expected, Proposal, self._own, key, budget=1400)
+            return await task.run(model, meter)
+        except Refused:
+            raise
+        except Exception as error:
+            raise Refused(f"ai_{trouble(error).value}") from None
+        finally:
+            await self._count("planning", expected, meter)
 
     async def check(self, model: str, key: str = "") -> AiTestResult:
         """Asks for one real follow-up, so a good result means interviews will work too."""

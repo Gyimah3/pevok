@@ -1,0 +1,66 @@
+import { expect, test } from "@playwright/test";
+import { employer, noSidewaysScroll } from "./helpers";
+
+test("a plan stays private until reviewed, survives a reload and allows a single rewrite", async ({
+  page,
+}) => {
+  await employer(page);
+  await page.route("**/api/employer/settings", (route) =>
+    route.fulfill({ json: { model: "ollama:fake" } }),
+  );
+  const areas = ["Billing", "Privacy", "Communication"].map((area) => ({
+    area,
+    why: "Part of this job",
+    question: "What would you check for " + area + "?",
+    evidence: "Explains the steps.",
+    probe: "If unclear, ask for the next step.",
+  }));
+  let calls = 0;
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
+  await press("New Interview");
+  await press("Let AI run it");
+  await press("Build Plan");
+  await expect(page.getByText("What job are you hiring for?")).toBeVisible();
+  expect(calls).toBe(0);
+  await page.route("**/templates/*/plan", (route) => {
+    const body = route.request().postDataJSON();
+    calls++;
+    if (calls === 2) return route.fulfill({ status: 409, json: { detail: "ai_busy" } });
+    expect(body.model).toBe("ollama:fake");
+    return route.fulfill({
+      json: {
+        areas:
+          body.rewrite == null ? areas : [{ ...areas[0], question: "What would you check first?" }],
+      },
+    });
+  });
+  await page.getByLabel("Job title").fill("Support specialist");
+  await page.getByLabel("Company", { exact: true }).fill("Acme");
+  await page.getByLabel("Field", { exact: true }).fill("Support");
+  await page.getByLabel("Job description").fill("Handle billing issues and customer questions.");
+  await page.getByLabel("What must the person demonstrate?").fill("Protect account details.");
+  await press("Build Plan");
+  await expect(page.getByText(areas[0]!.question)).toBeVisible();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  await page.reload();
+  await press("Rewrite area 1");
+  await expect(page.getByText(/provider is busy/)).toBeVisible();
+  await expect(page.getByText(areas[0]!.question)).toBeVisible();
+  await press("Rewrite area 1");
+  await expect(page.getByText("What would you check first?")).toBeVisible();
+  await expect(page.getByText(areas[1]!.question)).toBeVisible();
+  await press("Edit area 1");
+  await page.getByLabel("Opening question").fill("Are you married?");
+  await press("Approve Plan");
+  await expect(page.getByText(/personal circumstances/)).toBeVisible();
+  await page.getByLabel("Opening question").fill("Which records would you check?");
+  await press("Preview Interview");
+  await expect(page.getByRole("dialog")).toContainText("Which records would you check?");
+  await expect(page.getByRole("dialog")).toContainText("Billing — Explains the steps.");
+  await press("Close");
+  await noSidewaysScroll(page);
+  await press("Approve Plan");
+  await expect(page.getByText("Ready to invite")).toBeVisible();
+  await expect(page.getByText("Which records would you check?")).toBeVisible();
+  expect(calls).toBe(3);
+});

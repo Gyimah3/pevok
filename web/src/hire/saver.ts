@@ -21,6 +21,7 @@ export class Saver<D> {
   ) {}
 
   read = () => this.status;
+  revision = () => this.version;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

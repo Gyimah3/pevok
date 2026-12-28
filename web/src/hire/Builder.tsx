@@ -16,6 +16,7 @@ import {
 } from "./client";
 import { DeleteDraft, gapText, Invite } from "./Invite";
 import { Choices, Do, go, None, Page, Problem, Section, useRun } from "./parts";
+import { Assistant } from "./Assistant";
 import { KINDS } from "./ready";
 import { Saver, type SaveStatus } from "./saver";
 
@@ -39,7 +40,7 @@ export function Builder({ id, ...props }: Props & { id: string }) {
   useEffect(() => {
     void run(async () => setFound(await api.get<Template>(`/templates/${id}`)));
   }, [id]);
-  if (found) return <Editor first={found} {...props} />;
+  if (found) return <Editor key={found.version} approved={setFound} first={found} {...props} />;
   return (
     <Page from={LIST}>
       <Problem text={problem} />
@@ -51,12 +52,21 @@ export function Builder({ id, ...props }: Props & { id: string }) {
 const LIST = ["Interviews", "/hire/interviews"] as const;
 const newId = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-function Editor({ first, ai, onChange }: Props & { first: Template }) {
+function Editor({
+  first,
+  ai,
+  onChange,
+  approved,
+}: Props & { first: Template; approved: (t: Template) => void }) {
   const [draft, setDraft] = useState(first.draft);
   const [missing, setMissing] = useState(first.missing);
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"questions" | "candidates">("questions");
-  const [start, setStart] = useState<"manual" | "copy">("manual");
+  const [start, setStart] = useState<"manual" | "copy" | "help" | "run">(
+    first.draft.preparation?.mode ?? "manual",
+  );
+  const [planning, setPlanning] = useState(false);
+
   const [inviting, setInviting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [used, setUsed] = useState(first.used);
@@ -107,7 +117,7 @@ function Editor({ first, ai, onChange }: Props & { first: Template }) {
       required: true,
       ...given,
     };
-    change({ questions: [...questions, fresh] });
+    change({ questions: [...questions, fresh], ...(empty ? { preparation: null } : {}) });
     if (!given.text) setOpen(fresh.id);
   }
 
@@ -126,6 +136,7 @@ function Editor({ first, ai, onChange }: Props & { first: Template }) {
         <span>{STATUS[status]}</span>
       </span>
       <Do
+        disabled={planning}
         className="b"
         doing="Saving"
         work={async () => {
@@ -139,6 +150,7 @@ function Editor({ first, ai, onChange }: Props & { first: Template }) {
       <Button
         className="b p"
         busy={busy}
+        disabled={planning}
         doing="Saving first"
         onClick={() =>
           void run(async () => {
@@ -165,16 +177,38 @@ function Editor({ first, ai, onChange }: Props & { first: Template }) {
       actions={actions}
     >
       {empty ? (
-        <Choices
-          label="How to start"
-          look="seg"
-          options={[
-            ["manual", "Manual"],
-            ["copy", "Copy One"],
-          ]}
-          value={start}
-          onChange={setStart}
-        />
+        <div className="row" inert={planning}>
+          <Choices<"manual" | "copy" | "help" | "run">
+            label="How to start"
+            options={[
+              ["manual", "Write it myself"],
+              ["help", "AI helps me write"],
+              ["run", "Let AI run it"],
+              ["copy", "Copy One"],
+            ]}
+            value={start}
+            onChange={(next) => {
+              setStart(next);
+              if (next === "run" || next === "help") {
+                change({
+                  preparation: draft.preparation
+                    ? { ...draft.preparation, mode: next }
+                    : {
+                        mode: next,
+                        field: "",
+                        description: "",
+                        priorities: "",
+                        seniority:
+                          (["junior", "intermediate", "senior"] as const)[draft.level] ??
+                          "intermediate",
+                        tone: "friendly",
+                        areas: [],
+                      },
+                });
+              }
+            }}
+          />
+        </div>
       ) : (
         <Choices
           label="This interview"
@@ -187,11 +221,25 @@ function Editor({ first, ai, onChange }: Props & { first: Template }) {
           onChange={setTab}
         />
       )}
-      {empty && start === "copy" ? (
+      {empty && (start === "help" || start === "run") && draft.preparation ? (
+        <Assistant
+          id={first.id}
+          draft={draft}
+          brief={draft.preparation}
+          change={change}
+          saver={saver}
+          approved={approved}
+          setPlanning={setPlanning}
+        />
+      ) : empty && start === "copy" ? (
         <CopyOne
           not={first.id}
           onCopy={(from) => {
-            change({ ...from, questions: from.questions.map((q) => ({ ...q, id: newId() })) });
+            change({
+              ...from,
+              preparation: null,
+              questions: from.questions.map((q) => ({ ...q, id: newId() })),
+            });
             setStart("manual");
           }}
         />

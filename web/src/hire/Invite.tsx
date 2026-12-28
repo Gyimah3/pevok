@@ -4,6 +4,7 @@ import { api } from "./client";
 import { DaysOpen, Dialog, PrivateLink, Problem, useRun } from "./parts";
 
 export function gapText(gap: string): string {
+  if (gap === "review_plan") return "Review and approve the proposed questions.";
   if (gap === "title") return "Write the job title.";
   if (gap === "company") return "Write the company name.";
   if (gap === "no_questions") return "Add at least one question.";

@@ -107,6 +107,30 @@ export function explain(error: unknown): string {
   if (error instanceof LinkEnded) return "This link has ended. Ask for a new one.";
   if (!(error instanceof Refused)) return "That did not work. Check your connection and try again.";
   switch (error.code) {
+    case "missing_title":
+      return "What job are you hiring for?";
+    case "missing_field":
+      return "Which field or team is this role in?";
+    case "missing_work":
+      return "What will this person actually do? Describe a task or decision in at least 30 characters.";
+    case "missing_priorities":
+      return "What must the person demonstrate? Give an example of good work.";
+    case "need_follow_ups":
+      return "Allow at least one follow-up for Let AI run it.";
+    case "model_changed":
+      return "The Main AI changed. Check the new model before trying again.";
+    case "plan_too_long":
+      return "Allow more time or fewer follow-ups so each opening has at least 30 seconds.";
+    case "incomplete_area":
+      return "Complete the skill, reason, question, evidence and follow-up for every area.";
+    case "private_question":
+      return "This plan mentions personal circumstances. Keep the questions and evidence focused on the work.";
+    case "beginner_question":
+      return "This role is open to beginners. Use a scenario that does not require a previous job.";
+    case "duplicate_question":
+      return "Two areas have the same opening question. Change one of them.";
+    case "same_question":
+      return "The AI repeated an opening. Your existing questions are unchanged.";
     case "weak_password":
       return "Use at least 12 characters, with at least 5 different ones, and not your email.";
     case "wrong_sign_in":

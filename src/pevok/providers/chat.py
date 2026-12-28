@@ -184,7 +184,12 @@ def open_model(name: str, own: OwnAI | None = None, key: str = "") -> BaseChatMo
 
 
 def open_for_short_replies(
-    name: str, form: type[BaseModel], own: OwnAI | None = None, key: str = ""
+    name: str,
+    form: type[BaseModel],
+    own: OwnAI | None = None,
+    key: str = "",
+    *,
+    budget: int | None = None,
 ) -> Any:
     """An AI that replies in this form, for someone who is waiting.
 
@@ -192,10 +197,16 @@ def open_for_short_replies(
     early, when Ollama holds it to an exact form. So there it is only held to JSON.
     """
     model: Any = open_model(name, own, key)
-    if name.partition(":")[0] != "ollama":
+    provider = name.partition(":")[0]
+    if provider != "ollama":
+        if budget is not None:
+            if provider == "google_genai":
+                model.max_output_tokens = budget
+            else:
+                model.max_tokens = budget
         return model.with_structured_output(form)
     model.reasoning = False  # It can take minutes. A model that cannot think accepts this too.
-    model.num_predict = 300  # Room for 400 letters. It also stops a reply that runs away.
+    model.num_predict = budget or 300
     model.temperature = 0.2
     return model.with_structured_output(form, method="json_mode")
 

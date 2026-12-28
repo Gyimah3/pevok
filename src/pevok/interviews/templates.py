@@ -13,6 +13,7 @@ from pevok.db.query import Query
 from pevok.db.tables import Change, Interview, Template
 from pevok.events.changes import note
 from pevok.interviews.conductor import Plan, PlanQuestion
+from pevok.interviews.planning import Preparation, opening_seconds, require_brief, review
 from pevok.interviews.run import Refused
 
 ONE_SITTING = timedelta(minutes=30)
@@ -59,6 +60,7 @@ class Draft(BaseModel):
     """The most follow-ups for each question."""
     level: int = Field(default=1, ge=0, le=2)
     """Years of experience: 0 to 1, 2 to 4, or 5 and more."""
+    preparation: Preparation | None = None
     questions: list[DraftQuestion] = Field(default=[], max_length=50)
 
     @model_validator(mode="after")
@@ -71,7 +73,9 @@ class Draft(BaseModel):
 def missing(draft: Draft) -> list[str]:
     """What must be done before anyone can be invited, in the order of the page."""
     gaps = [name for name in ("title", "company") if not getattr(draft, name).strip()]
-    if not draft.questions:
+    if draft.preparation and draft.preparation.areas:
+        gaps.append("review_plan")
+    elif not draft.questions:
         gaps.append("no_questions")
     for number, q in enumerate(draft.questions, start=1):
         if not q.text.strip() or not q.looking_for.strip():
@@ -79,6 +83,29 @@ def missing(draft: Draft) -> list[str]:
     if sum(q.seconds for q in draft.questions if q.required) > draft.minutes * 60:
         gaps.append("too_long")
     return gaps
+
+
+def approved(draft: Draft) -> Draft:
+    brief = require_brief(draft.title, draft.preparation)
+    if draft.questions:
+        raise Refused("changed_elsewhere")
+    review(brief, draft.level)
+    if brief.mode == "run" and not draft.follow_ups:
+        raise Refused("need_follow_ups")
+    seconds = opening_seconds(draft.minutes, len(brief.areas), draft.follow_ups)
+    questions = [
+        DraftQuestion(
+            id=str(uuid4()),
+            text=a.question.strip(),
+            looking_for=f"{a.area.strip()} — {a.evidence.strip()}",
+            follow_up_about=a.probe.strip(),
+            seconds=seconds,
+        )
+        for a in brief.areas
+    ]
+    return draft.model_copy(
+        update={"questions": questions, "preparation": brief.model_copy(update={"areas": []})}
+    )
 
 
 def plan_of(draft: Draft) -> Plan:

@@ -24,6 +24,7 @@ from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
 from pevok.ai import credentials
 from pevok.ai.chosen import AiTestResult, ChosenAI, LimitReached, ProviderView, own_ai
+from pevok.ai.planning import Proposal
 from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
 from pevok.api.logo import address, sent_picture
@@ -159,6 +160,16 @@ class TemplateRow(BaseModel):
 class TemplatePage(BaseModel):
     rows: list[TemplateRow]
     next: str | None
+
+
+class ReviewVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1)
+
+
+class PlanRequest(ReviewVersion):
+    model: Model
+    rewrite: int | None = Field(default=None, ge=0, le=5)
 
 
 class SaveTemplate(BaseModel):
@@ -498,6 +509,29 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
         async with database() as db:
             row = await templates.save_template(db, template_id, given.version, given.draft, by)
             return await shown(db, row)
+
+    @routes.post("/templates/{template_id}/plan")
+    async def propose(_: Employer, template_id: UUID, given: PlanRequest) -> Proposal:
+        async with database() as db:
+            row = await templates.find_template(db, template_id)
+            if row.version != given.version:
+                raise Refused("changed_elsewhere")
+            draft = templates.Draft.model_validate(row.draft)
+        # Never hold a database connection while waiting for a provider.
+        try:
+            return await ai.plan(draft, given.model, given.rewrite)
+        except Refused as error:
+            raise HTTPException(409, error.code) from None
+
+    @routes.post("/templates/{template_id}/approve")
+    async def approve(by: Employer, template_id: UUID, given: ReviewVersion) -> TemplateView:
+        async with database() as db:
+            row = await templates.find_template(db, template_id, lock=True)
+            if row.version != given.version:
+                raise Refused("changed_elsewhere")
+            draft = templates.approved(templates.Draft.model_validate(row.draft))
+            saved = await templates.save_template(db, template_id, given.version, draft, by)
+            return await shown(db, saved)
 
     @routes.delete("/templates/{template_id}")
     async def delete_template(by: Employer, template_id: UUID) -> None:

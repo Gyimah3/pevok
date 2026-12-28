@@ -54,3 +54,57 @@ def serve(answer: Callable[[Request], Reply]) -> Iterator[str]:
         server.shutdown()
         thread.join()
         server.server_close()
+
+
+def reply_from(provider: str, words: str, tokens: tuple[int, int], cut: bool = False) -> Reply:
+    """A reply in the form that provider uses."""
+    into, out = tokens
+    message = {"role": "assistant", "content": words}
+    body: dict[str, Any]
+    match provider:
+        case "anthropic":
+            body = {
+                "id": "1",
+                "type": "message",
+                "role": "assistant",
+                "model": "m",
+                "content": [{"type": "text", "text": words}],
+                "stop_reason": "max_tokens" if cut else "end_turn",
+                "usage": {"input_tokens": into, "output_tokens": out},
+            }
+        case "google_genai":
+            said = {"role": "model", "parts": [{"text": words}]}
+            body = {
+                "candidates": [{"content": said, "finishReason": "MAX_TOKENS" if cut else "STOP"}],
+                "usageMetadata": {
+                    "promptTokenCount": into,
+                    "candidatesTokenCount": out,
+                    "totalTokenCount": into + out,
+                },
+            }
+        case "ollama":
+            body = {
+                "model": "m",
+                "created_at": "2026-12-28T00:00:00Z",
+                "message": message,
+                "done": True,
+                "done_reason": "length" if cut else "stop",
+                "prompt_eval_count": into,
+                "eval_count": out,
+            }
+        case _:
+            choice = {"index": 0, "finish_reason": "length" if cut else "stop", "message": message}
+            body = {
+                "id": "1",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "m",
+                "system_fingerprint": None,
+                "choices": [choice],
+                "usage": {
+                    "prompt_tokens": into,
+                    "completion_tokens": out,
+                    "total_tokens": into + out,
+                },
+            }
+    return Reply(200, body)
