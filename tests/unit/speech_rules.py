@@ -1,6 +1,7 @@
 """What every voice and every pair of ears must do, whoever makes them.
 
-A new speech plug is ready when these pass for it. See docs/ai.md. They close the plug at the end.
+A new speech plug is ready when these pass for it. They close the plug at the end.
+See docs/add-a-provider.md.
 """
 
 import asyncio

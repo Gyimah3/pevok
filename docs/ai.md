@@ -42,7 +42,9 @@ OPENAI_API_KEY=your-key
 
 The company charges you for what you use. OpenRouter passes requests on to other companies, and candidates are told only "OpenRouter".
 
-Pevok always sends to the company's official address. Settings of the libraries that change it, such as `OPENAI_BASE_URL`, have no effect. If you use a gateway, connect it as [your own AI server](#your-own-ai-server), so candidates are told about it. If your server reaches the internet through a proxy, set `HTTPS_PROXY`. `OPENAI_PROXY` and `ANTHROPIC_PROXY` have no effect.
+Pevok always sends to the company's official address. Settings of the libraries that change it, such as `OPENAI_BASE_URL`, have no effect. If one is set, Pevok says so when it starts. If you use a gateway, connect it as [your own AI server](#your-own-ai-server), so candidates are told about it.
+
+If your server reaches the internet through a proxy, set `HTTPS_PROXY`. `OPENAI_PROXY` and `ANTHROPIC_PROXY` have no effect. LangChain's OpenAI library may then log that the proxy is not detected. That warning is wrong here: the proxy is used.
 
 Pevok also turns off LangSmith tracing, which would send a copy of every request to another company.
 
@@ -61,6 +63,8 @@ Who candidates agree to depends on where the model runs:
 - On the computer that runs Pevok: "ollama". They are told that your company runs the model.
 - On another computer: its host name, as for your own AI server.
 - In Ollama's cloud: "ollama-cloud". Pevok knows these models by the end of their name, such as `kimi-k3:cloud` or `gpt-oss:120b-cloud`. If you give such a model another name, Pevok cannot tell.
+
+A cloud model works only through an Ollama on the computer that runs Pevok. Through another one, two parties would get the answers, and candidates are told one name. So Pevok refuses it. With Pevok in Docker, `host.docker.internal` counts as another computer too.
 
 ## Your own AI server
 
@@ -124,7 +128,14 @@ To turn the AI off, press **Change** beside **Main AI**, then **Turn Off**. This
 
 ## What candidates agree to
 
-Before the interview, candidates are told which companies may read their answers: the main one, and the one that may take over. For example: "My answers are sent to OpenAI. If it is not working, they are sent to Google instead."
+Before the interview, candidates are told who may read their answers: the main AI and the backup. You may swap the two later, so nothing is said about which comes first.
+
+| Main AI and backup | What candidates read |
+|---|---|
+| OpenAI, no backup | "My answers are sent to OpenAI." |
+| Your own, no backup | "An AI model run by the company reads my answers." |
+| OpenAI and Google | "My answers may be sent to OpenAI and Google." |
+| Your own and OpenAI | "An AI model run by the company may read my answers. They may also be sent to OpenAI." |
 
 - Answers go only to companies the candidate agreed to. A backup added later gets nothing from them.
 - If none of the agreed companies is chosen any more, that candidate gets no follow-ups.
@@ -133,7 +144,14 @@ Before the interview, candidates are told which companies may read their answers
 - The same is true of Ollama on another computer.
 - Ollama on the computer that runs Pevok, and any server at a private address, are described as "an AI model run by the company".
 
-A private address is a name without a dot, a name ending in `.local` or `.internal`, or a number starting with `127.`, `10.`, `192.168.` or `172.16.` to `172.31.`. Pevok goes by the address alone. If such an address leads to someone else's service, tell candidates yourself.
+A private address is one of these. Anything else is shown to candidates.
+
+- A name without a dot that starts with a letter, such as `gpu-box`.
+- A name ending in `.local`, `.internal`, `.localhost`, `.lan` or `.home.arpa`.
+- A number starting with `127.`, `10.`, `192.168.`, or `172.16.` to `172.31.`.
+- An IPv6 address that is `::1`, or starts with `fc`, `fd`, or `fe80` to `febf`.
+
+Pevok goes by the address alone. If such an address leads to someone else's service, tell candidates yourself.
 
 The AI receives the question, what you are looking for, what to ask about, and what the candidate said to that question. It is not given their name or email, but they may say them in an answer.
 
@@ -157,6 +175,7 @@ This is not a money limit. Prices differ, so also set one in your provider's own
 |---|---|
 | It works. It wrote a follow-up in … seconds | Nothing. Save it |
 | This server has no key for that AI yet | Set what the table above names, restart Pevok, try again |
+| Pevok cannot use Ollama's cloud through an Ollama on another computer | Choose a model that runs on that computer, or see [Ollama](#ollama) |
 | This month's AI limit is used up | Raise the limit, or wait for next month |
 | The provider refused the key | Check the key on the server and that it may use this model, then restart. It also appears when Pevok could not set the connection up |
 | The provider does not know this model | Check the spelling. For your own server, also check the address: a missing `/v1` often looks like this |
@@ -166,177 +185,4 @@ This is not a money limit. Prices differ, so also set one in your provider's own
 | This model answered, but not in the form we need | Choose a model or server that supports structured output |
 | The AI did not work, and did not say why | Try another model, and read your AI server's own log |
 
-## For developers: add a speech provider
-
-**No real speech provider is included.** Nothing in Pevok speaks or listens yet, and Settings has no speech choice. What exists is the shape a provider must fit, and the tests for it. A new one is used once the live call is built.
-
-### The shape
-
-Both are in `src/pevok/providers/speech.py`. Ears turn sound into words. A voice turns words into sound.
-
-```python
-class Ears(Protocol):
-    @property
-    def can(self) -> CanHear: ...  # languages, while_speaking
-
-    def listen(self, sound: AsyncIterator[bytes], language: str) -> AsyncGenerator[Heard]: ...
-
-    async def close(self) -> None: ...
-
-
-class Voice(Protocol):
-    @property
-    def can(self) -> CanSpeak: ...  # languages, rate
-
-    def speak(self, text: str, language: str) -> AsyncGenerator[bytes]: ...
-
-    async def close(self) -> None: ...
-```
-
-- Sound is 16-bit mono, lowest byte first, without a file header.
-- Ears receive 16,000 samples a second. A voice states its own rate.
-- Languages are two-letter codes, such as `en`.
-- `Heard(text, final)`: while `final` is false, the words may still change, and the next result replaces them. An empty final result takes them back.
-- `while_speaking` says whether words appear before the person stops.
-- Ears finish soon after the sound ends.
-- One call of `listen` or `speak` is one conversation with the provider. Several can run at the same time.
-- Stopping either one must stop the provider's work too. Use `try` and `finally`.
-- `close` lets go of what the conversations share, such as a line to the provider that stays open. If there is nothing, it does nothing. Whoever opened the plug calls it once, after the last conversation. `hear` and `say` never call it.
-
-Nothing says yet that a person has finished their turn. That comes with the live call.
-
-The rest of Pevok is to call `hear` and `say`, never a provider. They:
-
-- refuse an unknown language before anything is sent,
-- keep samples whole,
-- keep words already heard when ears fail,
-- give up on a voice that makes no sound for 8 seconds. Empty pieces are not sound, and the listener's own time does not count,
-- give up on ears that give nothing new for 8 seconds after the sound has ended. The words heard so far are settled, then comes a `TimeoutError`. A person may be silent for as long as they like.
-
-### Interrupting
-
-To interrupt a voice, cancel the task that waits for its next piece. This also works for ears.
-
-```python
-async def play() -> None:
-    async for piece in say(voice, text, "en"):
-        await send(piece)
-
-
-playing = asyncio.create_task(play())
-...
-playing.cancel()  # The candidate starts to talk.
-```
-
-If the code that reads the pieces wants to stop by itself, it closes what `say` gave it with `aclose()`, between two pieces. Python refuses `aclose()` while another task waits for a piece.
-
-### An example
-
-This voice beeps once for every word. Save it as `src/pevok/providers/beep.py`:
-
-```python
-"""A voice that beeps once for every word. It shows the shape, and needs nothing."""
-
-import asyncio
-from collections.abc import AsyncGenerator
-
-from pevok.providers.speech import CanSpeak
-
-RATE = 16_000
-BEEP = (b"\x00\x20" * 16 + b"\x00\xe0" * 16) * 50  # A tenth of a second at 500 Hz.
-GAP = bytes(1_600)  # A twentieth of a second of silence.
-
-
-class BeepVoice:
-    can = CanSpeak(languages=frozenset({"en"}), rate=RATE)
-
-    async def speak(self, text: str, language: str) -> AsyncGenerator[bytes]:
-        for _ in text.split():
-            yield BEEP + GAP
-            await asyncio.sleep(0)  # A real provider waits for the network here.
-
-    async def close(self) -> None:
-        pass  # Nothing is shared between conversations.
-```
-
-And its test, as `tests/unit/test_beep.py`:
-
-```python
-from pevok.providers.beep import BeepVoice
-from tests.unit.speech_rules import voice_rules
-
-
-async def test_the_beep_voice_follows_the_rules() -> None:
-    await voice_rules(BeepVoice())
-```
-
-```sh
-uv run pytest tests/unit/test_beep.py
-```
-
-Ears are tested with a short recording and the words said in it, in small letters. Record yourself, never a candidate. `MyEars` stands for your class:
-
-```python
-import wave
-
-from tests.unit.speech_rules import ears_rules
-
-
-async def test_my_ears_follow_the_rules() -> None:
-    with wave.open("tests/unit/bug.wav") as file:  # 16,000 samples a second, 16-bit, mono.
-        sound = [piece for piece in iter(lambda: file.readframes(1_600), b"")]
-    await ears_rules(MyEars(), sound, ["fixed", "bug"])
-```
-
-### The rules your provider must pass
-
-They are in `tests/unit/speech_rules.py`, and use English.
-
-A voice:
-
-- states `en`, and a rate from 8,000 to 48,000,
-- sends two sentences in more than one piece,
-- can speak twice at the same time,
-- stops within a second when closed or cancelled, and can speak again,
-- leaves no task running after that, and none at all after `close`.
-
-Ears:
-
-- hear the expected words, and finish within 8 seconds after the sound has ended,
-- settle every result by the end,
-- give words early, if they say `while_speaking`,
-- give nothing for no sound,
-- stop within a second when closed or cancelled,
-- leave no task running after that, and none at all after `close`.
-
-The rules close your plug at the end. They see the tasks it leaves on this computer, but not inside your provider. Also test that stopping really stops it there.
-
-`providers` may use no other part of Pevok. A new library is a new dependency, so ask first, and add it as an optional extra in `pyproject.toml`. The tests in this repository must not call a paid service. Use a pretend connection there.
-
-## For developers: add an AI provider
-
-A server that speaks the OpenAI format needs no code: use **Your own AI server**.
-
-For another company, first check that LangChain's `init_chat_model` knows it and that it supports structured output. A new library is a new dependency, so ask first. Then:
-
-1. Add one row to `PROVIDERS` in `src/pevok/providers/chat.py`: LangChain's name for it, the name shown in Settings, the setting it needs, the Python package, and its official address.
-
-   ```python
-   "mistralai": Provider(
-       "Mistral", "MISTRAL_API_KEY", "langchain_mistralai", "https://api.mistral.ai/v1"
-   ),
-   ```
-
-2. Add a case to `_only_what_we_ask` in the same file. It must make the library ask once, follow no redirect, and use that address whatever is set on the server. `tests/unit/test_connections.py` checks this for every row of the table, with a server on your own computer. If its replies have a form of their own, add it to `reply_from` there.
-
-3. Add an optional extra to `pyproject.toml`, with a version range like the others. Then run `uv lock` and `make setup`.
-
-   ```toml
-   mistralai = ["langchain-mistralai"]
-   ```
-
-4. Add the name candidates see to `COMPANIES` in `web/src/whoReads.ts`, such as `mistralai: "Mistral"`, and a case to `web/src/whoReads.test.ts`. Without it they see the short name. If it runs on your own computer, handle it like `ollama` there.
-5. Add its key, commented out, to `.env.example`, and a row to the table above.
-6. Check that **Test** names its failures well. `src/pevok/providers/trouble.py` sorts errors by their status and code. It uses their text only where a candidate's own words cannot fool it.
-
-Every name in that table is one that candidates agree to. Do not add a second name for a company that is already there.
+To teach Pevok a new provider, see [adding a provider](add-a-provider.md).

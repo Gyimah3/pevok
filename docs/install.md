@@ -40,6 +40,22 @@ Candidates elsewhere cannot open an address on your computer. [ngrok](https://ng
 
 Pevok must stay running and your computer awake while people are interviewing. To stop sharing, empty `NGROK_AUTHTOKEN` and run the script again.
 
+## Go back to an older version
+
+A new version changes the database when it starts, and an older one cannot start with those changes. So let the new version undo them **before** you change the code. For the version before backup AIs, run this inside `install`:
+
+```sh
+docker compose exec -T db pg_dump -U pevok pevok > pevok-backup.sql   # just in case
+docker compose stop app
+docker compose run --rm app alembic downgrade ef0a94bcd30b
+```
+
+Then get the older code and run `./install/start.sh`. Do not run it earlier: the new version would make the changes again.
+
+- The code after `downgrade` is the `revision` of the last migration the older version has. Its files are in `migrations/versions`.
+- You lose the backup AI, the monthly limit and the count of tokens. A candidate who agreed to two AIs keeps only the first.
+- If you use your own AI server, turn the AI off in Settings first. The older version does not know it.
+
 ## Back up, stop, remove
 
 Run these inside `install`:

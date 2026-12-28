@@ -30,6 +30,7 @@ make e2e      # take real interviews in a real browser
 
 - [How it fits together](docs/architecture.md)
 - [Connecting an AI](docs/ai.md)
+- [Adding a provider](docs/add-a-provider.md)
 - [Testing an AI model against people](docs/benchmark.md)
 - [The live connection](docs/live-connection.md)
 - [The employer's side](docs/employers.md)

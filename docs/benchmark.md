@@ -20,6 +20,8 @@
    uv run pevok bench interviews.jsonl --model provider:model --out result.json
    ```
 
+   `provider:model` is written as in [connecting an AI](ai.md#the-providers). Keys and `PEVOK_OWN_AI_URL` come from `.env` in the folder you run it from, or from the environment. It needs no database.
+
 5. **Publish the result**, good or bad. It holds no candidate words.
 
 ## The three levels
