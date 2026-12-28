@@ -36,7 +36,11 @@ export function Chart({ name, bars, look = "" }: { name: string; bars: Bar[]; lo
             style={{ "--h": `${(count / top) * 100}%` } as CSSProperties}
           >
             {count > 0 && <i />}
-            {i % every === 0 && <span aria-hidden="true">{below}</span>}
+            {i % every === 0 && (
+              <span className={(i / every) % 2 ? "second" : undefined} aria-hidden="true">
+                {below}
+              </span>
+            )}
           </li>
         ))}
       </ol>

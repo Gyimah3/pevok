@@ -438,11 +438,14 @@ small {
   outline-offset: -1px;
   border-color: transparent;
 }
-.dots {
+.bullets {
   padding-left: 18px;
   list-style: disc;
 }
-.dots li::marker {
+.bullets li::first-letter {
+  text-transform: uppercase;
+}
+.bullets li::marker {
   color: var(--vio);
 }
 .points li {

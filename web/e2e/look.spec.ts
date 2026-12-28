@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { begin, codeFor, employer, invite, noSidewaysScroll, PASSWORD, student } from "./helpers";
+import {
+  begin,
+  codeFor,
+  employer,
+  invite,
+  nothingOverlaps,
+  noSidewaysScroll,
+  PASSWORD,
+  student,
+} from "./helpers";
 
 /* The employer's pages with made-up lists: every kind of row at once, and no other test's rows. */
 
@@ -608,7 +617,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-test("no employer page scrolls sideways, from the smallest phone to a wide screen", async ({
+test("no employer page scrolls sideways or piles up words, from the smallest phone to a wide screen", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "phone", "Every width is checked in the desktop run");
@@ -618,9 +627,12 @@ test("no employer page scrolls sideways, from the smallest phone to a wide scree
   for (const path of PAGES) {
     await page.goto(path);
     await settled(page);
-    for (const width of [320, 390, 768, 860, 1100, 1280, 1920]) {
+    for (const width of [320, 360, 361, 390, 768, 860, 1100, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
-      await test.step(`${path} at ${width}`, () => noSidewaysScroll(page));
+      await test.step(`${path} at ${width}`, async () => {
+        await noSidewaysScroll(page);
+        await nothingOverlaps(page);
+      });
     }
   }
 });

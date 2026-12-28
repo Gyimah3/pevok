@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { employer, noSidewaysScroll } from "./helpers";
+import { employer, nothingOverlaps, noSidewaysScroll } from "./helpers";
 
 test("a plan stays private until reviewed, survives a reload and allows a single rewrite", async ({
   page,
@@ -12,7 +12,8 @@ test("a plan stays private until reviewed, survives a reload and allows a single
     area,
     why: "Part of this job",
     question: "What would you check for " + area + "?",
-    evidence: "What they check first\nWhat they say next",
+    evidence:
+      "What they check first\nWhat they say next\nhow they made sure that the fix worked for every other customer too",
   }));
   let calls = 0;
   const press = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
@@ -44,6 +45,7 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await page.getByLabel("What must the person demonstrate?").fill("Protect account details.");
   await press("Build Plan");
   await expect(page.getByText(areas[0]!.question)).toBeVisible();
+  await nothingOverlaps(page);
   await expect(page.getByText("Saved automatically")).toBeVisible();
   await page.reload();
   await press("Rewrite area 1");
@@ -59,6 +61,8 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await expect(guidance).toHaveValue("Ask about the first step.");
   await press("Suggest Rewrite");
   await expect(modal).toContainText("What would you check first?");
+  await modal.getByText("What a good answer shows").click();
+  await nothingOverlaps(page);
   await noSidewaysScroll(page);
   await press("Keep Original");
   await expect(page.getByText(areas[0]!.question)).toBeVisible();
@@ -79,6 +83,7 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await press("Preview Interview");
   await expect(page.getByRole("dialog")).toContainText("Which records would you check?");
   await expect(page.getByRole("dialog")).toContainText("What they check firstWhat they say next");
+  await nothingOverlaps(page);
   await press("Close");
   await noSidewaysScroll(page);
   await press("Approve Plan");

@@ -105,7 +105,7 @@ export function Points({
 }
 
 export const PointList = ({ text }: { text: string }) => (
-  <ul className="dots">
+  <ul className="bullets">
     {text
       .split("\n")
       .filter((line) => line.trim())

@@ -1519,7 +1519,20 @@ label.swr {
     padding: 16px;
   }
 }
-@media (max-width: 360px) {
+/* Six places in the menu: by the width of their words, then in two rows */
+@media (max-width: 480px) {
+  .side > nav {
+    grid-auto-columns: auto;
+  }
+}
+@media (max-width: 375px) {
+  .side > nav {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .col .second {
+    display: none;
+  }
   .sec > .top:has(.b, .seg) {
     flex-wrap: wrap;
   }
