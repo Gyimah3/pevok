@@ -24,6 +24,7 @@ from pevok.interviews.conductor import Plan, PlanQuestion, Progress
 from pevok.interviews.harness import Notebook, replay
 from pevok.providers.chat import company_of
 
+SETS = ["tuned", "checked", "unseen", "named", "named-unseen"]
 CASES = Path(__file__).parent.parent / "data" / "follow-up-cases.json"
 
 
@@ -41,7 +42,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", help="provider:model")
     parser.add_argument("--yes", action="store_true", help="Allow a model that may cost money")
-    parser.add_argument("--set", default="unseen", choices=["tuned", "checked", "unseen"])
+    parser.add_argument("--set", default="unseen", choices=SETS)
     parser.add_argument("--path", default="lead", choices=["lead", "baseline"])
     args = parser.parse_args()
     load_dotenv()
@@ -50,6 +51,7 @@ async def main() -> None:
         parser.error("Remote models require --yes. Nothing was sent.")
     lead, baseline = open_lead(args.model, own), open_follow_ups(args.model, own)
     right: Counter[str] = Counter()
+    exact: Counter[str] = Counter()
     total: Counter[str] = Counter()
     seconds: list[float] = []
     for role in json.loads(CASES.read_text()):
@@ -60,12 +62,14 @@ async def main() -> None:
         )
         for kind, answer in role["answers"].items():
             book, meter, blocked = after_one_answer(question, answer["said"]), Meter(), None
+            found: set[int] = set()
             start = time.monotonic()
             try:
                 if args.path == "lead":
                     focus = book.before_model()
                     review = book.review(await lead.decide(focus, book.exchange(), [meter]))
                     words, blocked = review.words, review.blocked
+                    found = {c["point"] for c in (review.record or {"covered": []})["covered"]}
                 else:
                     words = await baseline.suggest(question, book.exchange(), [meter])
             except Exception as error:  # A failed call is a result too.
@@ -74,9 +78,15 @@ async def main() -> None:
             good = not blocked and bool(words) == bool(answer["missing"])
             right[kind] += good
             total[kind] += 1
+            same = found == set(book.points()) - set(answer["missing"])
+            exact[kind] += same
             mark = "ok " if good else "BAD"
-            print(mark, role["role"], kind, "|", blocked or words or "move on", flush=True)
-    print({kind: f"{right[kind]}/{total[kind]}" for kind in total}, round(median(seconds), 2), "s")
+            proof = "" if same or args.path != "lead" else f"| proof for {sorted(found)}, wrong"
+            print(mark, role["role"], kind, "|", blocked or words or "move on", proof, flush=True)
+    print("asked when needed:", {kind: f"{right[kind]}/{total[kind]}" for kind in total})
+    if args.path == "lead":
+        print("every point right:", {kind: f"{exact[kind]}/{total[kind]}" for kind in total})
+    print(round(median(seconds), 2), "s")
 
 
 if __name__ == "__main__":

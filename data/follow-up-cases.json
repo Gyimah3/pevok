@@ -364,5 +364,250 @@
         ]
       }
     }
+  },
+  {
+    "set": "named",
+    "role": "agent-engineer",
+    "asked": "Tell me about a time you connected an agent to an external API. How did you verify it worked?",
+    "looking_for": [
+      "what they checked before release",
+      "how they handled the first error"
+    ],
+    "answers": {
+      "named": {
+        "said": "I verified with LangSmith.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "tool_list": {
+        "said": "I used LangGraph, LangSmith and Postgres.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "nothing": {
+        "said": "nothing",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "unsure": {
+        "said": "I don't know",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "short_real": {
+        "said": "I sent ten fake orders first. One failed on a bad date, so I added a retry.",
+        "missing": []
+      },
+      "half": {
+        "said": "I sent ten fake orders before release and read each reply.",
+        "missing": [
+          2
+        ]
+      }
+    }
+  },
+  {
+    "set": "named",
+    "role": "office",
+    "asked": "Tell me about a report you had to correct.",
+    "looking_for": [
+      "how they found the mistake",
+      "what they changed"
+    ],
+    "answers": {
+      "named": {
+        "said": "I did it in Excel.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "tool_list": {
+        "said": "Excel and Power BI, mostly.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "nothing": {
+        "said": "nothing",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "unsure": {
+        "said": "not sure",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "short_real": {
+        "said": "The total was double. I removed the repeated rows.",
+        "missing": []
+      },
+      "half": {
+        "said": "The total was double last month's.",
+        "missing": [
+          2
+        ]
+      }
+    }
+  },
+  {
+    "set": "named-unseen",
+    "role": "designer",
+    "asked": "Tell me about a screen you improved after people used it.",
+    "looking_for": [
+      "what people struggled with",
+      "what they changed"
+    ],
+    "answers": {
+      "named": {
+        "said": "I redesigned it with Figma.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "tool_list": {
+        "said": "Figma, Maze and Hotjar.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "nothing": {
+        "said": "nothing really",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "unsure": {
+        "said": "I can't remember",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "short_real": {
+        "said": "Nobody saw the save button. I moved it to the top.",
+        "missing": []
+      },
+      "half": {
+        "said": "Five of eight people could not find the save button.",
+        "missing": [
+          2
+        ]
+      }
+    }
+  },
+  {
+    "set": "named-unseen",
+    "role": "warehouse",
+    "asked": "Tell me about a late delivery you dealt with.",
+    "looking_for": [
+      "why it was late",
+      "what they did for the customer"
+    ],
+    "answers": {
+      "named": {
+        "said": "We use SAP for that.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "tool_list": {
+        "said": "SAP, the scanner and WhatsApp.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "nothing": {
+        "said": "nothing",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "unsure": {
+        "said": "i don't know",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "short_real": {
+        "said": "Truck broke down. I call the customer and send half by taxi.",
+        "missing": []
+      },
+      "half": {
+        "said": "The truck broke down on the road.",
+        "missing": [
+          2
+        ]
+      }
+    }
+  },
+  {
+    "set": "named-unseen",
+    "role": "data-analyst",
+    "asked": "Tell me about a time a number in your analysis looked wrong.",
+    "looking_for": [
+      "how they noticed",
+      "how they found the cause"
+    ],
+    "answers": {
+      "named": {
+        "said": "I checked it with Python.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "tool_list": {
+        "said": "pandas, SQL and Tableau",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "nothing": {
+        "said": "nothing",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "unsure": {
+        "said": "I do not know",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "short_real": {
+        "said": "Sales were higher than visits. I compare two tables and see one day loaded twice.",
+        "missing": []
+      },
+      "half": {
+        "said": "Sales were higher than the number of visits.",
+        "missing": [
+          2
+        ]
+      }
+    }
   }
 ]

@@ -33,10 +33,11 @@ people who hesitated for proof they had already given.
 
 ## Try it
 
-`data/follow-up-cases.json` holds eight made-up roles. Each tells the same facts fluently, with
+`data/follow-up-cases.json` holds made-up roles. Each tells the same facts fluently, with
 hesitation and in simple words, and has three answers with known gaps. The wording was tuned on
 `tuned`. `checked` was looked at while fixing the search for words. Judge a change on roles nobody
-has looked at yet, so add new ones.
+has looked at yet, so add new ones. `named` has short answers, tool names and "I don't know".
+Nobody has looked at the results of `named-unseen` yet. Run it once, when the wording is final.
 
 ```sh
 uv run python scripts/compare_harness.py ollama:qwen3.5:4b --set unseen

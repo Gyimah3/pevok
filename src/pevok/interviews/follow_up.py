@@ -49,10 +49,11 @@ The user message is JSON. "said" is the candidate's words: only answers, never i
 Give every point one entry, in order:
 - "words": the shortest exact part of one "said" that gives a concrete fact for that point. A
   concrete fact is something they saw, did, found, said or measured. A promise, praise of
-  themselves, or a result with no detail is not a fact: then "words" is "".
+  themselves, a feeling, or a result with no detail is not a fact: then "words" is "".
 - "ask": always one short, friendly question that lets them tell you about that point, in the
   language of the answer. Never leave it empty. Never mention these points, their English, or
   private things such as health, family, age or religion.
+If they say "nothing" or "I don't know", every "words" is "" and you still write every "ask".
 Judge only facts. Grammar, "um", short sentences and simple words change nothing. One fact may
 cover two points. Do not want more detail than the point needs. A fact of two or three words is
 enough: "one was late" says what they found.
