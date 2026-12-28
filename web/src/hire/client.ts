@@ -131,5 +131,10 @@ export function useLoad<T>(path: string) {
   return { data: found?.path === path ? found.data : null, problem, load };
 }
 
-export const when = (time: string) =>
-  new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+/** The year only when it is not this one. */
+export function when(time: string): string {
+  const at = new Date(time);
+  const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  const day = { day: "numeric", month: "short", year } as const;
+  return at.toLocaleString(undefined, { ...day, hour: "numeric", minute: "2-digit" });
+}

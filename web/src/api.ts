@@ -77,9 +77,12 @@ export class Api {
 export const candidateApi = (key: string) =>
   new Api("/api/candidate", { Authorization: `Bearer ${key}` });
 
-/** Saves something as a file on this device. */
-export function download(name: string, content: object) {
-  const file = new Blob([JSON.stringify(content, null, 2)], { type: "application/json" });
+export const download = (name: string, content: object) =>
+  saveFile(name, JSON.stringify(content, null, 2), "application/json");
+
+/** Saves words as a file on this device. */
+export function saveFile(name: string, words: string, type: string) {
+  const file = new Blob([words], { type });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(file);
   link.download = name;

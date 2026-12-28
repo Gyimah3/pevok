@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Info } from "./api";
 import { Connection } from "./connection";
-import { clockText, Icon, Notice } from "./parts";
+import { clockText, Icon, Mark, Notice } from "./parts";
 import type { Question } from "./state";
 
 const LONGEST = 20_000;
@@ -75,7 +75,7 @@ export function Room({
   if (status === "signed_out") return <Notice title="Sign in to continue" />;
   if (state.finished)
     return (
-      <Notice title="Answers submitted">
+      <Notice title="Answers submitted" done>
         <p>Your answers are with {info.company}. A person reads them and decides, not the AI.</p>
         <p className="m">
           You can close this page. Open your link again later to see the decision.
@@ -148,7 +148,10 @@ export function Room({
                 </p>
               )}
             </div>
-            <p className="who">AI interviewer{question?.follow_up && " · follow-up"}</p>
+            <p className="who">
+              <Mark />
+              AI interviewer{question?.follow_up && " · follow-up"}
+            </p>
             <div aria-live="polite">
               <h1>{question?.text ?? (state.started ? "One moment…" : "Getting ready…")}</h1>
             </div>
@@ -257,7 +260,7 @@ function Answer({
           }}
         />
         <div className="row">
-          <span className="sp" />
+          <small className="sp">Ctrl or ⌘ + Enter sends</small>
           <button className="b p" disabled={!text.trim() || sending || timeUp} onClick={send}>
             {sending ? "Saving…" : "Send Answer"}
           </button>

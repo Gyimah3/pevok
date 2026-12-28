@@ -8,21 +8,35 @@ export function Interviews(props: { overview: Overview | null; onChange: () => v
   const [after, setAfter] = useState("");
   const { data, problem } = useLoad<Page<TemplateRow>>(`/templates${after}`);
   const { busy, problem: failed, run } = useRun();
-  const create = () =>
-    run(async () => go(`/hire/interviews/${(await api.post<Template>("/templates")).id}`));
+  const none = data?.rows.length === 0 && !after;
+  const create = (
+    <button
+      className="b p"
+      disabled={busy}
+      onClick={() =>
+        void run(async () => go(`/hire/interviews/${(await api.post<Template>("/templates")).id}`))
+      }
+    >
+      <Icon name="plus" />
+      New Interview
+    </button>
+  );
   return (
     <div className="w">
       <div className="row">
         <h1 className="sp">Interviews</h1>
-        <button className="b p" disabled={busy} onClick={() => void create()}>
-          <Icon name="plus" />
-          New Interview
-        </button>
+        {!none && create}
       </div>
       <Problem text={problem ?? failed} />
       <Requests {...props} />
-      {data?.rows.length === 0 && !after && (
-        <p className="m">No interviews yet. Make one, add your questions, then invite someone.</p>
+      {none && (
+        <div className="empty">
+          <h2>Make your first interview</h2>
+          <p>
+            Write a few questions, then send someone a private link. They answer in their own time.
+          </p>
+          {create}
+        </div>
       )}
       <div className="list">
         {data?.rows.map((row) => (
@@ -33,7 +47,7 @@ export function Interviews(props: { overview: Overview | null; onChange: () => v
                 {plural(row.questions, "question")} · {row.minutes} min
               </small>
             </span>
-            {row.review > 0 && <span className="chip">{row.review} to review</span>}
+            {row.review > 0 && <span className="chip look">{row.review} to review</span>}
             <span className="s">
               {row.done + row.invited ? `${row.done} done, ${row.invited} invited` : "Draft"}
             </span>

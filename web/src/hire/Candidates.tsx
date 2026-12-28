@@ -29,6 +29,17 @@ export function stateText(c: Candidate): string {
   return c.state === "started" ? "Started" : "Invited";
 }
 
+function chip(c: Candidate): string {
+  if (c.state === "review") return "chip look";
+  return c.state === "decided" && c.forward ? "chip yes" : "chip";
+}
+
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/);
+  const letters = [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => [...(w ?? "")][0]);
+  return letters.join("").toUpperCase();
+}
+
 export function Candidates(props: { overview: Overview | null; onChange: () => void }) {
   const [show, setShow] = useState<Show>("all");
   const counts = props.overview?.counts;
@@ -64,6 +75,9 @@ export function CandidateList({ filter, empty }: { filter: string; empty: string
       <div className="list">
         {data?.rows.map((c) => (
           <Link key={c.id} className="li" href={`/hire/candidates/${c.id}`}>
+            <span className="face" aria-hidden="true">
+              {initials(c.name)}
+            </span>
             <span className="sp">
               <b>{c.name}</b>
               <small>
@@ -73,7 +87,7 @@ export function CandidateList({ filter, empty }: { filter: string; empty: string
                   : `Invited ${when(c.invited_at)}`}
               </small>
             </span>
-            <span className={c.state === "review" ? "chip" : "s"}>{stateText(c)}</span>
+            <span className={chip(c)}>{stateText(c)}</span>
           </Link>
         ))}
       </div>
@@ -127,14 +141,14 @@ export function ReportPage({ id, onChange }: { id: string; onChange: () => void 
               </p>
             </div>
             {c.state === "review" && (
-              <>
+              <div className="row">
                 <button className="b" onClick={() => setDeciding(false)}>
                   Not Now
                 </button>
                 <button className="b p" onClick={() => setDeciding(true)}>
                   Move Forward
                 </button>
-              </>
+              </div>
             )}
             {(c.state === "invited" || c.state === "started") && (
               <>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Account } from "../Account";
 import { LinkEnded } from "../api";
-import { Icon, Notice } from "../parts";
+import { Icon, Logo, Notice, type Path } from "../parts";
 import { Builder } from "./Builder";
 import { Candidates, ReportPage } from "./Candidates";
 import { Changes } from "./Changes";
@@ -10,6 +10,19 @@ import { Interviews } from "./Interviews";
 import { go, Link, usePath } from "./parts";
 import "./hire.css";
 
+const PATH: Path = {
+  title: (
+    <>
+      Read what they <span className="hl">really said</span>.
+    </>
+  ),
+  steps: [
+    ["Set up your account", "Candidates trust you with their words, so it has a second lock."],
+    ["Write your questions", "Say what a good answer shows. Candidates see that too."],
+    ["Send a private link", "Each person gets their own."],
+    ["Read, then decide", "Every answer in full. Pevok never accepts or rejects anyone."],
+  ],
+};
 const LOST = "Ask whoever runs Pevok to reset your sign-in.";
 const WHY = "You need this to invite candidates and read their answers.";
 
@@ -77,7 +90,8 @@ export default function Hire({ setupKey }: { setupKey: string | null }) {
         <Account
           api={me.account === "none" && me.email && setup ? setup : api}
           who={me}
-          above="Pevok for employers"
+          above="For employers"
+          path={PATH}
           why={WHY}
           lost={LOST}
           onChange={setMe}
@@ -119,7 +133,7 @@ function Workspace({ me, onSignOut }: { me: Me; onSignOut: (me: Me) => void }) {
   return (
     <>
       <aside className="side">
-        <b className="logo">Pevok</b>
+        <Logo />
         <nav aria-label="Main">
           <Link href="/hire/interviews" aria-current={here === "interviews" ? "page" : undefined}>
             <Icon name="type" />
@@ -138,7 +152,7 @@ function Workspace({ me, onSignOut }: { me: Me; onSignOut: (me: Me) => void }) {
           </Link>
         </nav>
         <span className="sp" />
-        <small>{me.email}</small>
+        <small title={me.email ?? undefined}>{me.email}</small>
         <button
           className="b g"
           onClick={() => void api.post<Me>("/account/sign-out").then(onSignOut)}

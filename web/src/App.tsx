@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Account, useAction } from "./Account";
 import { candidateApi, LinkEnded, type Info } from "./api";
 import { MyData } from "./MyData";
+import { candidatePath } from "./path";
 import { Notice, plural } from "./parts";
 import { Room } from "./Room";
 import { Welcome } from "./Welcome";
@@ -81,6 +82,7 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
         api={api}
         who={info}
         above={`${info.title} · ${info.company}`}
+        path={candidatePath(info, info.extra_time ? Math.round(info.minutes * 1.5) : info.minutes)}
         why="You need this to start, to come back later, and to see the decision."
         lost={`Ask ${info.company} to reset your sign-in.`}
         onChange={setInfo}

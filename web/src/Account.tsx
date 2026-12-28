@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { explain, type Api, type Authenticator, type Who } from "./api";
+import { explain, saveFile, type Api, type Authenticator, type Who } from "./api";
+import { Icon, Panel, Top, type Path } from "./parts";
 
 interface Props<W extends Who> {
   api: Api;
   who: W;
-  /** Small words over the title. */
+  /** Beside the logo: what this is for. */
   above: string;
+  path: Path;
   why: string;
   /** What to do after losing the password or the phone. */
   lost: string;
@@ -36,16 +38,22 @@ export function useAction() {
   return { busy, problem, run };
 }
 
+const STAGES = ["Password", "Phone app", "Backup codes"];
+
 function Step({
   above,
+  path,
   title,
+  why,
   step,
   problem,
   onSubmit,
   children,
 }: {
   above: string;
+  path: Path;
   title: string;
+  why?: string;
   step?: number;
   problem: string | null;
   onSubmit: () => void;
@@ -56,99 +64,157 @@ function Step({
     onSubmit();
   }
   return (
-    <main className="solo">
-      <form onSubmit={submit}>
-        <div>
-          <p className="m">{above}</p>
-          <h1>{title}</h1>
-          {step && <p className="m step">Step {step} of 3</p>}
-        </div>
-        {children}
-        <div role="alert">{problem && <p className="bad">{problem}</p>}</div>
-      </form>
-    </main>
+    <div className="split">
+      <main className="solo">
+        <Top about={above} />
+        <form onSubmit={submit}>
+          <div>
+            {step && (
+              <ol className="stages" aria-label={`Step ${step} of ${STAGES.length}`}>
+                {STAGES.map((name, i) => (
+                  <li
+                    key={name}
+                    className={i + 1 < step ? "done" : undefined}
+                    aria-current={i + 1 === step ? "step" : undefined}
+                  >
+                    {name}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <h1>{title}</h1>
+            {why && <p className="m">{why}</p>}
+          </div>
+          {children}
+          <div role="alert">{problem && <p className="bad">{problem}</p>}</div>
+        </form>
+      </main>
+      <Panel path={path} hasAccount={!step} />
+    </div>
   );
 }
 
+const SHORTEST = 12;
+
 function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
   const [shown, setShown] = useState(false);
+  const [length, setLength] = useState(0);
+  const enough = length >= SHORTEST;
   return (
     <>
-      <label>
-        Email
-        <input
-          type="email"
-          name="email"
-          autoComplete="username"
-          defaultValue={email ?? ""}
-          readOnly={email !== null}
-          autoFocus={email === null}
-          required
-        />
-      </label>
-      <div>
-        <label>
-          Password
+      {email === null ? (
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" name="email" autoComplete="username" autoFocus required />
+        </div>
+      ) : (
+        // Still a real field, so password managers save the right name.
+        <div className="identity">
+          <div>
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              autoComplete="username"
+              defaultValue={email}
+              readOnly
+            />
+          </div>
+          <Icon name="lock" />
+        </div>
+      )}
+      <div className="field">
+        <label htmlFor="password">Password</label>
+        <div className="secret">
           <input
+            id="password"
             type={shown ? "text" : "password"}
             name="password"
             autoComplete={isNew ? "new-password" : "current-password"}
             autoFocus={email !== null}
+            aria-describedby={isNew ? "rule" : undefined}
+            onChange={(e) => setLength(e.target.value.length)}
             required
-            minLength={isNew ? 12 : undefined}
+            minLength={isNew ? SHORTEST : undefined}
             maxLength={200}
           />
-        </label>
-        <div className="row hint">
-          <small className="sp">{isNew && "At least 12 characters."}</small>
           <button
             type="button"
-            className="b g"
-            aria-pressed={shown}
+            className="b g i"
+            aria-label={shown ? "Hide password" : "Show password"}
             onClick={() => setShown(!shown)}
           >
-            {shown ? "Hide Password" : "Show Password"}
+            <Icon name={shown ? "hidden" : "eye"} />
           </button>
         </div>
+        {isNew && (
+          <small id="rule" className={enough ? "ok" : undefined}>
+            {enough && <Icon name="check" />}
+            {enough
+              ? "Long enough"
+              : length
+                ? `${SHORTEST - length} more to go`
+                : `At least ${SHORTEST} characters. A few random words work well.`}
+          </small>
+        )}
       </div>
     </>
   );
 }
 
-function SixDigits({ focus = false, optional = false }) {
+function SixDigits({
+  label,
+  focus = false,
+  optional = false,
+  hint,
+}: {
+  label: string;
+  focus?: boolean;
+  optional?: boolean;
+  hint?: string;
+}) {
   return (
-    <label>
-      6-digit code
-      <input
-        className="code"
-        name="code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        pattern="[0-9 ]*"
-        maxLength={7}
-        autoFocus={focus}
-        required={!optional}
-      />
-    </label>
+    <div className="field">
+      <label htmlFor="code">{label}</label>
+      <div className="digits">
+        <input
+          id="code"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          title="6 digits"
+          autoFocus={focus}
+          required={!optional}
+          onChange={(e) => {
+            // Apps show "123 456", so people paste it with a space.
+            e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+          }}
+        />
+      </div>
+      {hint && <small>{hint}</small>}
+    </div>
   );
 }
 
 const typed = (name: string) =>
   document.querySelector<HTMLInputElement>(`input[name=${name}]`)?.value ?? "";
 
-function Create<W extends Who>({ api, who, above, why, onChange }: Props<W>) {
+function Create<W extends Who>({ api, who, above, path, why, onChange }: Props<W>) {
   const { busy, problem, run } = useAction();
   const create = () =>
     run(async () => onChange(await api.post<W>("/account", { password: typed("password") })));
   return (
     <Step
       above={above}
+      path={path}
       title="Create your account"
+      why={why}
       step={1}
       problem={problem}
       onSubmit={() => void create()}
     >
-      <p>{why}</p>
       <Password email={who.email} isNew />
       <div>
         <button className="b p" disabled={busy}>
@@ -159,7 +225,7 @@ function Create<W extends Who>({ api, who, above, why, onChange }: Props<W>) {
   );
 }
 
-function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
+function SignIn<W extends Who>({ api, who, above, path, lost, onChange }: Props<W>) {
   const { busy, problem, run } = useAction();
   const [backup, setBackup] = useState(false);
   // Someone who left before adding the app has only a password so far.
@@ -180,6 +246,7 @@ function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
   return (
     <Step
       above={above}
+      path={path}
       title="Sign in to continue"
       problem={problem}
       onSubmit={() => void signIn()}
@@ -187,14 +254,18 @@ function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
       <Password email={who.email} isNew={false} />
       {needsCode &&
         (backup ? (
-          <label>
-            Backup code
-            <input className="code" name="backup" autoComplete="off" maxLength={20} required />
-          </label>
+          <div className="field">
+            <label htmlFor="backup">Backup code</label>
+            <input id="backup" name="backup" autoComplete="off" maxLength={20} required />
+          </div>
         ) : (
-          <SixDigits optional={unknown} />
+          <SixDigits
+            label="6-digit code from your phone app"
+            optional={unknown}
+            hint={unknown ? "No app yet? Leave this empty." : undefined}
+          />
         ))}
-      <div className="row">
+      <div className="stack">
         <button className="b p" disabled={busy}>
           Sign In
         </button>
@@ -204,10 +275,13 @@ function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
           </button>
         )}
       </div>
-      <p className="s">
-        {unknown && "Leave the code empty if you have not added an app yet. "}
-        Lost your password, or your phone and your codes? {lost}
-      </p>
+      <details>
+        <summary>Cannot sign in?</summary>
+        <p>
+          Lost your phone? Use one of your backup codes. Lost your password, or the codes too?{" "}
+          {lost}
+        </p>
+      </details>
     </Step>
   );
 }
@@ -222,6 +296,7 @@ function Protect<W extends Who>(props: Props<W>) {
 function AddApp<W extends Who>({
   api,
   above,
+  path,
   onCodes,
 }: Props<W> & { onCodes: (codes: string[]) => void }) {
   const { busy, problem, run } = useAction();
@@ -237,32 +312,36 @@ function AddApp<W extends Who>({
   return (
     <Step
       above={above}
+      path={path}
       title="Add an authenticator app"
+      why="It makes a new code every 30 seconds, so a stolen password is not enough. Google Authenticator and Microsoft Authenticator are both free."
       step={2}
       problem={problem}
       onSubmit={() => void (app ? confirm() : load())}
     >
-      <p>Open Google Authenticator, Microsoft Authenticator or any similar app, then scan this.</p>
       {app && (
-        <>
-          <div className="row scan">
-            <img src={app.picture} width="180" height="180" alt="Square code to scan" />
-            <div className="sp">
-              <b>On this phone already?</b>
-              <p>
-                <a href={app.link}>Open your authenticator app</a>, or type this key into it:
-              </p>
-              <pre>{app.key.replace(/(.{4})(?=.)/g, "$1 ")}</pre>
+        <ol className="do">
+          <li>
+            <b>1. Scan this with the app</b>
+            <div className="scan">
+              <img src={app.picture} width="168" height="168" alt="Square code to scan" />
+              <div>
+                <span>Cannot scan? Type this key into the app:</span>
+                <pre>{app.key.replace(/(.{4})(?=.)/g, "$1 ")}</pre>
+                <a className="b" href={app.link}>
+                  Open App on This Device
+                </a>
+              </div>
             </div>
-          </div>
-          <SixDigits focus />
-        </>
+          </li>
+          <li>
+            <SixDigits label="2. Type the 6-digit code it shows" focus />
+          </li>
+        </ol>
       )}
-      <div>
-        <button className="b p" disabled={busy}>
-          {app || busy ? "Confirm" : "Try Again"}
-        </button>
-      </div>
+      <button className="b p" disabled={busy}>
+        {app || busy ? "Confirm" : "Try Again"}
+      </button>
     </Step>
   );
 }
@@ -270,6 +349,7 @@ function AddApp<W extends Who>({
 function BackupCodes<W extends Who>({
   api,
   above,
+  path,
   onChange,
   codes,
 }: Props<W> & { codes: string[] | null }) {
@@ -285,12 +365,13 @@ function BackupCodes<W extends Who>({
     return (
       <Step
         above={above}
+        path={path}
         title="Save your backup codes"
+        why="You left before saving your codes. We cannot show the old ones, so make new ones."
         step={3}
         problem={problem}
         onSubmit={() => void make()}
       >
-        <p>You left before saving your codes. We cannot show the old ones, so make new ones.</p>
         <div>
           <button className="b p" disabled={busy}>
             Show New Codes
@@ -301,18 +382,26 @@ function BackupCodes<W extends Who>({
   return (
     <Step
       above={above}
+      path={path}
       title="Save your backup codes"
+      why="If you lose your phone, each code signs you in once. We cannot show them again."
       step={3}
       problem={problem}
       onSubmit={() => void done()}
     >
-      <p>If you lose your phone, each code signs you in once. We cannot show them again.</p>
       <ul className="codes">
         {shown.map((code) => (
           <li key={code}>{code}</li>
         ))}
       </ul>
-      <div>
+      <div className="pair">
+        <button
+          type="button"
+          className="b"
+          onClick={() => saveFile("pevok-backup-codes.txt", shown.join("\n") + "\n", "text/plain")}
+        >
+          Download
+        </button>
         <button
           type="button"
           className="b"
@@ -323,17 +412,17 @@ function BackupCodes<W extends Who>({
             })
           }
         >
-          {copied ? "Copied" : "Copy Codes"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
       <label className="sw">
         <input
           type="checkbox"
-          role="switch"
+          className="tick"
           checked={saved}
           onChange={(e) => setSaved(e.target.checked)}
         />
-        <span>I saved these codes</span>
+        <span>I saved these codes somewhere safe</span>
       </label>
       <div>
         <button className="b p" disabled={!saved || busy}>

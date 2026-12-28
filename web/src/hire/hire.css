@@ -28,7 +28,7 @@
   background: var(--sur);
 }
 .side .logo {
-  padding: 0 10px;
+  padding: 4px 10px 8px;
 }
 .side .b {
   justify-content: flex-start;
@@ -36,7 +36,9 @@
 }
 .side small {
   padding: 0 10px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .side nav {
   display: grid;
@@ -62,8 +64,15 @@
 }
 .side nav i {
   margin-left: auto;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--mark);
+  color: var(--on-mark);
   font-style: normal;
   font-size: 13px;
+  font-weight: 600;
+  text-align: center;
 }
 .work {
   flex: 1;
@@ -80,7 +89,11 @@
   max-width: 800px;
 }
 .w h1 {
-  font-size: 24px;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.w h2 {
+  font-size: 17px;
 }
 .w > [role="alert"]:not(:has(p)),
 .stack > [role="alert"]:empty,
@@ -111,7 +124,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 13px 6px;
+  min-height: 72px;
+  padding: 12px 8px;
   border-bottom: 1px solid var(--line);
   color: var(--ink);
 }
@@ -122,6 +136,9 @@
   background: none;
 }
 .li.plain a {
+  display: inline-block;
+  margin: -14px 0;
+  padding: 14px 0;
   text-decoration: underline;
 }
 .li b {
@@ -133,15 +150,55 @@
   flex: none;
 }
 .chip {
-  padding: 2px 8px;
-  border: 1px solid var(--line2);
-  border-radius: 6px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--mut);
+  color: var(--ink2);
   font-size: 13px;
+  font-weight: 550;
+}
+.chip.look {
+  background: var(--mark);
+  color: var(--on-mark);
+}
+.chip.yes {
+  background: var(--good);
+  color: var(--ink);
+}
+.face {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  background: var(--good);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: clamp(40px, 9vh, 96px) 24px;
+  border-radius: 20px;
+  background: var(--sur);
+  text-align: center;
+}
+.empty h2 {
+  font-size: 22px;
+  letter-spacing: -0.015em;
+}
+.empty p {
+  max-width: 44ch;
+  margin-bottom: 6px;
+  color: var(--ink2);
 }
 .ask {
-  padding: 14px;
-  border: 1px solid var(--line2);
-  border-radius: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sur);
 }
 .tabs {
   display: flex;
@@ -178,11 +235,19 @@
   min-height: 44px;
   padding: 9px 12px;
   border: 1px solid var(--line2);
-  border-radius: 8px;
-  background: var(--sur);
+  border-radius: 10px;
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
   font-size: 16px;
+}
+.hire select:not([multiple]) {
+  appearance: none;
+  padding-right: 34px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--ink3) 50%) right 18px center / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--ink3) 50%) right 12px center / 6px 6px no-repeat,
+    var(--bg);
 }
 .hire label:not(.sw) > :is(select, textarea, input) {
   display: block;
@@ -217,17 +282,23 @@
   background: var(--mut);
 }
 .time span {
-  background: var(--ink3);
+  background: var(--act);
 }
 .time .opt {
-  background: repeating-linear-gradient(135deg, var(--ink3) 0 3px, var(--mut) 3px 6px);
+  background: repeating-linear-gradient(135deg, var(--act) 0 3px, var(--mut) 3px 6px);
 }
 .time .free {
   background: none;
 }
 .q {
-  padding: 6px 0;
+  padding: 6px;
   border-bottom: 1px solid var(--line);
+}
+.q:has(.edit) {
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sur);
 }
 .qr {
   display: flex;
@@ -286,9 +357,11 @@
 }
 blockquote {
   margin: 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--mut);
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--sur);
+  font-size: 17px;
+  line-height: 1.6;
 }
 .hire dialog p {
   margin: 0;
@@ -304,20 +377,49 @@ blockquote {
   }
   .side {
     width: auto;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 4px;
-    padding: 6px;
+    gap: 2px;
+    padding: 6px 10px;
     border: 0;
     border-bottom: 1px solid var(--line);
   }
-  .side .logo,
+  .side .logo {
+    padding: 0 6px;
+  }
+  .side .sp,
   .side small,
   .side nav svg {
     display: none;
   }
   .side nav {
+    grid-area: 2 / 1 / auto / span 2;
     display: flex;
+  }
+  .side nav a {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 7px;
+  }
+  .side nav i {
+    margin: 0;
+  }
+  .w {
+    padding-top: 20px;
+  }
+  .li:not(.plain, :has(.face)) {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .li:not(.plain, :has(.face)) .sp {
+    flex-basis: 100%;
+  }
+  .tabs {
+    gap: 0;
+  }
+  .tabs button {
+    padding: 0 11px;
   }
   .edit {
     padding-left: 6px;
