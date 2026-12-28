@@ -9,6 +9,10 @@ if ! docker compose version > /dev/null 2>&1; then
   echo "Install Docker first: https://docs.docker.com/get-started/get-docker/" >&2
   exit 1
 fi
+if ! docker info > /dev/null 2>&1; then
+  echo "Docker is not running. Open Docker Desktop, wait until it says it is running, then try again." >&2
+  exit 1
+fi
 
 if [ ! -f .env ]; then
   umask 077
