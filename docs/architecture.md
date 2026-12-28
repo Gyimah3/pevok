@@ -35,6 +35,20 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 3. If there is, a saved job asks the AI for its words. If the AI fails twice, the interview goes on without one.
 4. The conductor picks the next question, or ends the interview.
 
+## The pages
+
+`web` holds the candidate's pages, in TypeScript and React. `make web` builds them and the same server serves them, so one address is enough. The private link carries the key after `#`, which browsers never send to a server. The page then removes it from the address bar.
+
+- `state.ts` works out what to show from the server's messages alone.
+- `connection.ts` keeps the line open and sends an answer again until it is saved.
+
+## When the connection drops
+
+The live connection leaves a sign of life every 4 seconds. A candidate counts as offline after 10 seconds without one.
+
+- Time lost offline is given back, up to 2 minutes for the whole interview.
+- If the question's time still runs out, it closes. The next one waits unseen until they return.
+
 ## Rules that must stay true
 
 1. An answer is saved before the screen says "saved".
@@ -43,8 +57,9 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 4. A candidate's words are data, never instructions, and never appear in logs or error text.
 5. A score needs the candidate's exact words. No proof means no score.
 6. Our code controls the clock and the order of questions. The AI does not.
-7. Nothing is remembered from one candidate to another.
+7. No interview starts before the candidate agrees to an AI interviewer.
+8. Nothing is remembered from one candidate to another.
 
 ## Not built yet
 
-`scoring` is not connected to an interview. Sign-in, consent, employer accounts, connection limits and the web pages do not exist yet. The clock keeps running while a candidate is disconnected.
+`scoring` is not connected to an interview. Accounts, the employer's pages and connection limits do not exist yet. Agreeing, extra time and asking for a person are saved, but an employer cannot see them until those pages exist.

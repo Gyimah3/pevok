@@ -1,5 +1,7 @@
 """All settings, read from PEVOK_* variables or a .env file."""
 
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,6 +12,10 @@ class Settings(BaseSettings):
     database_url: str = Field(repr=False)
     allowed_origins: list[str] = ["http://localhost:3000"]
     """Websites whose pages may open a live connection."""
+    public_url: str = "http://127.0.0.1:8700"
+    """The address candidates open, such as your ngrok address."""
+    web_dir: Path = Path("web/dist")
+    """The built pages. Without them only the API runs."""
     model: str | None = None
     """The AI that suggests follow-up questions, as provider:model. None means no follow-ups."""
     worker_tasks: int = Field(default=8, ge=0)

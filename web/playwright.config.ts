@@ -1,0 +1,23 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const url = process.env.PEVOK_TEST_DATABASE_URL;
+if (!url) throw new Error("These tests need a database. Run them with: make e2e");
+
+export const SERVER = "http://127.0.0.1:8711";
+const chrome = process.env.CI ? {} : { channel: "chrome" };
+
+export default defineConfig({
+  testDir: "e2e",
+  forbidOnly: !!process.env.CI,
+  use: { baseURL: SERVER, ...chrome },
+  projects: [
+    { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+    { name: "phone", use: { ...devices["Pixel 7"], ...chrome } },
+  ],
+  webServer: {
+    command: "uv run pevok serve --port 8711",
+    cwd: "..",
+    env: { PEVOK_DATABASE_URL: url },
+    url: `${SERVER}/health/ready`,
+  },
+});

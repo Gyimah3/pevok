@@ -1,18 +1,19 @@
 import asyncio
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
 from websockets.asyncio.client import connect
 
 from pevok.db.engine import Sessions
-from pevok.db.tables import Interview
+from pevok.db.query import Query
+from pevok.db.tables import Interview, Job
 from pevok.events.log import read_after
-from pevok.interviews.access import new_interview
+from pevok.interviews.access import agree, new_interview
 from pevok.interviews.conductor import Plan, PlanQuestion, Progress
 from pevok.interviews.follow_up import Exchange, FollowUps
-from pevok.interviews.run import Refused, begin, handlers, submit_answer
+from pevok.interviews.run import Refused, arrive, begin, end, handlers, pass_on, submit_answer
 from pevok.jobs.worker import Worker
 from tests.integration.conftest import StartServer
 from tests.integration.helpers import begun, plan
@@ -63,7 +64,8 @@ async def test_a_whole_interview_over_the_live_connection(
 ) -> None:
     made = plan({}, {}, follow_ups=1)
     async with sessions.begin() as db:
-        _, key = await new_interview(db, made, timedelta(hours=1))
+        uid, key = await new_interview(db, made, timedelta(hours=1))
+        await agree(db, uid)
     ai = Always()
     asked = []
     async with connect(f"ws://{await start_server(ai)}/live") as ws:
@@ -180,6 +182,7 @@ async def test_skipped_questions_are_told_to_the_employer_only(sessions: Session
 async def test_starting_in_time_keeps_the_link_open_to_the_end(sessions: Sessions) -> None:
     async with sessions.begin() as db:
         uid, _ = await new_interview(db, plan(), timedelta(seconds=30))
+        await agree(db, uid)
         before = (await db.get_one(Interview, uid)).expires_at
         await begin(db, uid)
         after = (await db.get_one(Interview, uid)).expires_at
@@ -195,6 +198,60 @@ async def test_reconnecting_shows_the_open_question_and_the_right_time(
         event = await get(ws)
     assert event["kind"] == "question"
     assert ready["now"] >= event["at"]
+
+
+async def set_seen(sessions: Sessions, uid: UUID, seconds_ago: float) -> None:
+    async with sessions.begin() as db:
+        row = await db.get_one(Interview, uid)
+        row.last_seen_at = datetime.now(UTC) - timedelta(seconds=seconds_ago)
+
+
+async def test_time_lost_offline_is_given_back_on_return(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions)
+    await shift_clock(sessions, uid, 50)
+    await set_seen(sessions, uid, 30)
+    async with sessions.begin() as db:
+        now = await arrive(db, uid)
+    assert now is not None and now.turn == 1
+    assert 38 < now.left < 41
+
+
+async def test_the_alarm_rings_again_for_someone_offline(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions)
+    await shift_clock(sessions, uid, 70)
+    await set_seen(sessions, uid, 40)
+    await handlers(sessions, None)["interview.time_up"]({"interview_id": str(uid), "turn": 1})
+    assert await events(sessions, uid) == [("question", "q1")]
+    async with sessions() as db:
+        assert await Query(Job).count(db) == 2
+
+
+async def test_the_next_question_waits_unseen_until_they_return(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions)
+    await shift_clock(sessions, uid, 300)
+    await set_seen(sessions, uid, 290)
+    await handlers(sessions, None)["interview.time_up"]({"interview_id": str(uid), "turn": 1})
+    assert await events(sessions, uid) == [("question", "q1"), ("time_up", "q1")]
+    async with sessions.begin() as db:
+        now = await arrive(db, uid)
+    assert now is not None and (now.turn, round(now.left)) == (2, 60)
+
+
+async def test_passing_and_ending(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions)
+    async with sessions.begin() as db:
+        await pass_on(db, uid, 1)
+        with pytest.raises(Refused, match="not_this_question"):
+            await pass_on(db, uid, 1)
+        await end(db, uid)
+        await end(db, uid)
+    assert await events(sessions, uid) == [
+        ("question", "q1"),
+        ("passed", "q1"),
+        ("question", "q2"),
+        ("not_asked", "q3"),
+        ("finished", None),
+    ]
 
 
 def test_the_sample_plan_works() -> None:

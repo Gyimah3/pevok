@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.keys import fingerprint, new_key
 from pevok.db.tables import Interview
-from pevok.interviews.conductor import Plan
+from pevok.events.log import append
+from pevok.interviews.conductor import Plan, Progress
 
 
 async def new_interview(db: AsyncSession, plan: Plan, open_for: timedelta) -> tuple[UUID, str]:
@@ -32,3 +33,21 @@ async def find_open_interview(db: AsyncSession, key: str) -> UUID | None:
             Interview.expires_at > datetime.now(UTC),
         )
     )
+
+
+async def agree(db: AsyncSession, interview_id: UUID, *, extra_time: bool = False) -> None:
+    """Records that the candidate agrees to an AI interview. Only possible before it starts."""
+    row = await db.get_one(Interview, interview_id, with_for_update=True)
+    if Progress.model_validate(row.progress).status != "ready":
+        return
+    if row.agreed_at is None:
+        await append(db, interview_id, "agreed", {"extra_time": extra_time}, "employer")
+        row.agreed_at = datetime.now(UTC)
+    row.extra_time = extra_time
+
+
+async def ask_for_person(db: AsyncSession, interview_id: UUID) -> None:
+    row = await db.get_one(Interview, interview_id, with_for_update=True)
+    if row.person_asked_at is None:
+        await append(db, interview_id, "person_asked", {}, "employer")
+        row.person_asked_at = datetime.now(UTC)

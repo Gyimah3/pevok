@@ -2,17 +2,18 @@
 
 An open source AI interviewer that shows its proof: every score comes with the candidate's exact words, and a person makes the decision.
 
-**Status: early foundation.** An interview runs from start to finish, but there are no pages or accounts yet. See [the phases](docs/phases.md).
+**Status: early foundation.** A candidate can take a whole text interview in the browser. There are no accounts and no employer pages yet, so do not use it for real hiring. See [the phases](docs/phases.md).
 
 ## Start
 
-You need [uv](https://docs.astral.sh/uv/), Docker and Make.
+You need [uv](https://docs.astral.sh/uv/), Node 22 or newer, Docker and Make.
 
 ```sh
 make setup    # install everything and make a private .env
 make serve    # start the database and the server on http://127.0.0.1:8700
-uv run pevok new-interview data/sample-interview.json   # make one interview and its key
+uv run pevok new-interview data/sample-interview.json   # make one interview and its private link
 make check    # everything that must pass before a commit
+make e2e      # take real interviews in a real browser
 ```
 
 ## Find your way

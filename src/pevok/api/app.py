@@ -5,11 +5,15 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
-from fastapi import FastAPI, Response, WebSocket
+from fastapi import FastAPI, Request, Response, WebSocket
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from starlette.middleware.base import RequestResponseEndpoint
 
+from pevok.api.candidate import candidate_routes
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
@@ -20,6 +24,14 @@ from pevok.providers.chat import open_model
 from pevok.realtime.connection import Connection
 from pevok.realtime.wake import Wake
 
+HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+}
 IDLE = timedelta(seconds=0.25)
 LEASE = timedelta(seconds=15)
 """The longest a candidate waits for another worker if one dies while the AI is thinking."""
@@ -50,7 +62,17 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
         await asyncio.gather(jobs, return_exceptions=True)
         await engine.dispose()
 
-    app = FastAPI(title="Pevok", lifespan=lifespan)
+    app = FastAPI(title="Pevok", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    app.include_router(candidate_routes(sessions, settings))
+
+    @app.middleware("http")
+    async def protect(request: Request, go_on: RequestResponseEndpoint) -> Response:
+        response = await go_on(request)
+        response.headers.update(HEADERS)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:
@@ -69,5 +91,14 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     @app.websocket("/live")
     async def live_connection(ws: WebSocket) -> None:
         await Connection(ws, sessions, wake, settings).run()
+
+    if settings.web_dir.is_dir():
+        page = settings.web_dir / "index.html"
+
+        @app.get("/interview")
+        async def interview_page() -> FileResponse:
+            return FileResponse(page, headers={"Cache-Control": "no-cache"})
+
+        app.mount("/assets", StaticFiles(directory=settings.web_dir / "assets"))
 
     return app

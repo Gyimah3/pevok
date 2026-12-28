@@ -42,7 +42,7 @@ async def _new_interview(settings: Settings, plan: Plan, hours: float) -> None:
     async with async_sessionmaker(engine).begin() as db:
         interview_id, key = await new_interview(db, plan, timedelta(hours=hours))
     await engine.dispose()
-    print(f"interview {interview_id}\nkey       {key}")
+    print(f"interview {interview_id}\nlink      {settings.public_url}/interview#{key}")
 
 
 def _bench(args: argparse.Namespace) -> int:
@@ -121,6 +121,9 @@ def main() -> int:
             host=args.host,
             port=args.port,
             ws_max_size=MAX_MESSAGE_BYTES,
+            # Notice a lost connection within 10 seconds.
+            ws_ping_interval=5,
+            ws_ping_timeout=5,
         )
     elif args.command == "worker":
         asyncio.run(_work(settings, args.tasks))

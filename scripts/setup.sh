@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 uv sync --all-extras
+npm --prefix web ci --no-fund --no-audit
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 if [ ! -f .env ] && [ -f "$main/.env" ]; then
   # Work trees share one database, so they must share its password.

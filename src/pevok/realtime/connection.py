@@ -9,6 +9,7 @@ import contextlib
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -18,8 +19,16 @@ from pevok.core.config import Settings
 from pevok.db.engine import Sessions
 from pevok.events.log import read_after
 from pevok.interviews.access import find_open_interview
-from pevok.interviews.run import Refused, begin, submit_answer
-from pevok.realtime.messages import FromCandidate, Hello, Start
+from pevok.interviews.run import (
+    Refused,
+    arrive,
+    begin,
+    end,
+    pass_on,
+    still_here,
+    submit_answer,
+)
+from pevok.realtime.messages import End, FromCandidate, Hello, PassOn, SendAnswer, Start
 from pevok.realtime.wake import Wake
 
 log = logging.getLogger(__name__)
@@ -27,6 +36,7 @@ log = logging.getLogger(__name__)
 WRONG_KEY = 4401
 NO_HELLO = 4408
 SERVER_ERROR = 1011
+SIGN_OF_LIFE = 4
 
 
 class Connection:
@@ -38,8 +48,7 @@ class Connection:
         self._sending = asyncio.Lock()
 
     async def run(self) -> None:
-        origin = self._ws.headers.get("origin")
-        if origin is not None and origin not in self._settings.allowed_origins:
+        if not self._from_our_page():
             await self._ws.close()
             return
         await self._ws.accept()
@@ -51,6 +60,18 @@ class Connection:
             log.exception("Live connection failed")
             with contextlib.suppress(RuntimeError, WebSocketDisconnect):
                 await self._ws.close(SERVER_ERROR)
+
+    def _from_our_page(self) -> bool:
+        origin = self._ws.headers.get("origin")
+        if origin is None or origin in self._settings.allowed_origins:
+            return True
+        return urlsplit(origin).netloc == self._ws.headers.get("host")
+
+    async def _still_here(self, interview_id: UUID) -> None:
+        while True:
+            await asyncio.sleep(SIGN_OF_LIFE)
+            async with self._sessions.begin() as db:
+                await still_here(db, interview_id)
 
     async def _talk(self) -> None:
         try:
@@ -65,12 +86,21 @@ class Connection:
             await self._ws.close(WRONG_KEY)
             return
 
+        async with self._sessions.begin() as db:
+            now = await arrive(db, interview_id)
         await self._send(
-            {"type": "ready", "after": hello.after, "now": datetime.now(UTC).isoformat()}
+            {
+                "type": "ready",
+                "after": hello.after,
+                "now": datetime.now(UTC).isoformat(),
+                "turn": now.turn if now else None,
+                "left": now.left if now else None,
+            }
         )
         tasks = [
             asyncio.create_task(self._send_events(interview_id, hello.after)),
             asyncio.create_task(self._listen(interview_id)),
+            asyncio.create_task(self._still_here(interview_id)),
         ]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -110,22 +140,26 @@ class Connection:
             except ValidationError:
                 await self._send({"type": "error", "code": "bad_message"})
                 continue
-            if isinstance(message, Start):
-                async with self._sessions.begin() as db:
-                    await begin(db, interview_id)
-                self._wake.ring(interview_id)
-                continue
-            about = {"message_id": message.message_id}
+            about = {"message_id": message.message_id} if isinstance(message, SendAnswer) else {}
             try:
                 async with self._sessions.begin() as db:
-                    seq = await submit_answer(
-                        db, interview_id, message.message_id, message.turn, message.text
-                    )
+                    match message:
+                        case Start():
+                            await begin(db, interview_id)
+                        case PassOn():
+                            await pass_on(db, interview_id, message.turn)
+                        case End():
+                            await end(db, interview_id)
+                        case SendAnswer():
+                            seq = await submit_answer(
+                                db, interview_id, message.message_id, message.turn, message.text
+                            )
             except Refused as refused:
                 await self._send({"type": "error", "code": refused.code, **about})
                 continue
             # The transaction is committed here, so "saved" is always true.
-            await self._send({"type": "saved", "seq": seq, **about})
+            if isinstance(message, SendAnswer):
+                await self._send({"type": "saved", "seq": seq, **about})
             self._wake.ring(interview_id)
 
     async def _receive(self) -> str | bytes:

@@ -1,0 +1,124 @@
+import { useState } from "react";
+import type { Info } from "./api";
+import { Icon, plural } from "./parts";
+
+const COMPANIES: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google_genai: "Google",
+  openrouter: "OpenRouter",
+};
+
+function whoReads(ai: string | null): string {
+  if (ai === null) return "";
+  if (ai === "ollama") return " An AI model run by the company reads my answers.";
+  return ` My answers are sent to ${COMPANIES[ai] ?? ai}.`;
+}
+
+interface Props {
+  info: Info;
+  failed: boolean;
+  onStart: (extraTime: boolean) => Promise<void>;
+  onPerson: () => Promise<boolean>;
+}
+
+export function Welcome({ info, failed, onStart, onPerson }: Props) {
+  const [agreed, setAgreed] = useState(info.agreed);
+  const [extraTime, setExtraTime] = useState(info.extra_time);
+  const [busy, setBusy] = useState(false);
+  const minutes = extraTime ? Math.round(info.minutes * 1.5) : info.minutes;
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    await action();
+    setBusy(false);
+  }
+
+  return (
+    <main className="solo">
+      <div>
+        <div>
+          <p className="m">
+            {info.title} · {info.company}
+          </p>
+          <h1>
+            Your interviewer is an AI.
+            <br />A person decides.
+          </h1>
+        </div>
+        <ul>
+          <li>
+            <Icon name="clock" />
+            <span>
+              {plural(info.questions, "question")}, up to {plural(minutes, "minute")}. If time runs
+              out, the rest does not count against you.
+            </span>
+          </li>
+          <li>
+            <Icon name="type" />
+            <span>You type. No camera, no microphone.</span>
+          </li>
+          <li>
+            <Icon name="eye" />
+            <span>
+              A person at {info.company} reads your answers and tells you what they decide.
+            </span>
+          </li>
+        </ul>
+        <details>
+          <summary>What it checks and who sees it</summary>
+          <p>
+            <b>Checks:</b> {info.checks.join(". ")}.
+          </p>
+          <p>
+            <b>Never uses:</b> your face, accent, age, or how long you pause.
+          </p>
+          <p>
+            <b>If your connection drops:</b> your answers are saved, and the clock gives you back up
+            to 2 minutes in total.
+          </p>
+        </details>
+        <div className="choices">
+          <label className="sw">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
+            <span>I agree to be interviewed by an AI.{whoReads(info.ai)}</span>
+          </label>
+          <label className="sw">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={extraTime}
+              onChange={(e) => setExtraTime(e.target.checked)}
+            />
+            <span>I need extra time</span>
+          </label>
+        </div>
+        <div className="row">
+          <button
+            className="b p wide"
+            disabled={!agreed || busy}
+            onClick={() => void run(() => onStart(extraTime))}
+          >
+            Start
+          </button>
+          {!info.person_asked && (
+            <button className="b g" disabled={busy} onClick={() => void run(onPerson)}>
+              Ask for a Person Instead
+            </button>
+          )}
+        </div>
+        <div role="status">
+          {failed && <p className="bad">That did not work. Check your connection and try again.</p>}
+          {info.person_asked && (
+            <p className="m">You asked for a person. {info.company} can see your request.</p>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

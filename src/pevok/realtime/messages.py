@@ -32,6 +32,19 @@ class Start(_Message):
     type: Literal["start"]
 
 
+class PassOn(_Message):
+    """The candidate leaves this question."""
+
+    type: Literal["pass"]
+    turn: int
+
+
+class End(_Message):
+    """The candidate stops the interview early."""
+
+    type: Literal["end"]
+
+
 class SendAnswer(_Message):
     type: Literal["answer"]
     message_id: Id
@@ -40,6 +53,6 @@ class SendAnswer(_Message):
     text: Text
 
 
-FromCandidate: TypeAdapter[Start | SendAnswer] = TypeAdapter(
-    Annotated[Start | SendAnswer, Field(discriminator="type")]
+FromCandidate: TypeAdapter[Start | SendAnswer | PassOn | End] = TypeAdapter(
+    Annotated[Start | SendAnswer | PassOn | End, Field(discriminator="type")]
 )

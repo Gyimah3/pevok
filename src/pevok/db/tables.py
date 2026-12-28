@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -43,6 +44,13 @@ class Interview(Base):
     """The questions as they were when the candidate was invited."""
     progress: Mapped[dict[str, Any]] = mapped_column(default=dict)
     """Where the interview is now. Only `interviews/run.py` changes it."""
+    agreed_at: Mapped[datetime | None]
+    """When the candidate agreed to an AI interview. It cannot start before that."""
+    extra_time: Mapped[bool] = mapped_column(default=False, server_default=false())
+    person_asked_at: Mapped[datetime | None]
+    """When the candidate asked for a person instead of the AI."""
+    last_seen_at: Mapped[datetime | None]
+    """The latest sign of life from the candidate's live connection."""
     last_seq: Mapped[int] = mapped_column(default=0)
     expires_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

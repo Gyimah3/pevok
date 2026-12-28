@@ -13,16 +13,16 @@ Connect to `/live`. Every message is JSON.
 **2. The server answers, then sends events in order.**
 
 ```json
-{"type": "ready", "after": 0, "now": "2026-12-28T12:00:00+00:00"}
+{"type": "ready", "after": 0, "now": "2026-12-28T12:00:00+00:00", "turn": null, "left": null}
 {"type": "event", "seq": 1, "kind": "question", "at": "...",
- "data": {"turn": 1, "question_id": "bug", "text": "...", "follow_up": false, "seconds": 240}}
+ "data": {"turn": 1, "number": 1, "question_id": "bug", "text": "...", "follow_up": false, "seconds": 240}}
 ```
 
 Event numbers can skip: some events are only for the employer.
 
-The kinds are `question`, `answer`, `time_up` and `finished`. To show the time left, compare the question's `at` with the server's `now`, not with the clock on the candidate's device.
+The kinds are `question`, `answer`, `time_up`, `passed` and `finished`. To show the time left, compare the question's `at` with the server's `now`, not with the clock on the candidate's device. If `ready` names a `turn`, its `left` seconds are right for that question, because they include time given back after a lost connection.
 
-**3. The browser starts** when the candidate is ready. Sending it again is harmless.
+**3. The browser starts** when the candidate is ready and has agreed. Sending it again is harmless.
 
 ```json
 {"type": "start"}
@@ -37,10 +37,28 @@ The kinds are `question`, `answer`, `time_up` and `finished`. To show the time l
 
 Until `saved` arrives, keep the answer and send it again with the **same** `message_id` after reconnecting.
 
+**5. The candidate may leave a question, or stop.**
+
+```json
+{"type": "pass", "turn": 1}
+{"type": "end"}
+```
+
+## Before the live connection
+
+These take the key in the header `Authorization: Bearer ...`. Each answers with what the welcome page shows.
+
+| Request | What it does |
+|---|---|
+| `GET /api/candidate` | reads the title, length, what is checked, and the state |
+| `POST /api/candidate/agree` | agrees to an AI interview; `{"extra_time": true}` gives half as much time again |
+| `POST /api/candidate/person` | asks for a person instead |
+
 ## When something is wrong
 
 | Error code | Meaning |
 |---|---|
+| `agree_first` | The candidate has not agreed to an AI interview yet. |
 | `bad_message` | The message was not understood. Nothing was saved. |
 | `message_id_reused` | That id was already used for different words. |
 | `not_this_question` | That question is no longer open. |
@@ -54,4 +72,4 @@ Until `saved` arrives, keep the answer and send it again with the **same** `mess
 | `1009` | Message too large | No |
 | `1011` | Server problem | Yes, waiting longer each time |
 
-A page on a website that is not in `PEVOK_ALLOWED_ORIGINS` is refused before it connects.
+A page on another website that is not in `PEVOK_ALLOWED_ORIGINS` is refused before it connects.

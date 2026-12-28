@@ -7,10 +7,10 @@ never move it twice. All times come from the database, so there is one clock.
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
-from typing import Any
-from uuid import UUID
+from typing import Any, NamedTuple
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.db.engine import Sessions
@@ -37,17 +37,60 @@ class Refused(Exception):
         self.code = code
 
 
-class TooEarly(Exception):
-    """The alarm rang before the time was up. The job runs again."""
+class Now(NamedTuple):
+    """The open question, and how many seconds are left for it."""
+
+    turn: int
+    left: float
 
 
 async def begin(db: AsyncSession, interview_id: UUID) -> None:
     """Shows the first question. Asking again changes nothing."""
     row, plan, progress, now = await _lock(db, interview_id)
-    if progress.status == "ready":
-        # Someone who started in time may finish, even if the link expires meanwhile.
-        row.expires_at = max(row.expires_at, now + timedelta(seconds=plan.seconds) + KEEP_OPEN)
+    if progress.status != "ready":
+        return
+    if row.agreed_at is None:
+        raise Refused("agree_first")
+    if row.extra_time:
+        plan = plan.with_extra_time()
+        row.plan = plan.model_dump(mode="json")
+    # Someone who started in time may finish, even if the link expires meanwhile.
+    row.expires_at = max(row.expires_at, now + timedelta(seconds=plan.seconds) + KEEP_OPEN)
     await _apply(db, row, *conductor.start(plan, progress, now))
+
+
+async def arrive(db: AsyncSession, interview_id: UUID) -> Now | None:
+    """Call when a live connection opens. Gives back time lost while offline."""
+    row, plan, progress, now = await _lock(db, interview_id)
+    progress, actions = conductor.came_back(plan, progress, row.last_seen_at, now)
+    row.last_seen_at = now
+    await _apply(db, row, progress, actions)
+    if progress.asked_at is None:
+        return None
+    used = (now - progress.asked_at).total_seconds()
+    return Now(progress.turn, max(progress.allowed - used, 0))
+
+
+async def still_here(db: AsyncSession, interview_id: UUID) -> None:
+    await db.execute(
+        update(Interview)
+        .where(Interview.id == interview_id)
+        .values(last_seen_at=func.clock_timestamp())
+    )
+
+
+async def pass_on(db: AsyncSession, interview_id: UUID, turn: int) -> None:
+    """The candidate leaves the open question."""
+    row, plan, progress, now = await _lock(db, interview_id)
+    if progress.status != "asking" or progress.turn != turn:
+        raise Refused("not_this_question")
+    await _apply(db, row, *conductor.pass_on(plan, progress, now))
+
+
+async def end(db: AsyncSession, interview_id: UUID) -> None:
+    """The candidate stops early."""
+    row, plan, progress, _ = await _lock(db, interview_id)
+    await _apply(db, row, *conductor.end(plan, progress))
 
 
 async def submit_answer(
@@ -126,12 +169,20 @@ def handlers(
     async def time_up(job: dict[str, Any]) -> None:
         async with sessions.begin() as db:
             row, plan, progress, now = await _lock(db, UUID(job["interview_id"]))
-            after, actions = conductor.time_up(plan, progress, job["turn"], now)
-            if not actions and progress.status == "asking" and progress.turn == job["turn"]:
-                raise TooEarly
+            seen, turn = row.last_seen_at, job["turn"]
+            after, actions = conductor.time_up(plan, progress, turn, now, seen)
+            if not actions and progress.status == "asking" and progress.turn == turn:
+                # Time was given back for a lost connection, so ring again later.
+                await _set_alarm(db, row.id, turn, conductor.closes_at(progress, now, seen) - now)
+                return
             await _apply(db, row, after, actions)
 
     return {NEXT_STEP: next_step, TIME_UP: time_up}
+
+
+async def _set_alarm(db: AsyncSession, interview_id: UUID, turn: int, after: timedelta) -> None:
+    after = max(after, timedelta(0)) + timedelta(seconds=1)
+    await enqueue(db, TIME_UP, _job(interview_id, turn), str(uuid4()), after)
 
 
 def _job(interview_id: UUID, turn: int) -> dict[str, Any]:
@@ -172,22 +223,25 @@ async def _apply(
 ) -> None:
     for action in actions:
         match action:
-            case Ask(turn, question_id, text, follow_up, seconds):
+            case Ask(turn, number, question_id, text, follow_up, seconds):
                 data = {
                     "turn": turn,
+                    "number": number,
                     "question_id": question_id,
                     "text": text,
                     "follow_up": follow_up,
                     "seconds": seconds,
                 }
                 await append(db, row.id, "question", data, "candidate")
-                alarm = timedelta(seconds=seconds + GRACE_SECONDS + 1)
-                await enqueue(db, TIME_UP, _job(row.id, turn), f"{row.id}:{turn}", alarm)
+                alarm = timedelta(seconds=seconds + GRACE_SECONDS)
+                await _set_alarm(db, row.id, turn, alarm)
             case Skip(question_id, why):
                 await append(db, row.id, why, {"question_id": question_id}, "employer")
             case conductor.TimeUp(question_id):
                 await append(db, row.id, "time_up", {"question_id": question_id}, "candidate")
-            case Finish():
-                await append(db, row.id, "finished", {}, "candidate")
+            case conductor.Pass(question_id):
+                await append(db, row.id, "passed", {"question_id": question_id}, "candidate")
+            case Finish(early):
+                await append(db, row.id, "finished", {"early": early}, "candidate")
     row.progress = progress.model_dump(mode="json")
     await db.flush()

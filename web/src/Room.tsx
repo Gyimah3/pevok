@@ -1,0 +1,261 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Info } from "./api";
+import { Connection } from "./connection";
+import { clockText, Icon, Notice } from "./parts";
+import type { Question } from "./state";
+
+const LONGEST = 20_000;
+const DRAFT = "pevok.draft.";
+
+const PROBLEMS: Record<string, string> = {
+  time_up: "Your last answer arrived after the time was up, so it was not saved.",
+  not_this_question: "Your last answer was not saved, because that question had already closed.",
+};
+
+function useConnection(key: string, start: boolean) {
+  const [connection] = useState(() => {
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    return new Connection(`${scheme}://${location.host}/live`, key, sessionStorage);
+  });
+  useEffect(() => {
+    connection.open();
+    if (start) connection.start();
+    addEventListener("offline", connection.lost);
+    addEventListener("online", connection.tryNow);
+    return () => {
+      removeEventListener("offline", connection.lost);
+      removeEventListener("online", connection.tryNow);
+      connection.close();
+    };
+  }, [connection, start]);
+  return [connection, useSyncExternalStore(connection.subscribe, connection.read)] as const;
+}
+
+function useTimeLeft(endsAt: number | null): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (endsAt === null) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [endsAt]);
+  return endsAt === null ? 0 : Math.max(0, endsAt - now);
+}
+
+export function Room({
+  interviewKey,
+  info,
+  start,
+}: {
+  interviewKey: string;
+  info: Info;
+  start: boolean;
+}) {
+  const [connection, { status, state, pending, problem }] = useConnection(interviewKey, start);
+  const [transcript, setTranscript] = useState(false);
+  const left = useTimeLeft(state.endsAt);
+  const leaving = useRef<HTMLDialogElement>(null);
+  const { question } = state;
+
+  if (status === "refused")
+    return (
+      <Notice title="This link has ended">
+        <p>The answers you sent are saved.</p>
+      </Notice>
+    );
+  if (state.finished)
+    return (
+      <Notice title="Answers submitted">
+        <p>Your answers are with {info.company}. A person reads them and decides, not the AI.</p>
+        <p className="m">You can close this page.</p>
+      </Notice>
+    );
+  if (status === "offline")
+    return (
+      <Notice title="You are offline">
+        <p>
+          Your answers are saved. You get back up to 2 minutes of lost time in total. We are trying
+          to reconnect.
+        </p>
+        <div>
+          <button className="b p" onClick={connection.tryNow}>
+            Try Now
+          </button>
+        </div>
+      </Notice>
+    );
+
+  return (
+    <main className="iv">
+      <header className="it0">
+        <div className="sp">
+          <b>{info.title}</b>
+          {state.lastNumber > 0 && (
+            <small>
+              Question {state.lastNumber} of {info.questions}
+            </small>
+          )}
+        </div>
+        {question && (
+          <span className={`clock${left < 30_000 ? " warn" : ""}`} role="timer">
+            <span className="hide">Time left for this question: </span>
+            {clockText(left)}
+          </span>
+        )}
+        <button
+          className="b g"
+          aria-expanded={transcript}
+          onClick={() => setTranscript(!transcript)}
+        >
+          Transcript
+        </button>
+        <button className="b" onClick={() => leaving.current?.showModal()}>
+          End
+        </button>
+      </header>
+      <div className="pb" aria-hidden="true">
+        {Array.from({ length: info.questions }, (_, i) => (
+          <i
+            key={i}
+            className={i + 1 < state.lastNumber ? "done" : i + 1 === state.lastNumber ? "now" : ""}
+          />
+        ))}
+      </div>
+      <div className="mid">
+        <div className="foc">
+          <div>
+            <div role="status" className="notes">
+              {problem && <p className="prev warn">{PROBLEMS[problem] ?? "That was not saved."}</p>}
+              {state.timeWasUp && !problem && (
+                <p className="prev">Time was up for the last question, so we moved on.</p>
+              )}
+              {state.skipped && question && !question.follow_up && (
+                <p className="prev">
+                  An optional question was skipped to save time. It does not count against you.
+                </p>
+              )}
+            </div>
+            <p className="who">AI interviewer{question?.follow_up && " · follow-up"}</p>
+            <div aria-live="polite">
+              <h1>{question?.text ?? (state.started ? "One moment…" : "Getting ready…")}</h1>
+            </div>
+            {question && (
+              <Answer
+                key={question.turn}
+                question={question}
+                sending={pending !== null}
+                problem={problem}
+                timeUp={state.endsAt !== null && Date.now() >= state.endsAt}
+                onSend={(text) => connection.answer(question.turn, text)}
+                onPass={() => connection.pass(question.turn)}
+              />
+            )}
+          </div>
+        </div>
+        {transcript && (
+          <aside className="tr" aria-label="Transcript">
+            <div className="row">
+              <h2 className="sp">Transcript</h2>
+              <button
+                className="b g i"
+                aria-label="Close transcript"
+                onClick={() => setTranscript(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            {state.lines.map((line, i) => (
+              <div key={i}>
+                <b>{line.who === "ai" ? "AI interviewer" : "You"}</b>
+                {line.text}
+              </div>
+            ))}
+          </aside>
+        )}
+      </div>
+      <dialog ref={leaving} aria-labelledby="leave">
+        <h2 id="leave">End the interview now?</h2>
+        <p>The answers you sent are kept. You cannot come back to the other questions.</p>
+        <form method="dialog" className="row">
+          <button className="b p">Keep Going</button>
+          <button className="b g" onClick={() => connection.end()}>
+            End Interview
+          </button>
+        </form>
+      </dialog>
+    </main>
+  );
+}
+
+function Answer({
+  question,
+  sending,
+  problem,
+  timeUp,
+  onSend,
+  onPass,
+}: {
+  question: Question;
+  sending: boolean;
+  problem: string | null;
+  timeUp: boolean;
+  onSend: (text: string) => void;
+  onPass: () => void;
+}) {
+  const place = DRAFT + question.turn;
+  const [text, setText] = useState(() => sessionStorage.getItem(place) ?? "");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const sent = useRef(false);
+
+  useEffect(() => box.current?.focus(), []);
+
+  function send() {
+    if (!text.trim() || sending || sent.current) return;
+    sent.current = true;
+    onSend(text);
+  }
+
+  // An answer that was refused may be sent again.
+  useEffect(() => {
+    if (problem) sent.current = false;
+  }, [problem]);
+
+  // When the time runs out, send what is there instead of losing it.
+  useEffect(() => {
+    if (timeUp) send();
+  }, [timeUp]);
+
+  return (
+    <>
+      <div className="ans">
+        <textarea
+          ref={box}
+          aria-label="Your answer"
+          placeholder="Type your answer"
+          maxLength={LONGEST}
+          value={text}
+          readOnly={sending || timeUp}
+          onChange={(e) => {
+            setText(e.target.value);
+            sessionStorage.setItem(place, e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+          }}
+        />
+        <div className="row">
+          <span className="sp" />
+          <button className="b p" disabled={!text.trim() || sending || timeUp} onClick={send}>
+            {sending ? "Saving…" : "Send Answer"}
+          </button>
+        </div>
+      </div>
+      <div className="row">
+        <span className="sp" />
+        <button className="b g" disabled={sending || timeUp} onClick={onPass}>
+          Skip Question
+        </button>
+      </div>
+    </>
+  );
+}
