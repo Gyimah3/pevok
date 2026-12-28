@@ -1131,11 +1131,16 @@ label.swr {
 .keyf .b {
   min-height: 48px;
 }
-.swr + .bad {
-  padding-bottom: 14px;
-}
 form > .acts {
   padding-top: 14px;
+}
+.acts .last {
+  margin-left: auto;
+}
+.more {
+  max-width: none;
+  margin: 0;
+  border: 0;
 }
 .acts {
   display: flex;

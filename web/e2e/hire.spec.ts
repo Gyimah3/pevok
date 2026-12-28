@@ -363,9 +363,10 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByText("local-model")).toBeVisible();
 
+  await page.getByRole("button", { name: "Set Limit" }).click();
   await page.getByLabel("Most tokens a month").fill("200000");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Limit reached")).toBeVisible();
+  await expect(page.getByText("Over your limit of 200,000")).toBeVisible();
   await noSidewaysScroll(page);
   await page.screenshot({ path: info.outputPath("ai-chosen.png"), fullPage: true });
   expect(now).toEqual({
@@ -373,6 +374,11 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
     backup: "ollama:local-model",
     month_tokens: 200000,
   });
+  await page.getByText("Connect another provider").click();
+  await expect(page.getByText("PEVOK_OWN_AI_URL")).toBeVisible();
+  await noSidewaysScroll(page);
+  await page.screenshot({ path: info.outputPath("ai-more.png"), fullPage: true });
+  await page.getByRole("button", { name: "Change Main AI" }).click();
   await page.getByRole("button", { name: "Turn Off" }).click();
   await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
   await expect(page.getByText("local-model")).toHaveCount(0);
