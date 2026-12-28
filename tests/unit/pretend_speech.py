@@ -1,5 +1,6 @@
 """Speech without a speech model: the "sound" is the words themselves, so tests can read it."""
 
+import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 
 from pevok.providers.speech import CanHear, CanSpeak, Heard
@@ -12,14 +13,19 @@ class PretendVoice:
 
     def __init__(self) -> None:
         self.stopped = False
+        self.closed = False
 
     async def speak(self, text: str, language: str) -> AsyncGenerator[bytes]:
         try:
             for word in text.split():
                 spoken = f"{word} ".encode()
                 yield spoken + b"\0" * (len(spoken) % 2)
+                await asyncio.sleep(0)
         finally:
             self.stopped = True
+
+    async def close(self) -> None:
+        self.closed = True
 
 
 class PretendEars:
@@ -27,6 +33,7 @@ class PretendEars:
 
     def __init__(self) -> None:
         self.stopped = False
+        self.closed = False
 
     async def listen(self, sound: AsyncIterator[bytes], language: str) -> AsyncGenerator[Heard]:
         """A full stop ends a sentence."""
@@ -41,3 +48,6 @@ class PretendEars:
                 yield Heard(now, final=True)
         finally:
             self.stopped = True
+
+    async def close(self) -> None:
+        self.closed = True
