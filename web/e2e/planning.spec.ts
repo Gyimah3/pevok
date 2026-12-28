@@ -12,8 +12,7 @@ test("a plan stays private until reviewed, survives a reload and allows a single
     area,
     why: "Part of this job",
     question: "What would you check for " + area + "?",
-    evidence: "Explains the steps.",
-    probe: "If unclear, ask for the next step.",
+    evidence: "What they check first\nWhat they say next",
   }));
   let calls = 0;
   const press = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
@@ -72,13 +71,14 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await expect(page.getByText("What would you check first?")).toBeVisible();
   await expect(page.getByText(areas[1]!.question)).toBeVisible();
   await press("Edit area 1");
+  await expect(page.getByLabel("Point 2", { exact: true })).toHaveValue("What they say next");
   await page.getByLabel("Opening question").fill("Are you married?");
   await press("Approve Plan");
   await expect(page.getByText(/personal circumstances/)).toBeVisible();
   await page.getByLabel("Opening question").fill("Which records would you check?");
   await press("Preview Interview");
   await expect(page.getByRole("dialog")).toContainText("Which records would you check?");
-  await expect(page.getByRole("dialog")).toContainText("Billing — Explains the steps.");
+  await expect(page.getByRole("dialog")).toContainText("What they check firstWhat they say next");
   await press("Close");
   await noSidewaysScroll(page);
   await press("Approve Plan");

@@ -24,7 +24,7 @@ from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
 from pevok.ai import credentials
 from pevok.ai.chosen import AiTestResult, ChosenAI, Connections, LimitReached, ProviderView, own_ai
-from pevok.ai.planning import Proposal
+from pevok.ai.planning import Planned
 from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
 from pevok.api.logo import address, sent_picture
@@ -517,7 +517,7 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
             return await shown(db, row)
 
     @routes.post("/templates/{template_id}/plan")
-    async def propose(_: Employer, template_id: UUID, given: PlanRequest) -> Proposal:
+    async def propose(_: Employer, template_id: UUID, given: PlanRequest) -> Planned:
         async with database() as db:
             row = await templates.find_template(db, template_id)
             if row.version != given.version:

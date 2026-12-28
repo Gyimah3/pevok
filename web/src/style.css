@@ -438,6 +438,13 @@ small {
   outline-offset: -1px;
   border-color: transparent;
 }
+.dots {
+  padding-left: 18px;
+  list-style: disc;
+}
+.dots li::marker {
+  color: var(--vio);
+}
 .points li {
   display: flex;
   align-items: flex-start;

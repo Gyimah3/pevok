@@ -13,6 +13,7 @@ from pevok.db.query import Query
 from pevok.db.tables import Change, Interview, Template
 from pevok.events.changes import note
 from pevok.interviews.conductor import Plan, PlanQuestion
+from pevok.interviews.evidence import points
 from pevok.interviews.planning import Preparation, opening_seconds, require_brief, review
 from pevok.interviews.run import Refused
 
@@ -97,8 +98,7 @@ def approved(draft: Draft) -> Draft:
         DraftQuestion(
             id=str(uuid4()),
             text=a.question.strip(),
-            looking_for=f"{a.area.strip()} — {a.evidence.strip()}",
-            follow_up_about=a.probe.strip(),
+            looking_for="\n".join(points(a.evidence)),
             seconds=seconds,
         )
         for a in brief.areas

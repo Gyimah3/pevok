@@ -1,9 +1,9 @@
 """Employer-only preparation. No interview or candidate records are inputs."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pevok.core.text import Storable, visible
 from pevok.interviews.question_checks import normalized, private
@@ -19,7 +19,15 @@ class Area(BaseModel):
     why: Detail
     question: Detail
     evidence: Detail
-    probe: Detail
+    """What a good answer shows, one point on each line. Follow-ups come from these."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_the_old_probe(cls, given: Any) -> Any:
+        """Drafts saved before the list have a note on when to follow up."""
+        if isinstance(given, dict) and "probe" in given:
+            return {k: v for k, v in given.items() if k != "probe"}
+        return given
 
 
 class Preparation(BaseModel):
@@ -74,7 +82,7 @@ def review(brief: Preparation, level: int) -> None:
             raise Refused("incomplete_area")
         if any(private(value) for value in words):
             raise Refused("private_question")
-        if level == 0 and PAST_JOB.search(area.question + " " + area.probe):
+        if level == 0 and PAST_JOB.search(f"{area.question} {area.evidence}"):
             raise Refused("beginner_question")
         normalized = opening(area)
         if normalized in seen:

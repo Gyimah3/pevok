@@ -251,7 +251,7 @@ async def test_a_servers_errors_are_sorted(
 
 
 @pytest.mark.parametrize("provider", EVERY)
-@pytest.mark.parametrize("fault", ["none", "private", "extra", "short"])
+@pytest.mark.parametrize("fault", ["none", "private", "extra", "short", "sentence"])
 async def test_planning_contract_across_providers(
     provider: str, company: Server, fault: str
 ) -> None:
@@ -276,17 +276,18 @@ async def test_planning_contract_across_providers(
             area=name,
             why="Needed",
             question=f"How would you handle {name}?",
-            evidence="Explains steps",
-            probe="If unclear, ask why.",
+            evidence=["What they check first", "What they tell the customer"],
         )
         for name in ("billing", "privacy", "disputes")
     ]
     if fault == "private":
-        areas[0]["probe"] = "Are you married?"
+        areas[0]["evidence"] = ["Whether you are married", "What they do"]
     if fault == "extra":
         areas[0]["decision"] = "hire"
     if fault == "short":
         areas.pop()
+    if fault == "sentence":
+        areas[0]["evidence"] = ["Explains steps"]
     result = {"areas": areas}
     structured_reply(company, provider, "Proposal", result)
     meter = Meter()
@@ -295,7 +296,10 @@ async def test_planning_contract_across_providers(
         f"{provider}:some-model", Proposal, OwnAI(company.url), budget=1400
     )
     if fault == "none":
-        assert (await task.run(model, meter)).model_dump() == result
+        planned = (await task.run(model, meter)).model_dump()
+        for area in areas:
+            area["evidence"] = "What they check first\nWhat they tell the customer"
+        assert planned == result
     else:
         with pytest.raises((Refused, ValueError)):
             await task.run(model, meter)
@@ -345,3 +349,14 @@ async def test_one_lead_reply_is_data_only(provider: str, company: Server, extra
     assert len(company.asked) == meter.requests == 1
     assert meter.tokens_in + meter.tokens_out == 220
     assert "400" in company.asked[0].body
+
+
+@pytest.mark.parametrize(("level", "real"), [(0, False), (1, True), (2, True)])
+def test_experienced_people_are_asked_about_real_work(level: int, real: bool) -> None:
+    from pevok.ai.planning import messages
+    from pevok.interviews.planning import Preparation
+    from pevok.interviews.templates import Draft
+
+    told = messages(Draft(level=level), Preparation(mode="run"), None, None)[0].text
+    assert ("really did" in told) is real
+    assert ("Use only hypothetical scenarios" in told) is not real

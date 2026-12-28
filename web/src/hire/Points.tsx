@@ -103,3 +103,14 @@ export function Points({
     </div>
   );
 }
+
+export const PointList = ({ text }: { text: string }) => (
+  <ul className="dots">
+    {text
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+  </ul>
+);

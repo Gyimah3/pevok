@@ -24,11 +24,12 @@ once approved. There is no autonomous hiring decision.
    data. No model has access to actions. The request has a 90 second deadline and
    asks for at most 1,400 output tokens for a plan or 400 for a guided edit. Failed calls count toward usage when possible.
 5. For a guided edit, every adapter returns a single question. Pevok retains the
-   original skill, rationale, evidence and probe. Only Use This Question edits the
+   original skill, rationale and points. Only Use This Question edits the
    draft. Closing the dialog discards any result, including a late response.
    Adjust Request keeps the instructions for another attempt. Guidance stays out
    of the saved draft. For a whole plan, Pevok parses the same Proposal for every adapter. Each area contains a skill,
-   rationale, opening, evidence and conditional probe. Pevok checks the count,
+   rationale, opening and a list of two to four points a good answer shows. The reply form
+   requires a list, so a sentence is refused. Follow-ups come from these points. Pevok checks the count,
    rejects extra keys, repeated openings, blank fields and some sensitive prompts.
    A failure leaves saved questions alone. A person checks relevance, assumptions,
    accessibility and fairness against the brief. English phrase checks miss
@@ -43,7 +44,7 @@ once approved. There is no autonomous hiring decision.
 
 Run `make check` in one worktree at a time. The provider tests use installed
 adapters against local HTTP stand-ins. They exercise a valid plan, a private
-probe, an extra decision field and an incorrect number of areas for each adapter.
+point, a sentence where a list belongs, an extra decision field and an incorrect number of areas for each adapter.
 Integration tests cover permissions, versions, approval, usage and rejected
 rewrites. The browser test in `web/e2e/planning.spec.ts` checks the review flow
 and preservation of a draft after a failed rewrite.

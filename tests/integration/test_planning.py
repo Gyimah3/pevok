@@ -19,8 +19,7 @@ AREAS = [
         "area": name,
         "why": "Required for this role.",
         "question": question,
-        "evidence": "Gives concrete steps.",
-        "probe": "If the next step is missing, ask what happens next.",
+        "evidence": "What they do first\nWhat happens next",
     }
     for name, question in [
         ("Billing", "How would you check a duplicate charge?"),
@@ -28,6 +27,8 @@ AREAS = [
         ("Privacy", "How would you keep the account safe?"),
     ]
 ]
+
+PROPOSED = [{**a, "evidence": a["evidence"].split("\n")} for a in AREAS]
 
 
 async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invitations(
@@ -48,7 +49,11 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
             return reply_from(
                 "own", json.dumps({"question": "Which charge would you check first?"}), (100, 20)
             )
-        return reply_from("own", json.dumps({"areas": AREAS}), (100, 50))
+        return reply_from(
+            "own",
+            json.dumps({"areas": PROPOSED}),
+            (100, 50),
+        )
 
     with serve(reply) as url:
         settings.own_ai_url = url + "/v1"
@@ -122,7 +127,8 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
             approved = await boss.post(path + "/approve", version=3)
             assert approved.is_success, approved.text
             draft = approved.json()["draft"]
-            assert draft["questions"][0]["follow_up_about"] == AREAS[0]["probe"]
+            assert draft["questions"][0]["looking_for"] == AREAS[0]["evidence"]
+            assert draft["questions"][0]["follow_up_about"] == ""
             assert sum(q["seconds"] for q in draft["questions"]) <= 12 * 60
             assert not approved.json()["missing"]
             assert (await boss.post("/settings/ai-test", model="own:planner")).json()["ok"]
@@ -139,7 +145,6 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
             {"evidence": "Asking for a government ID or a recent bank statement."},
             "private_question",
         ),
-        ({"probe": "Request a copy of their bank statement."}, "private_question"),
         ({"evidence": ""}, "incomplete_area"),
         ({"question": AREAS[1]["question"]}, "duplicate_question"),
     ],
@@ -152,6 +157,13 @@ def test_review_rejects_unsafe_or_incomplete_questions(change, reason):
     with pytest.raises(Refused) as error:
         review(plan, 0)
     assert error.value.code == reason
+
+
+def test_a_plan_saved_before_the_list_still_opens():
+    from pevok.interviews.planning import Area
+
+    old = {**AREAS[0], "evidence": "Gives steps.", "probe": "If unclear, ask why."}
+    assert Area.model_validate(old).evidence == "Gives steps."
 
 
 def test_rewrite_must_change_the_opening_even_if_punctuation_differs():

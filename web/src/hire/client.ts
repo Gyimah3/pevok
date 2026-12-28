@@ -23,7 +23,6 @@ export interface Area {
   why: string;
   question: string;
   evidence: string;
-  probe: string;
 }
 export interface Preparation {
   mode: "run" | "help";

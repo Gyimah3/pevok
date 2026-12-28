@@ -1,3 +1,4 @@
+import { PointList } from "./Points";
 import { useState } from "react";
 import { Button } from "../feedback";
 import type { Area } from "./client";
@@ -37,12 +38,11 @@ export function Rewrite({ area, index, model, close, suggest, accept }: Props) {
             <p>{suggested}</p>
           </div>
           <p className="s">
-            Only the opening changes. Check that it still asks for the same evidence.
+            Only the opening changes. Check that it still asks for the same points.
           </p>
           <details>
-            <summary>Check the evidence and follow-up</summary>
-            <p>{area.evidence}</p>
-            <p>{area.probe}</p>
+            <summary>What a good answer shows</summary>
+            <PointList text={area.evidence} />
           </details>
           <div className="row">
             <button className="b g" onClick={close}>

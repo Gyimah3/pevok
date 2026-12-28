@@ -12,6 +12,7 @@ import {
   type Settings,
 } from "./client";
 import { Dialog, Link, Problem, Section, useRun } from "./parts";
+import { PointList, Points } from "./Points";
 import type { Saver } from "./saver";
 
 interface Props {
@@ -29,7 +30,6 @@ const labels: Record<keyof Area, string> = {
   why: "Why this matters",
   question: "Opening question",
   evidence: "What a good answer shows",
-  probe: "When and how to follow up",
 };
 
 export function Assistant({ id, draft, brief, change, saver, approved, setPlanning }: Props) {
@@ -258,36 +258,46 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
                   </button>
                 </div>
                 {editing === i ? (
-                  (Object.keys(labels) as (keyof Area)[]).map((key) => (
-                    <label key={key} className="f">
-                      {labels[key]}
-                      <textarea
-                        rows={key === "area" ? 1 : 3}
-                        maxLength={key === "area" ? 200 : 1000}
-                        value={a[key]}
-                        onChange={(e) =>
+                  (Object.keys(labels) as (keyof Area)[]).map((key) =>
+                    key === "evidence" ? (
+                      <Points
+                        key={key}
+                        text={a.evidence}
+                        followUps={draft.follow_ups > 0}
+                        onEdit={(evidence) =>
                           patch({
-                            areas: areas.map((row, j) =>
-                              j === i ? { ...row, [key]: e.target.value } : row,
-                            ),
+                            areas: areas.map((row, j) => (j === i ? { ...row, evidence } : row)),
                           })
                         }
                       />
-                    </label>
-                  ))
+                    ) : (
+                      <label key={key} className="f">
+                        {labels[key]}
+                        <textarea
+                          rows={key === "area" ? 1 : 3}
+                          maxLength={key === "area" ? 200 : 1000}
+                          value={a[key]}
+                          onChange={(e) =>
+                            patch({
+                              areas: areas.map((row, j) =>
+                                j === i ? { ...row, [key]: e.target.value } : row,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                    ),
+                  )
                 ) : (
                   <>
                     <p className="s">{a.why}</p>
                     <b>{a.question}</b>
                     <div>
                       <h3>What a good answer shows</h3>
-                      <p>{a.evidence}</p>
+                      <PointList text={a.evidence} />
                     </div>
                     {draft.follow_ups > 0 && (
-                      <div>
-                        <h3>When and how to follow up</h3>
-                        <p>{a.probe}</p>
-                      </div>
+                      <p className="s">If an answer misses one, the AI can ask about it.</p>
                     )}
                   </>
                 )}
@@ -421,9 +431,7 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
           </p>
           <h2>{question.question}</h2>
           <p className="s">Shown before the interview</p>
-          <p>
-            {question.area} — {question.evidence}
-          </p>
+          <PointList text={question.evidence} />
           {draft.follow_ups > 0 && <p className="s">The actual follow-up depends on the answer.</p>}
           <div className="row">
             {preview > 0 && (

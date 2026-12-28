@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.ai.credentials import saved, server_key
-from pevok.ai.planning import PlanningTask, Proposal
+from pevok.ai.planning import Planned, PlanningTask
 from pevok.ai.use import Meter, count, used
 from pevok.core.config import OwnAISettings, Settings
 from pevok.core.keys import fingerprint
@@ -200,7 +200,7 @@ class ChosenAI:
 
     async def plan(
         self, draft: Draft, expected: str, rewrite: int | None, guidance: str | None = None
-    ) -> Proposal:
+    ) -> Planned:
         """Only the displayed Main receives the job. A rewrite costs one request."""
         task = PlanningTask(draft, rewrite, guidance)
         async with self._sessions() as db:
