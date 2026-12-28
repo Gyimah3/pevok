@@ -659,6 +659,10 @@ select {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+  align-items: start;
+}
+.two .bad {
+  padding-top: 6px;
 }
 .q {
   border: 1px solid var(--line);
@@ -1131,21 +1135,16 @@ label.swr {
 .keyf .b {
   min-height: 48px;
 }
-form > .btns {
+.swr + form > .row {
   padding-top: 14px;
 }
-.btns .last {
+.row > .last {
   margin-left: auto;
 }
 .more {
   max-width: none;
   margin: 0;
   border: 0;
-}
-.btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 .under {
   padding: 8px 0 12px;
@@ -1365,10 +1364,10 @@ code {
     margin-left: 0;
   }
   .swr:has(.seg),
-  .swr:has(.btns) {
+  .swr:has(.row) {
     flex-wrap: wrap;
   }
-  .swr:has(.btns) > span:first-child {
+  .swr:has(.row) > span:first-child {
     flex-basis: 100%;
   }
   .swr > .b {

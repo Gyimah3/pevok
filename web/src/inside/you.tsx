@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Api } from "../api";
 import { say } from "../feedback";
 import { Icon } from "../parts";
@@ -23,7 +23,8 @@ export function You<M extends { name: string; email: string | null }>({
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => setOpen(false), [path]);
+  // Before the next page is seen, so the menu never covers it.
+  useLayoutEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {

@@ -2,11 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { explain, Refused } from "../api";
 import { Button, say, Spinner } from "../feedback";
 import { Group, Line } from "../inside/settings";
-import { Icon } from "../parts";
-import { api, noticeSignOut, type Settings as Chosen } from "./client";
+import { Icon, plural } from "../parts";
+import { api, noticeSignOut, type Save, type Settings as Chosen } from "./client";
 import { Do, Problem, useRun } from "./parts";
-
-type Save = (changes: Partial<Chosen>) => Promise<void>;
 
 interface Props {
   chosen: Chosen;
@@ -66,7 +64,7 @@ function useTest(name: string, reload: Props["reload"]) {
     };
     try {
       const seconds = await check(model).catch(noticeSignOut);
-      finish(`It works. It wrote a follow-up in ${seconds} seconds`);
+      finish(`It works. It wrote a follow-up in ${plural(seconds, "second")}`);
     } catch (error) {
       finish(explain(error), true);
     }
@@ -102,6 +100,7 @@ export function ChooseAI(props: Props) {
   const { chosen } = props;
   const [open, setOpen] = useState<Slot | null>(null);
   const missing = chosen.providers.filter((p) => !p.ready);
+  const noneReady = missing.length === chosen.providers.length;
   const slot = (which: Slot) => (
     <OneAI
       {...props}
@@ -122,17 +121,35 @@ export function ChooseAI(props: Props) {
       )}
       <Use {...props} />
       {missing.length > 0 && (
-        <details className="more" open={missing.length === chosen.providers.length}>
+        <details className="more" open={noneReady}>
           <summary>
-            Connect another provider
+            {noneReady ? "Connect a provider" : "Connect another provider"}
             <Icon name="chevron" />
           </summary>
           <p className="s">Add its line to the server's settings file, then restart Pevok.</p>
-          {missing.map((p) => (
-            <Line key={p.id} name={p.name}>
-              {p.setting ? <code>{p.setting}</code> : <span className="s">Not installed</span>}
-            </Line>
-          ))}
+          {missing.map(
+            (p) =>
+              p.setting && (
+                <Line key={p.id} name={p.name}>
+                  <code>{p.setting}</code>
+                </Line>
+              ),
+          )}
+          {missing.map(
+            (p) =>
+              // Without a setting, only its library can be missing. Docker always has them all.
+              !p.setting && (
+                <Line
+                  key={p.id}
+                  name={p.name}
+                  about={
+                    <>
+                      Run <code>make setup</code> in Pevok's folder, then restart Pevok
+                    </>
+                  }
+                />
+              ),
+          )}
         </details>
       )}
     </>
@@ -153,11 +170,19 @@ function OneAI({
   const { testing, test, keepOnly } = useTest(name, reload);
   const button = useReturn(open);
   const company = chosen.providers.find((p) => p.id === provider)?.name ?? provider;
+  const ready = chosen.providers.some((p) => p.ready);
+  const words = [model && `${company}: ${called}`, !ready && "No provider is ready"];
+  useEffect(() => {
+    // However the form closed, a test of a model that was not kept says nothing.
+    if (!open) keepOnly(model);
+  }, [open, model]);
   return (
     <div className="who">
-      <Line name={name} about={model ? `${company}: ${called}` : empty}>
-        {!open && (
-          <span className="btns">
+      <Line name={name} about={words.filter(Boolean).join(". ") || empty}>
+        {!ready ? (
+          model && <TurnOff slot={slot} save={save} />
+        ) : open ? null : (
+          <span className="row">
             {model && (
               <TestButton name={name} busy={testing === model} onTest={() => void test(model)} />
             )}
@@ -172,23 +197,29 @@ function OneAI({
           </span>
         )}
       </Line>
-      {open && (
+      {open && ready && (
         <ChooseForm
           slot={slot}
           chosen={chosen}
           save={save}
           testing={testing}
           onTest={(next) => void test(next)}
-          onClose={(now) => {
-            keepOnly(now);
-            setOpen(false);
-          }}
+          onClose={() => setOpen(false)}
         />
       )}
       <span className="hide" role="status">
         {testing && `Testing ${name}`}
       </span>
     </div>
+  );
+}
+
+function TurnOff({ slot, save, onDone }: { slot: Slot; save: Save; onDone?: () => void }) {
+  const { remove, removed, off } = SLOTS[slot];
+  return (
+    <Do doing="Saving" done={removed} work={() => save(off).then(onDone)}>
+      {remove}
+    </Do>
   );
 }
 
@@ -232,17 +263,17 @@ function ChooseForm({
   slot: Slot;
   testing: string | null;
   onTest: (model: string) => void;
-  /** Gets the model that is chosen now. */
-  onClose: (now: string | null) => void;
+  onClose: () => void;
 }) {
-  const { name, remove, off, removed } = SLOTS[slot];
+  const { name } = SLOTS[slot];
   const model = chosen[slot];
   const { busy, problem, run } = useRun();
   const ready = chosen.providers.filter((p) => p.ready);
   const [was, called] = split(model);
-  const [picked, setPicked] = useState(was);
-  const provider = ready.some((p) => p.id === picked) ? picked : (ready[0]?.id ?? "");
-  const [typed, setTyped] = useState(called);
+  // Until something is changed here, the form follows what a colleague chooses.
+  const [mine, setMine] = useState<{ picked: string; typed: string } | null>(null);
+  const { picked, typed } = mine ?? { picked: was, typed: called };
+  const provider = ready.some((p) => p.id === picked) ? picked : ready[0]?.id;
   const next = `${provider}:${typed.trim()}`;
   const spaces = /\s/.test(typed.trim());
   const complete = typed.trim() !== "" && !spaces;
@@ -254,29 +285,31 @@ function ChooseForm({
         void run(() => save({ [slot]: next })).then((saved) => {
           if (!saved) return;
           say(`${name} saved`);
-          onClose(next);
+          onClose();
         });
       }}
     >
-      {ready.length === 0 ? (
-        <p className="s">No provider is ready. See “Connect another provider” below.</p>
-      ) : (
-        <div className="two">
-          <label className="f">
-            Provider
-            <select autoFocus value={provider} onChange={(e) => setPicked(e.target.value)}>
-              {ready.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+      <div className="two">
+        <label className="f">
+          Provider
+          <select
+            autoFocus
+            value={provider}
+            onChange={(e) => setMine({ picked: e.target.value, typed })}
+          >
+            {ready.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div>
           <label className="f">
             Model name
             <input
               value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+              onChange={(e) => setMine({ picked, typed: e.target.value })}
               required
               maxLength={150}
               aria-invalid={spaces || undefined}
@@ -285,53 +318,31 @@ function ChooseForm({
               spellCheck={false}
             />
           </label>
+          <div id={why}>
+            <Problem text={spaces ? "A model name has no spaces." : null} />
+          </div>
         </div>
-      )}
-      {was && provider && provider !== was && (
+      </div>
+      {was && provider !== was && (
         <p className="s">People who already agreed get no follow-ups from the new company.</p>
       )}
-      <div id={why}>
-        <Problem text={spaces ? "A model name has no spaces." : problem} />
-      </div>
-      <div className="btns">
-        {ready.length > 0 && (
-          <>
-            <Button
-              className="b p"
-              busy={busy}
-              disabled={!complete || next === model}
-              doing="Saving"
-            >
-              Save
-            </Button>
-            <TestButton
-              name={name}
-              busy={testing === next}
-              disabled={!complete || busy}
-              onTest={() => onTest(next)}
-            />
-          </>
-        )}
-        <button
-          type="button"
-          className="b"
-          autoFocus={ready.length === 0}
-          onClick={() => onClose(model)}
-        >
+      <Problem text={problem} />
+      <div className="row">
+        <Button className="b p" busy={busy} disabled={!complete || next === model} doing="Saving">
+          Save
+        </Button>
+        <TestButton
+          name={name}
+          busy={testing === next}
+          disabled={!complete || busy}
+          onTest={() => onTest(next)}
+        />
+        <button type="button" className="b" onClick={onClose}>
           Cancel
         </button>
         {model && (
           <span className="last">
-            <Do
-              doing="Saving"
-              done={removed}
-              work={async () => {
-                await save(off);
-                onClose(null);
-              }}
-            >
-              {remove}
-            </Do>
+            <TurnOff slot={slot} save={save} onDone={onClose} />
           </span>
         )}
       </div>
@@ -424,7 +435,7 @@ function LimitForm({
             : problem
         }
       />
-      <div className="btns">
+      <div className="row">
         <Button className="b p" busy={busy} disabled={next === limit} doing="Saving">
           Save
         </Button>

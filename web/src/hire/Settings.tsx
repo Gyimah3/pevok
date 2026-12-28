@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Loading, say } from "../feedback";
 import { SignInSettings } from "../inside/security";
 import { Group, Line, Profile, SettingsPage, Words, type Parts } from "../inside/settings";
-import { api, useLoad, YEARS, type Me, type Settings as Chosen } from "./client";
+import { api, useLoad, YEARS, type Me, type Save, type Settings as Chosen } from "./client";
 import { ChooseAI } from "./ChooseAI";
 import { LogoPicker, Preview } from "./Company";
 import { Link, Problem, useRun } from "./parts";
@@ -20,7 +20,7 @@ type Part = keyof typeof PARTS;
 export function Settings({ part, me, onMe }: { part?: string; me: Me; onMe: (me: Me) => void }) {
   const now: Part = part && part in PARTS ? (part as Part) : "profile";
   const chosen = useLoad<Chosen>("/settings");
-  const save = async (changes: Partial<Chosen>) => {
+  const save: Save = async (changes) => {
     await api.put<Chosen>("/settings", changes);
     await chosen.load();
   };
@@ -81,8 +81,6 @@ function Pick({
     </label>
   );
 }
-
-type Save = (changes: Partial<Chosen>) => Promise<void>;
 
 const several = (from: number[], now: number, name: (n: number) => string): [string, string][] =>
   [...new Set([...from, now])].sort((a, b) => a - b).map((n) => [String(n), name(n)]);

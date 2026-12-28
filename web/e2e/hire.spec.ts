@@ -372,6 +372,13 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
   await page.getByLabel("Model name").fill("some model");
   await expect(page.getByText("A model name has no spaces")).toBeVisible();
   await expect(page.getByLabel("Model name")).toHaveAccessibleDescription(/no spaces/);
+  const boxOf = async (label: string) => (await page.getByLabel(label).boundingBox())!;
+  const [nameBox, words] = [
+    await boxOf("Model name"),
+    (await page.getByText("A model name has no spaces").boundingBox())!,
+  ];
+  expect(words.x).toBe(nameBox.x);
+  expect(words.y - nameBox.y - nameBox.height).toBeGreaterThanOrEqual(0);
   await pictures(page, info, "ai-space");
   await page.getByLabel("Model name").fill("typo");
   await expect(page.getByText("A model name has no spaces")).toHaveCount(0);
@@ -421,6 +428,7 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
   await noSidewaysScroll(page);
   await pictures(page, info, "ai-more");
   await button("Change Main AI").click();
+  await pictures(page, info, "ai-change");
   await button("Turn Off").click();
   await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
   await expect(page.getByText("local-model")).toHaveCount(0);
@@ -461,6 +469,17 @@ test("a slow test of an AI never speaks for another one", async ({ page }) => {
   await button("Cancel").click();
   await expect(button("Test Main AI")).toBeVisible();
   await answer("openai:other");
+  // Opening the other form closes this one, so its unsaved test is dropped too.
+  await button("Change Main AI").click();
+  await page.getByLabel("Model name").fill("dropped");
+  await button("Test Main AI").click();
+  await button("Change Backup").click();
+  await expect(page.getByLabel("Provider")).toBeFocused();
+  await expect(button("Test Main AI")).toBeVisible();
+  await answer("openai:dropped");
+  await expect(button("Test Main AI")).toBeVisible();
+  await expect(toast).toBeHidden();
+  await button("Cancel").click();
   // Both tests may run at once, and each says which one it is.
   await button("Test Main AI").click();
   await button("Test Backup").click();
@@ -504,24 +523,44 @@ test("a colleague's newer AI limit is not overwritten unseen", async ({ page }) 
   await expect(page.getByText("Stops at 700,000")).toBeVisible();
 });
 
-test("without a ready AI provider, the way out stays open", async ({ page }, info) => {
+test("an untouched AI form follows a colleague's newer choice", async ({ page }) => {
+  await employer(page);
+  const now = await pretendSettings(page, { model: "openai:first" });
+  await page.goto("/hire/settings/ai");
+  await page.getByRole("button", { name: "Change Main AI" }).click();
+  const field = page.getByLabel("Model name");
+  const reload = async (model: string) => {
+    now.model = `openai:${model}`;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await expect(page.getByText(`OpenAI: ${model}`)).toBeVisible();
+  };
+  await reload("second");
+  await expect(field).toHaveValue("second");
+  await field.fill("mine");
+  await reload("third");
+  await expect(field).toHaveValue("mine");
+});
+
+test("without a ready AI provider, the page says what to do", async ({ page }, info) => {
   await employer(page);
   const now = await pretendSettings(page, {}, []);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/hire/settings/ai");
-  await button("Choose Main AI").click();
-  await expect(
-    page.getByText("No provider is ready. See “Connect another provider”"),
-  ).toBeVisible();
+  await expect(page.getByText("No provider is ready", { exact: true })).toBeVisible();
+  await expect(button("Choose Main AI")).toHaveCount(0);
+  await expect(page.getByText("Connect a provider", { exact: true })).toBeVisible();
   await expect(page.getByText("OPENAI_API_KEY")).toBeVisible();
+  await expect(page.getByText("Run make setup in Pevok's folder")).toBeVisible();
+  await noSidewaysScroll(page);
   await pictures(page, info, "ai-none-ready");
-  await button("Cancel").click();
-  await expect(button("Choose Main AI")).toBeFocused();
-  now.model = "openai:gone";
+  Object.assign(now, { model: "openai:gone", backup: "openai:spare" });
   await page.reload();
-  await button("Change Main AI").click();
+  await expect(page.getByText("OpenAI: gone. No provider is ready")).toBeVisible();
+  await expect(button("Remove")).toBeVisible();
+  await pictures(page, info, "ai-none-ready-chosen");
   await button("Turn Off").click();
-  await expect(page.getByText("None. Candidates get only your questions")).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("No AI now");
+  await expect(button("Turn Off")).toHaveCount(0);
   expect(now).toMatchObject({ model: null, backup: null });
 });
 
@@ -536,7 +575,7 @@ test("long AI names stay inside a phone", async ({ page, context }, info) => {
   await page.goto("/hire/settings/ai");
   await page.getByRole("button", { name: "Test Main AI" }).click();
   const toast = page.locator(".toast");
-  await expect(toast).toContainText("It works");
+  await expect(toast).toContainText(/in 1 second$/);
   expect(await toast.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
   await noSidewaysScroll(page);
   await pictures(page, info, "ai-long");

@@ -100,6 +100,8 @@ export interface Settings {
   providers: { id: string; name: string; setting: string | null; ready: boolean }[];
 }
 
+export type Save = (changes: Partial<Settings>) => Promise<void>;
+
 export interface Dashboard {
   days: { day: string; invited: number; finished: number }[];
   people: { finished: number; answering: number; waiting: number };
