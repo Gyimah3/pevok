@@ -1,0 +1,47 @@
+[project]
+name = "pevok"
+version = "0.0.1"
+description = "Open source AI interviewer. Phase 0: scoring you can check."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "langchain>=1.7,<2",
+  "pydantic>=2.14,<3",
+]
+
+[project.optional-dependencies]
+openai = ["langchain-openai>=1.8,<2"]
+anthropic = ["langchain-anthropic>=1.9,<2"]
+openrouter = ["langchain-openrouter>=0.3.1,<0.4"]
+google = ["langchain-google-genai>=4.6,<5"]
+ollama = ["langchain-ollama>=1.2,<2"]
+
+[project.scripts]
+pevok = "pevok.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pevok"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.mypy]
+strict = true
+packages = ["pevok"]
+mypy_path = "src"
