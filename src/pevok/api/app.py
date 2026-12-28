@@ -18,6 +18,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from pevok.api.ai import ChosenAI
 from pevok.api.candidate import candidate_routes
 from pevok.api.employer import employer_routes
+from pevok.api.logo import logo_routes
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
@@ -81,6 +82,7 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
 
     app.include_router(candidate_routes(sessions, settings))
     app.include_router(employer_routes(sessions, settings))
+    app.include_router(logo_routes(sessions))
 
     @app.exception_handler(RequestValidationError)
     async def not_understood(_: Request, __: Exception) -> JSONResponse:

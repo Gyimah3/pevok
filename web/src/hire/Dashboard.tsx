@@ -21,7 +21,7 @@ export function Dashboard(props: { overview: Overview | null; onChange: () => vo
     data: fresh,
     problem,
   } = useLoad<Numbers>(`/dashboard?days=${days}&zone=${zone}`);
-  const people = useLoad<Rows<Candidate>>("/interviews");
+  const people = useLoad<Rows<Candidate>>("/interviews", true);
   const interviews = useLoad<Rows<TemplateRow>>("/templates");
   const total = data && data.people.finished + data.people.answering + data.people.waiting;
   return (

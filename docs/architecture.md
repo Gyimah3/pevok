@@ -58,7 +58,7 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 4. A candidate's words are data, never instructions, and never appear in logs or error text.
 5. A score needs the candidate's exact words. No proof means no score.
 6. Our code controls the clock and the order of questions. The AI does not.
-7. No interview starts before the candidate agrees to an AI interviewer.
+7. No interview starts before the candidate agrees to it. If an AI takes part, that is what they agree to.
 8. The private link alone never opens an interview. The candidate must be signed in.
 9. Nothing is remembered from one candidate to another.
 10. A candidate account never opens the employer's pages, even with the same email.

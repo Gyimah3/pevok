@@ -3,15 +3,21 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { begin, codeFor, PASSWORD, pevok, reply, signUp } from "./helpers";
 
+const LOGO = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAABgAAAAMCAIAAAD3UuoiAAAAF0lEQVR4nGM4YRNFFcQwatCoQaMG4UMAVSqJ0IZfNu0AAAAASUVORK5CYII=",
+  "base64",
+);
 const unique = (word: string) => `${word} ${randomUUID().slice(0, 8)}`;
 
-async function employer(page: Page) {
+async function employer(page: Page, later = true) {
   const email = `${randomUUID()}@example.com`;
+  // These tests share one company, so only one of them may stop at the page that names it.
+  if (later) await page.addInitScript(() => localStorage.setItem("pevok.company.later", "1"));
   await page.goto("/hire/setup#" + pevok("add-employer", email).split("#")[1]);
   await expect(page.getByLabel("Email")).toHaveValue(email);
   expect(page.url()).not.toContain("#");
   const account = await signUp(page);
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  if (later) await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   return { email, ...account };
 }
 
@@ -27,7 +33,7 @@ async function prepare(page: Page, title: string) {
     await page.getByLabel("Question", { exact: true }).fill(text!);
     await page.getByLabel("What a good answer shows").fill(aim!);
   }
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
 }
 
 async function inviteSomeone(page: Page, name: string): Promise<string> {
@@ -36,7 +42,7 @@ async function inviteSomeone(page: Page, name: string): Promise<string> {
   await page.getByLabel("Email").fill(`${randomUUID()}@example.com`);
   await page.getByRole("button", { name: "Make Link" }).click();
   const link = await page.getByLabel("Private link").inputValue();
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   return "/interview#" + link.split("#")[1];
 }
 
@@ -64,6 +70,7 @@ test("from the first question to the decision", async ({ page, browser }, info) 
   await reply(sam, "A booking tool <b>for clinics</b>");
   await expect(sam.getByRole("heading", { name: "What went wrong?" })).toBeVisible();
   await sam.getByRole("button", { name: "Skip Question" }).click();
+  await sam.getByRole("button", { name: "Skip It" }).click();
   await expect(sam.getByRole("heading", { name: "Answers submitted" })).toBeVisible();
 
   await page.getByRole("link", { name: /^Candidates/ }).click();
@@ -103,7 +110,7 @@ test("a draft survives a reload, a move and a lost connection", async ({ page, c
   await page.getByLabel("Job title").fill(`${title} two`);
   await expect(page.getByText("Not saved. Trying again…")).toBeVisible();
   await context.setOffline(false);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Job title")).toHaveValue(`${title} two`);
   await expect(page.getByRole("region", { name: "Question 1" })).toContainText("What went wrong?");
@@ -119,7 +126,7 @@ test("two tabs cannot overwrite each other", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto(page.url());
   await other.getByLabel("Company").fill("Other");
-  await expect(other.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(other.getByText("Saved automatically")).toBeVisible();
   await page.getByLabel("Company").fill("Mine");
   await expect(page.getByText("Someone else changed this")).toBeVisible();
 });
@@ -165,10 +172,10 @@ test("requests for a person and a new link", async ({ page, browser }, info) => 
   await mine("new link").getByRole("button").click();
   await page.getByRole("dialog").getByRole("button", { name: "Make New Link" }).click();
   const link = await page.getByLabel("Private link").inputValue();
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(mine("new link")).toHaveCount(0);
   await lee.goto("/interview#" + link.split("#")[1]);
-  await expect(lee.getByRole("heading", { name: /Your interviewer is an AI/ })).toBeVisible();
+  await expect(lee.getByRole("heading", { name: /A person decides/ })).toBeVisible();
 });
 
 test("signing in again keeps unsaved words", async ({ page, context }, info) => {
@@ -181,7 +188,7 @@ test("signing in again keeps unsaved words", async ({ page, context }, info) => 
   await page.getByLabel("6-digit code").fill(codeFor(key, 1));
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByLabel("Job title")).toHaveValue("Written while signed out");
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page.getByLabel("Email")).toBeEditable();
@@ -251,7 +258,7 @@ test("every action says what came of it", async ({ page }) => {
   await page.getByLabel("Email").fill(`${randomUUID()}@example.com`);
   await page.getByRole("button", { name: "Make Link" }).click();
   await expect(message).toContainText("Ama is invited");
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   // While the server is slow the button says so and cannot be pressed twice.
   await page.goto("/hire/settings/profile");
@@ -289,7 +296,7 @@ test("finds an interview, and copies it into a new one", async ({ page }, info) 
   await page.getByRole("button", { name: "Copy One" }).click();
   await page.getByRole("button", { name: "Copy", exact: true }).first().click();
   await expect(page.getByRole("region", { name: "Question 1" })).toBeVisible();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
 });
 
 test("settings open from the person's name, and are kept", async ({ page }, info) => {
@@ -301,7 +308,13 @@ test("settings open from the person's name, and are kept", async ({ page }, info
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({ path: info.outputPath("h8-settings-dark.png") });
-  for (const part of ["Sign-in and security", "AI", "New interviews", "Candidate data"]) {
+  for (const part of [
+    "Sign-in and security",
+    "Name and logo",
+    "AI",
+    "New interviews",
+    "Candidate data",
+  ]) {
     await page
       .getByRole("navigation", { name: "Settings" })
       .getByRole("link", { name: part, exact: true })
@@ -329,4 +342,63 @@ test("changes the password and signs in with the new one", async ({ page }) => {
   await page.getByLabel("6-digit code").fill("000000");
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
+});
+
+test("the first employer names the company, and candidates see its logo", async ({
+  page,
+  browser,
+}, info) => {
+  // There is one company, so two copies of this test would overwrite each other's.
+  test.skip(info.project.name === "phone", "Both sizes are checked in the desktop run");
+  test.setTimeout(60_000);
+  const company = unique("Northwind");
+  await employer(page, false);
+  // An earlier run may have named it already.
+  const forget = { headers: { "X-Pevok": "1" }, data: { company: "" } };
+  await expect(page.getByRole("heading", { name: /Make it yours|Dashboard/ })).toBeVisible();
+  expect((await page.request.put("/api/employer/settings", forget)).ok()).toBe(true);
+  await page.goto("/hire");
+  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await page.getByLabel("Your name").fill("Maya Okoro");
+  await page.getByLabel("Company name").fill(company);
+  const file = page.getByLabel("Logo file");
+  await file.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from("no") });
+  await expect(page.getByText("We cannot use that file")).toBeVisible();
+  await file.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: LOGO });
+  await expect(page.locator(".toast")).toContainText("Logo saved");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: info.outputPath(`h9-company-${width}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByText("Maya Okoro")).toBeAttached();
+
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  await expect(page.getByLabel("Company")).toHaveValue(company);
+  await page.getByLabel("Job title").fill("Engineer");
+  await page
+    .getByRole("button", { name: /^Add: / })
+    .first()
+    .click();
+  await expect(page.getByText("Everything a candidate needs is here.")).toBeVisible();
+  const link = await inviteSomeone(page, "Sam");
+  await page.getByRole("button", { name: "Save and Close" }).click();
+  await expect(page.getByRole("heading", { name: "Interviews", exact: true })).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("Saved");
+
+  const sam = await (await browser.newContext()).newPage();
+  const seen = async () => {
+    const logo = sam.locator("img.badge").first();
+    await expect(logo).toBeVisible();
+    expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(24);
+  };
+  await sam.goto(link);
+  await seen();
+  await expect(sam.locator("header")).toContainText(company);
+  await sam.screenshot({ path: info.outputPath("h9-candidate.png") });
+  await begin(sam, link);
+  await expect(sam.locator("header")).toContainText("Engineer");
+  await sam.screenshot({ path: info.outputPath("h9-room.png") });
 });

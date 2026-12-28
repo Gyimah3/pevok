@@ -22,6 +22,8 @@ export interface Info extends Who {
   decision: { forward: boolean; message: string } | null;
   /** Answers are deleted this many days after the end. Empty when nobody set a day. */
   keep_days: number | null;
+  /** Where the company's logo is, if it has one. */
+  logo: string | null;
 }
 
 export interface Authenticator {
@@ -55,13 +57,18 @@ export class Api {
   get = <T>(path: string) => this.call<T>("GET", path);
   post = <T>(path: string, body?: object) => this.call<T>("POST", path, body);
   put = <T>(path: string, body: object) => this.call<T>("PUT", path, body);
+  /** Sends a file as it is. */
+  send = <T>(path: string, file: Blob) => this.call<T>("PUT", path, file);
   remove = (path: string) => this.call<null>("DELETE", path);
 
   private async call<T>(method: Method, path: string, body?: object): Promise<T> {
     const response = await fetch(this.base + path, {
       method,
-      headers: { ...this.headers, "Content-Type": "application/json" },
-      body: body && JSON.stringify(body),
+      headers: {
+        ...this.headers,
+        "Content-Type": body instanceof Blob ? body.type : "application/json",
+      },
+      body: body instanceof Blob ? body : body && JSON.stringify(body),
     });
     if (response.status === 204) return null as T;
     if (response.ok) return (await response.json()) as T;
@@ -115,6 +122,8 @@ export function explain(error: unknown): string {
       return "This person has already started, so the link stays open.";
     case "no_ai_key":
       return "This server has no key for that AI yet. Add it, restart Pevok, then try again.";
+    case "not_a_picture":
+      return "We cannot use that file. Choose a PNG, JPEG or WebP picture.";
     case "not_finished":
       return "This is not finished yet.";
     case "bad_request":

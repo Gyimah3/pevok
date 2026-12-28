@@ -5,6 +5,8 @@ export interface Me extends Who {
   name: string;
   /** Who writes the follow-ups. Empty when no AI does. */
   ai: string | null;
+  company: string;
+  logo: string | null;
 }
 
 export interface DraftQuestion {
@@ -83,6 +85,7 @@ export interface Overview {
 
 export interface Settings {
   company: string;
+  logo: string | null;
   minutes: number;
   follow_ups: number;
   level: number;
@@ -134,8 +137,13 @@ export function noticeSignOut(error: unknown): never {
   throw error;
 }
 
-/** Reads something now, and again when the person returns to this tab. */
-export function useLoad<T>(path: string) {
+const EVERY = 20_000;
+
+/**
+ * Reads something now, and again when the person returns to this tab. With `live` also every
+ * 20 seconds while they look at it, for what candidates change.
+ */
+export function useLoad<T>(path: string, live = false) {
   const [found, setFound] = useState<{ path: string; data: T } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -155,8 +163,12 @@ export function useLoad<T>(path: string) {
     void load();
     const again = () => void load();
     addEventListener("focus", again);
-    return () => removeEventListener("focus", again);
-  }, [load]);
+    const timer = live ? setInterval(() => document.hidden || again(), EVERY) : undefined;
+    return () => {
+      removeEventListener("focus", again);
+      clearInterval(timer);
+    };
+  }, [load, live]);
   // While another path loads, `data` is empty. A list may show `last`, dimmed, meanwhile.
   return {
     data: found?.path === path ? found.data : null,

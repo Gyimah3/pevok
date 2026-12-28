@@ -74,6 +74,15 @@ def test_a_long_plain_password_is_fine() -> None:
 
 def test_emails() -> None:
     assert clean_email("  Sam@Example.com ") == "sam@example.com"
-    for bad in ("", "sam", "a@b@c", "a b@c", "a\x00@c"):
+    for bad in (
+        "",
+        "sam",
+        "a@b@c",
+        "a b@c.d",
+        "a\x00@c.d",
+        "sam@example",
+        "sam@example.",
+        "sam@.com",
+    ):
         with pytest.raises(ValueError, match="not an email"):
             clean_email(bad)

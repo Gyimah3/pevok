@@ -240,6 +240,17 @@ class CompanySetting(Base):
     chosen: Mapped[dict[str, Any]]
 
 
+class CompanyLogo(Base):
+    """The one picture candidates see beside the company's name."""
+
+    __tablename__ = "company_logo"
+    __table_args__ = (CheckConstraint("id = 1", name="only_one"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    fingerprint: Mapped[str]
+    picture: Mapped[bytes]
+
+
 class Job(Base):
     """Slow work, such as asking an AI model, that must survive a crash."""
 

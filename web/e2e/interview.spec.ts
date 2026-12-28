@@ -48,9 +48,13 @@ test("going offline and back loses nothing", async ({ page, context }, info) => 
   await page.getByLabel("Your answer").fill("Written before the drop");
   await context.setOffline(true);
   await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
+  // The question stays, and so does the box: thinking and typing go on.
+  await expect(page.getByRole("heading", { name: "Question number 1?" })).toBeVisible();
+  await page.getByLabel("Your answer").fill("Written during the drop");
+  await expect(page.getByRole("button", { name: "Send Answer" })).toBeDisabled();
   await page.screenshot({ path: info.outputPath("5-offline.png") });
   await context.setOffline(false);
-  await expect(page.getByLabel("Your answer")).toHaveValue("Written before the drop");
+  await expect(page.getByLabel("Your answer")).toHaveValue("Written during the drop");
   await page.getByRole("button", { name: "Send Answer" }).click();
   await expect(page.getByRole("heading", { name: "Question number 2?" })).toBeVisible();
 });
@@ -69,6 +73,11 @@ test("when time runs out, what is typed is sent", async ({ page }) => {
 test("skip, then end early", async ({ page }, info) => {
   await begin(page, invite(60, 60, 60));
   await page.getByRole("button", { name: "Skip Question" }).click();
+  await page.getByRole("button", { name: "Keep Answering" }).click();
+  await expect(page.getByRole("heading", { name: "Question number 1?" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip Question" }).click();
+  await page.getByRole("button", { name: "Skip It" }).click();
+  await expect(page.locator(".toast")).toContainText("Question skipped");
   await expect(page.getByRole("heading", { name: "Question number 2?" })).toBeVisible();
   await page.getByRole("button", { name: "End", exact: true }).click();
   await page.screenshot({ path: info.outputPath("6-end.png") });
@@ -110,6 +119,8 @@ test("the account steps, one by one", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("a1-password.png") });
   await page.getByLabel("Password", { exact: true }).fill("four quiet");
   await expect(page.getByText("2 more to go")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("#rule")).toHaveClass("bad");
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await expect(page.getByText("Long enough")).toBeVisible();
   await page.getByRole("button", { name: "Show password" }).click();
@@ -119,6 +130,8 @@ test("the account steps, one by one", async ({ page }, info) => {
   // Apps show the code with a space, so people paste it with one.
   await page.getByLabel("6-digit code").fill("000 000");
   await expect(page.getByLabel("6-digit code")).toHaveValue("000000");
+  // The boxes must not slide sideways, or the first digit is cut off.
+  expect(await page.locator(".digits").evaluate((box) => box.scrollLeft)).toBe(0);
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("alert")).toContainText("wrong or too old");
   await page.screenshot({ path: info.outputPath("a2-app.png") });

@@ -1,13 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Account } from "./Account";
 import { candidateApi, LinkEnded, type Info } from "./api";
+import { Brand, Notice, type Company } from "./brand";
 import { MyData } from "./MyData";
 import { Do, Loading } from "./feedback";
-import { Notice, plural } from "./parts";
+import { plural } from "./parts";
 import { Room } from "./Room";
 import { Welcome } from "./Welcome";
 
-export function App({ interviewKey }: { interviewKey: string | null }) {
+export function App(props: { interviewKey: string | null }) {
+  const [company, setCompany] = useState<Company | null>(null);
+  return (
+    <Brand value={company}>
+      <Candidate {...props} onCompany={setCompany} />
+    </Brand>
+  );
+}
+
+function Candidate({
+  interviewKey,
+  onCompany,
+}: {
+  interviewKey: string | null;
+  onCompany: (company: Company) => void;
+}) {
   const api = useMemo(() => candidateApi(interviewKey ?? ""), [interviewKey]);
   const [info, setInfo] = useState<Info | null>(null);
   const [problem, setProblem] = useState<"link" | "server" | null>(interviewKey ? null : "link");
@@ -30,8 +46,10 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
   }, [api, interviewKey]);
   useEffect(reload, [reload]);
   useEffect(() => {
-    if (info) document.title = `${info.title} · ${info.company}`;
-  }, [info]);
+    if (!info) return;
+    document.title = `${info.title} · ${info.company}`;
+    onCompany({ name: info.company, logo: info.logo });
+  }, [info, onCompany]);
 
   if (deleted)
     return (
@@ -84,7 +102,7 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
       <Account
         api={api}
         who={info}
-        above={`${info.title} · ${info.company}`}
+        above={info.title}
         why="You need this to start, to come back later, and to see the decision."
         lost={`Ask ${info.company} to reset your sign-in.`}
         onChange={setInfo}
@@ -116,7 +134,7 @@ export function App({ interviewKey }: { interviewKey: string | null }) {
       />
     );
   return (
-    <Notice title="Ready when you are" above={`${info.title} · ${info.company}`}>
+    <Notice title="Ready when you are" above={info.title}>
       <p>
         {plural(info.questions, "question")}, up to{" "}
         {plural(info.extra_time ? Math.round(info.minutes * 1.5) : info.minutes, "minute")}. The

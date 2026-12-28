@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 const PATHS = {
   clock: "M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17zM12 7.500V12l3 2",
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
@@ -57,44 +55,6 @@ export const Logo = () => (
     pevok
   </span>
 );
-
-export function Top({ about }: { about?: string }) {
-  return (
-    <header>
-      <Logo />
-      {about && <span className="about">{about}</span>}
-    </header>
-  );
-}
-
-/** One calm message in the middle of the page. */
-export function Notice({
-  title,
-  above,
-  done = false,
-  children,
-}: {
-  title: string;
-  above?: string;
-  /** Shows a tick: something worked. */
-  done?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <main className="solo sky">
-      <Top about={above} />
-      <div className="end">
-        {done && (
-          <div className="seal">
-            <Icon name="check" />
-          </div>
-        )}
-        <h1>{title}</h1>
-        {children}
-      </div>
-    </main>
-  );
-}
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

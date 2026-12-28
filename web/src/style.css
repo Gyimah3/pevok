@@ -491,7 +491,8 @@ small {
   --cell: clamp(38px, 12vw, 54px);
   width: calc(var(--cell) * 6 + 2px);
   max-width: 100%;
-  overflow: hidden;
+  /* Not hidden: that would let the typed digits scroll the first one away. */
+  overflow: clip;
   border: 1px solid var(--edge);
   border-radius: 11px;
 }
@@ -659,6 +660,55 @@ dialog textarea {
     ),
     linear-gradient(light-dark(#ccd1e2, #1c1a26), transparent);
   mask-image: linear-gradient(#000 15%, transparent);
+}
+
+/* The company a candidate is talking to */
+.badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  min-width: 38px;
+  max-width: 132px;
+  border-radius: 10px;
+  background: var(--lilac);
+  color: var(--deep);
+  font-size: 18px;
+  font-weight: 600;
+}
+img.badge {
+  padding: 5px;
+  object-fit: contain;
+  /* White in dark mode too, because most logos are drawn for white. */
+  background: #fff;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 18px;
+}
+.brand b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.made {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 40px 0 -36px;
+  font-size: 14px;
+  color: var(--ink3);
+}
+.made .logo {
+  gap: 5px;
+  font-size: 16px;
+}
+.made .logo svg {
+  width: 17px;
+  height: 17px;
 }
 
 /* One thing at a time: welcome, account, offline, finished */
@@ -984,6 +1034,17 @@ details b {
   color: var(--ink3);
 }
 
+.off {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+}
+.off > div {
+  flex: 1 1 240px;
+}
+
 @media (max-width: 860px) {
   .offer {
     grid-template-columns: 1fr;
@@ -1000,6 +1061,10 @@ details b {
 @media (max-width: 560px) {
   .room > header {
     gap: 4px;
+  }
+  .room .badge,
+  .of {
+    display: none;
   }
   .room > header .b {
     padding: 0 10px;

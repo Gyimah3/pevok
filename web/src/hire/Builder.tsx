@@ -18,7 +18,7 @@ import { KINDS } from "./ready";
 import { Saver, type SaveStatus } from "./saver";
 
 const STATUS: Record<SaveStatus, string> = {
-  saved: "Saved",
+  saved: "Saved automatically",
   saving: "Saving",
   failed: "Not saved. Trying again…",
   conflict: "Someone else changed this. Reload the page to see it.",
@@ -126,6 +126,17 @@ function Editor({ first, ai }: { first: Template; ai: string | null }) {
           {status === "saved" && <Icon name="check" />}
           <span>{STATUS[status]}</span>
         </span>
+        <Do
+          className="b"
+          doing="Saving"
+          work={async () => {
+            if (!(await saver.flush())) return;
+            say("Saved. You can come back to it any time");
+            go("/hire/interviews");
+          }}
+        >
+          Save and Close
+        </Do>
         <Button
           className="b p"
           busy={busy && !deleting}
@@ -302,7 +313,7 @@ function Editor({ first, ai }: { first: Template; ai: string | null }) {
                 {plural(questions.length, "question")} in {total} min.{" "}
                 {over > 0
                   ? `${over} min over, so optional questions are skipped first.`
-                  : `${-over} min spare for follow-ups.`}
+                  : `${-over} min spare${ai && draft.follow_ups ? " for follow-ups" : ""}.`}
               </p>
             </section>
             <section className="card dec">

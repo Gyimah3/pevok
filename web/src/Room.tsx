@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Info } from "./api";
+import { Badge, Notice } from "./brand";
 import { Connection } from "./connection";
 import { Button, Loading, say } from "./feedback";
-import { clockText, Icon, Mark, Notice } from "./parts";
+import { clockText, Icon, Mark } from "./parts";
 import type { Question } from "./state";
 
 const LONGEST = 20_000;
@@ -62,6 +63,7 @@ export function Room({
   const left = useTimeLeft(state.endsAt);
   const leaving = useRef<HTMLDialogElement>(null);
   const { question } = state;
+  const who = info.ai ? "AI interviewer" : "Interviewer";
 
   useEffect(() => {
     if (status === "signed_out") onSignIn();
@@ -74,6 +76,14 @@ export function Room({
     waiting.current = pending !== null;
   }, [pending, problem]);
 
+  const skipped = useRef<number | null>(null);
+  const turn = question?.turn;
+  useEffect(() => {
+    if (skipped.current === null || (turn === skipped.current && !state.finished)) return;
+    skipped.current = null;
+    say("Question skipped");
+  }, [turn, state.finished]);
+
   if (status === "refused")
     return (
       <Notice title="This link has ended">
@@ -84,14 +94,15 @@ export function Room({
   if (state.finished)
     return (
       <Notice title="Answers submitted" done>
-        <p>Your answers are with {info.company}. A person reads them and decides, not the AI.</p>
+        <p>Your answers are with {info.company}. A person reads them and decides, not an AI.</p>
         <p className="m">
           You can close this page. Open your link again later to see the decision.
         </p>
         {myData}
       </Notice>
     );
-  if (status === "offline")
+  const offline = status === "offline";
+  if (offline && !question)
     return (
       <Notice title="You are offline">
         <p>
@@ -109,15 +120,19 @@ export function Room({
   return (
     <main className="solo sky room">
       <header>
+        <Badge name={info.company} logo={info.logo} />
         <div className="sp">
-          <b>{info.title}</b>
+          <b>
+            {info.title}
+            <span className="of"> · {info.company}</span>
+          </b>
           {state.lastNumber > 0 && (
             <small>
               Question {state.lastNumber} of {info.questions}
             </small>
           )}
         </div>
-        {question && (
+        {question && !offline && (
           <span className={`clock${left < 30_000 ? " warn" : ""}`} role="timer">
             <span className="hide">Time left for this question: </span>
             {clockText(left)}
@@ -130,7 +145,7 @@ export function Room({
         >
           Transcript
         </button>
-        <button className="b" onClick={() => leaving.current?.showModal()}>
+        <button className="b" disabled={offline} onClick={() => leaving.current?.showModal()}>
           End
         </button>
       </header>
@@ -156,9 +171,24 @@ export function Room({
                 </p>
               )}
             </div>
+            {offline && (
+              <div className="card off">
+                <div>
+                  <h2>You are offline</h2>
+                  <p className="m">
+                    Keep writing, your words are kept here. You get back up to 2 minutes of lost
+                    time in total.
+                  </p>
+                </div>
+                <button className="b" onClick={connection.tryNow}>
+                  Try Now
+                </button>
+              </div>
+            )}
             <p className="by">
               <Mark />
-              AI interviewer{question?.follow_up && " · follow-up"}
+              {who}
+              {question?.follow_up && " · follow-up"}
             </p>
             <div aria-live="polite">
               <h1>{question?.text ?? (state.started ? "One moment" : "Getting ready")}</h1>
@@ -170,9 +200,13 @@ export function Room({
                 question={question}
                 sending={pending !== null}
                 problem={problem}
-                timeUp={state.endsAt !== null && Date.now() >= state.endsAt}
+                offline={offline}
+                timeUp={!offline && state.endsAt !== null && Date.now() >= state.endsAt}
                 onSend={(text) => connection.answer(question.turn, text)}
-                onPass={() => connection.pass(question.turn)}
+                onPass={() => {
+                  skipped.current = question.turn;
+                  connection.pass(question.turn);
+                }}
               />
             )}
           </div>
@@ -191,7 +225,7 @@ export function Room({
             </div>
             {state.lines.map((line, i) => (
               <div key={i}>
-                <b>{line.who === "ai" ? "AI interviewer" : "You"}</b>
+                <b>{line.who === "ai" ? who : "You"}</b>
                 {line.text}
               </div>
             ))}
@@ -217,6 +251,7 @@ function Answer({
   sending,
   problem,
   timeUp,
+  offline,
   onSend,
   onPass,
 }: {
@@ -224,6 +259,7 @@ function Answer({
   sending: boolean;
   problem: string | null;
   timeUp: boolean;
+  offline: boolean;
   onSend: (text: string) => void;
   onPass: () => void;
 }) {
@@ -231,11 +267,12 @@ function Answer({
   const [text, setText] = useState(() => sessionStorage.getItem(place) ?? "");
   const box = useRef<HTMLTextAreaElement>(null);
   const sent = useRef(false);
+  const skipping = useRef<HTMLDialogElement>(null);
 
   useEffect(() => box.current?.focus(), []);
 
   function send() {
-    if (!text.trim() || sending || sent.current) return;
+    if (!text.trim() || sending || offline || sent.current) return;
     sent.current = true;
     onSend(text);
   }
@@ -273,7 +310,7 @@ function Answer({
           <Button
             className="b p"
             busy={sending}
-            disabled={!text.trim() || timeUp}
+            disabled={!text.trim() || timeUp || offline}
             doing="Saving"
             onClick={send}
           >
@@ -283,10 +320,24 @@ function Answer({
       </div>
       <div className="row">
         <span className="sp" />
-        <button className="b g" disabled={sending || timeUp} onClick={onPass}>
+        <button
+          className="b g"
+          disabled={sending || timeUp || offline}
+          onClick={() => skipping.current?.showModal()}
+        >
           Skip Question
         </button>
       </div>
+      <dialog ref={skipping} aria-labelledby="skip">
+        <h2 id="skip">Skip this question?</h2>
+        <p>You cannot come back to it.{text.trim() && " What you wrote here is not sent."}</p>
+        <form method="dialog" className="row">
+          <button className="b p">Keep Answering</button>
+          <button className="b g" disabled={offline} onClick={onPass}>
+            Skip It
+          </button>
+        </form>
+      </dialog>
     </>
   );
 }

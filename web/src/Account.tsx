@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { saveFile, type Api, type Authenticator, type Who } from "./api";
+import { MadeWith, Top } from "./brand";
 import { Button, Do, Loading, say, useAction } from "./feedback";
-import { Icon, Top } from "./parts";
+import { Icon } from "./parts";
 
 interface Props<W extends Who> {
   api: Api;
@@ -31,6 +32,7 @@ function Step({
   step,
   problem,
   onSubmit,
+  after,
   children,
 }: {
   above: string;
@@ -39,6 +41,8 @@ function Step({
   step?: number;
   problem: string | null;
   onSubmit: () => void;
+  /** Below everything, even below a problem. */
+  after?: ReactNode;
   children: ReactNode;
 }) {
   function submit(event: FormEvent) {
@@ -69,8 +73,10 @@ function Step({
         <div className="card">
           {children}
           <div role="alert">{problem && <p className="bad">{problem}</p>}</div>
+          {after}
         </div>
       </form>
+      <MadeWith />
     </main>
   );
 }
@@ -80,6 +86,7 @@ const SHORTEST = 12;
 function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
   const [shown, setShown] = useState(false);
   const [length, setLength] = useState(0);
+  const [refused, setRefused] = useState(false);
   const enough = length >= SHORTEST;
   return (
     <>
@@ -116,6 +123,13 @@ function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
             autoFocus={email !== null}
             aria-describedby={isNew ? "rule" : undefined}
             onChange={(e) => setLength(e.target.value.length)}
+            onInvalid={(e) => {
+              // Our own words below the field, instead of the browser's bubble over the button.
+              if (!isNew) return;
+              e.preventDefault();
+              e.currentTarget.focus();
+              setRefused(true);
+            }}
             required
             minLength={isNew ? SHORTEST : undefined}
             maxLength={200}
@@ -130,7 +144,7 @@ function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
           </button>
         </div>
         {isNew && (
-          <small id="rule" className={enough ? "ok" : undefined}>
+          <small id="rule" role="status" className={enough ? "ok" : refused ? "bad" : undefined}>
             {enough && <Icon name="check" />}
             {enough
               ? "Long enough"
@@ -229,6 +243,15 @@ function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
       title="Sign in to continue"
       problem={problem}
       onSubmit={() => void signIn()}
+      after={
+        <details>
+          <summary>Cannot sign in?</summary>
+          <p>
+            Lost your phone? Use one of your backup codes. Lost your password, or the codes too?{" "}
+            {lost}
+          </p>
+        </details>
+      }
     >
       <Password email={who.email} isNew={false} />
       {needsCode &&
@@ -254,13 +277,6 @@ function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
           </button>
         )}
       </div>
-      <details>
-        <summary>Cannot sign in?</summary>
-        <p>
-          Lost your phone? Use one of your backup codes. Lost your password, or the codes too?{" "}
-          {lost}
-        </p>
-      </details>
     </Step>
   );
 }

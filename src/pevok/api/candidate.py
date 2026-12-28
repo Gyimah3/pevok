@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts.accounts import SESSION, Accounts, Refused, Stage, state
+from pevok.api.logo import address
 from pevok.api.sign_in import (
     Authenticator,
     BackupCodes,
@@ -27,7 +28,7 @@ from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
 from pevok.events.changes import CANDIDATE
 from pevok.interviews.access import agree, ask_for_person, ask_new_link, find_open_interview
-from pevok.interviews.company import choices
+from pevok.interviews.company import choices, logo_for
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.hiring import record_of
 from pevok.interviews.privacy import copy_for_candidate, delete_interview
@@ -58,6 +59,8 @@ class Info(BaseModel):
     signed_in: bool
     keep_days: int | None
     """Answers are deleted this long after the end. None means nobody set a day."""
+    logo: str | None
+    """Where the company's logo is, when this interview is for that company."""
     decision: Decision | None
     """Only for the signed-in candidate. The link alone does not show it."""
 
@@ -87,9 +90,11 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     async def info(candidate: UUID, token: str | None) -> Info:
         async with sessions() as db:
             row = await db.get_one(Interview, candidate)
-            now = (await choices(db, settings)).ai
+            chosen = await choices(db, settings)
+            plan = Plan.model_validate(row.plan)
+            logo = await logo_for(db, plan.company, chosen)
             stage, signed_in = await state(db, "candidate", row.email, token)
-        plan, status = Plan.model_validate(row.plan), Progress.model_validate(row.progress).status
+        status = Progress.model_validate(row.progress).status
         decision = None
         if signed_in and stage == "ready" and row.forward is not None:
             decision = Decision(forward=row.forward, message=row.decision_message)
@@ -99,7 +104,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             minutes=round(plan.seconds / 60),
             questions=len(plan.questions),
             checks=[q.looking_for for q in plan.questions],
-            ai=now if row.agreed_at is None else row.agreed_ai,
+            ai=chosen.ai if row.agreed_at is None else row.agreed_ai,
             status=status if status in ("ready", "finished") else "started",
             agreed=row.agreed_at is not None,
             extra_time=row.extra_time,
@@ -109,6 +114,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             signed_in=signed_in,
             decision=decision,
             keep_days=row.keep_days,
+            logo=address(logo),
         )
 
     @routes.get("")

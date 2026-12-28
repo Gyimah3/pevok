@@ -1,14 +1,16 @@
 """What the company chose for every interview: how it starts, which AI, how long it is kept."""
 
+import hashlib
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.config import Settings
 from pevok.core.text import Storable
-from pevok.db.tables import CompanySetting
+from pevok.db.tables import CompanyLogo, CompanySetting
 from pevok.events.changes import note
 
 ONLY_ROW = 1
@@ -49,4 +51,36 @@ async def choose(db: AsyncSession, given: Choices, by: str) -> None:
             set_={"chosen": CompanySetting.chosen.op("||")(row.excluded.chosen)},
         )
     )
+    note(db, by, "settings_changed")
+
+
+async def logo(db: AsyncSession) -> str | None:
+    """The fingerprint of the logo, without reading the picture."""
+    found: str | None = await db.scalar(select(CompanyLogo.fingerprint))
+    return found
+
+
+async def logo_for(db: AsyncSession, company: str, chosen: Choices) -> str | None:
+    """An interview can be for another company, and then this logo would be wrong."""
+    same = company.strip().casefold() == chosen.company.strip().casefold()
+    return await logo(db) if same else None
+
+
+async def logo_picture(db: AsyncSession, fingerprint: str) -> bytes | None:
+    found: bytes | None = await db.scalar(
+        select(CompanyLogo.picture).where(CompanyLogo.fingerprint == fingerprint)
+    )
+    return found
+
+
+async def set_logo(db: AsyncSession, picture: bytes | None, by: str) -> None:
+    if picture is None:
+        await db.execute(delete(CompanyLogo))
+    else:
+        new = {"fingerprint": hashlib.sha256(picture).hexdigest(), "picture": picture}
+        await db.execute(
+            insert(CompanyLogo)
+            .values(id=ONLY_ROW, **new)
+            .on_conflict_do_update(index_elements=[CompanyLogo.id], set_=new)
+        )
     note(db, by, "settings_changed")

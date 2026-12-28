@@ -15,9 +15,17 @@ uv run pevok reset-sign-in --employer alex@example.com
 uv run pevok add-employer alex@example.com
 ```
 
+## Your company's name and logo
+
+The first person to sign in is asked for both, and can do it later under **Settings, Name and logo**. Candidates then see them on every page, with a small "Interviews by Pevok" below.
+
+- The logo shows only on interviews with the same company name, so an agency can interview for others.
+- The browser turns the picture into a small PNG before sending it. The server takes nothing else.
+- Anyone who has a logo's address can open it. The address cannot be guessed.
+
 ## From questions to a decision
 
-1. **Write the questions.** They are saved while typing. If two people edit at once, the second is told instead of overwriting the first.
+1. **Write the questions.** They are saved while typing. **Save and Close** goes back to the list. If two people edit at once, the second is told instead of overwriting the first.
 2. **Invite someone.** Pevok makes a private link and shows it once. Send it yourself: Pevok does not send emails yet.
 3. **Read the answers.** There are no scores yet. Each question says why it has no answer, if it has none.
 4. **Decide.** The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.

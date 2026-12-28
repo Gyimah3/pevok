@@ -1376,3 +1376,73 @@ code {
 .wait.grid i {
   height: 246px;
 }
+
+/* The company's name and logo */
+.yours {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: clamp(28px, 5vw, 72px);
+  align-items: center;
+  width: min(1020px, 100%);
+  margin: auto;
+}
+.yours h1 {
+  font-size: clamp(32px, 4vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.yours .card {
+  display: grid;
+  gap: 18px;
+  padding: clamp(18px, 3vw, 28px);
+  border-color: transparent;
+}
+.pick {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 14px;
+  align-items: center;
+  padding: 4px 0 12px;
+}
+.pick .row,
+.pick [role="alert"] {
+  grid-column: 1 / -1;
+}
+.pick [role="alert"]:empty {
+  display: none;
+}
+.pick .badge {
+  height: 56px;
+  min-width: 56px;
+  font-size: 24px;
+  border: 1px solid var(--line);
+}
+.pick b {
+  font-weight: 500;
+}
+.peek {
+  margin: 0;
+}
+.peek figcaption {
+  margin-bottom: 10px;
+  font-size: 14.5px;
+  color: var(--ink3);
+}
+.peek > div {
+  display: grid;
+  gap: 26px;
+  overflow: hidden;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+}
+.peek .job {
+  padding: 20px;
+}
+@media (max-width: 860px) {
+  .yours {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
+  }
+}

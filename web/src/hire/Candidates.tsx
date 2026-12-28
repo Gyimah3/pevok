@@ -63,6 +63,7 @@ export function CandidateList({ filter, empty }: { filter: string; empty: string
   const [after, setAfter] = useState("");
   const { data, problem } = useLoad<Page<Candidate>>(
     `/interviews?${filter}${after.replace("?", "&")}`,
+    true,
   );
   return (
     <>

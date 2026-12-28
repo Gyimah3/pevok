@@ -1,8 +1,8 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { Notice } from "./brand";
 import { Message } from "./feedback";
-import { Notice } from "./parts";
 import "./style.css";
 import { readTheme, setTheme } from "./theme";
 

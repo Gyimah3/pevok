@@ -20,11 +20,13 @@ import {
   type Security,
   type Settings as Chosen,
 } from "./client";
+import { LogoPicker, Preview } from "./Company";
 import { Choices, Dialog, Do, Link, Page, Problem, useRun } from "./parts";
 
 const PARTS = {
   profile: ["You", "Profile", "user"],
   security: ["You", "Sign-in and security", "lock"],
+  company: ["Company", "Name and logo", "home"],
   ai: ["Company", "AI", "aim"],
   "new-interviews": ["Company", "New interviews", "list"],
   data: ["Company", "Candidate data", "clock"],
@@ -74,6 +76,7 @@ export function Settings({ part, me, onMe }: { part?: string; me: Me; onMe: (me:
           <Problem text={chosen.problem} />
           {now === "profile" && <Profile me={me} onMe={onMe} />}
           {now === "security" && <SignInSettings />}
+          {now === "company" && company((c) => <NameAndLogo chosen={c} save={save} />)}
           {now === "ai" && company((c) => <AI chosen={c} save={save} />)}
           {now === "new-interviews" && company((c) => <NewOnes chosen={c} save={save} />)}
           {now === "data" && company((c) => <Data chosen={c} save={save} />)}
@@ -516,16 +519,32 @@ function split(model: string | null): [string, string] {
 const several = (from: number[], now: number, name: (n: number) => string): [string, string][] =>
   [...new Set([...from, now])].sort((a, b) => a - b).map((n) => [String(n), name(n)]);
 
+function NameAndLogo({ chosen, save }: { chosen: Chosen; save: Save }) {
+  const [logo, setLogo] = useState(chosen.logo);
+  return (
+    <>
+      <Group title="Your company">
+        <Words
+          name="Company name"
+          value={chosen.company}
+          maxLength={200}
+          autoComplete="organization"
+          onSave={(company) => save({ company })}
+        />
+        <LogoPicker name={chosen.company} logo={logo} onChange={setLogo} />
+      </Group>
+      <p className="s">
+        New interviews start with this name. The logo shows only on interviews with exactly this
+        company name.
+      </p>
+      <Preview name={chosen.company} logo={logo} />
+    </>
+  );
+}
+
 function NewOnes({ chosen, save }: { chosen: Chosen; save: Save }) {
   return (
     <Group title="Start every new interview with">
-      <Words
-        name="Company name"
-        value={chosen.company}
-        maxLength={200}
-        autoComplete="organization"
-        onSave={(company) => save({ company })}
-      />
       <Pick
         name="Length"
         value={String(chosen.minutes)}

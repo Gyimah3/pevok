@@ -1,7 +1,8 @@
 import { useState, type CSSProperties } from "react";
 import type { Info } from "./api";
+import { MadeWith, Top } from "./brand";
 import { Button } from "./feedback";
-import { Icon, plural, Top } from "./parts";
+import { Icon, plural } from "./parts";
 
 const COMPANIES: Record<string, string> = {
   openai: "OpenAI",
@@ -10,8 +11,7 @@ const COMPANIES: Record<string, string> = {
   openrouter: "OpenRouter",
 };
 
-function whoReads(ai: string | null): string {
-  if (ai === null) return "";
+function whoReads(ai: string): string {
   if (ai === "ollama") return " An AI model run by the company reads my answers.";
   return ` My answers are sent to ${COMPANIES[ai] ?? ai}.`;
 }
@@ -37,10 +37,14 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
 
   return (
     <main className="solo sky" style={{ "--at": 0.62 } as CSSProperties}>
-      <Top about={info.company} />
+      <Top />
       <div className="offer">
         <div>
-          <h1>Your interviewer is an AI. A person decides.</h1>
+          <h1>
+            {info.ai
+              ? "Your interviewer is an AI. A\u00a0person decides."
+              : "Your words. A\u00a0person decides."}
+          </h1>
           <p>
             You answer in writing. Someone at {info.company} reads every answer and tells you what
             they decide. If time runs out, the rest does not count against you.
@@ -91,7 +95,11 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
                 checked={agreed}
                 onChange={(e) => setAgreed(e.target.checked)}
               />
-              <span>I agree to be interviewed by an AI.{whoReads(info.ai)}</span>
+              <span>
+                {info.ai
+                  ? `I agree to be interviewed by an AI.${whoReads(info.ai)}`
+                  : `I agree to be interviewed online by ${info.company}. No AI reads my answers.`}
+              </span>
             </label>
             <label className="ck">
               <input
@@ -138,6 +146,7 @@ export function Welcome({ info, failed, onAgree, onPerson }: Props) {
           </div>
         </div>
       </div>
+      <MadeWith />
     </main>
   );
 }

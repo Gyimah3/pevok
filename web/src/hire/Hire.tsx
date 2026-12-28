@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Account } from "../Account";
 import { LinkEnded } from "../api";
+import { Notice } from "../brand";
 import { Loading, say } from "../feedback";
-import { Icon, Logo, Notice, type IconName } from "../parts";
+import { Icon, Logo, type IconName } from "../parts";
 import { readTheme, setTheme, type Theme } from "../theme";
 import { Builder } from "./Builder";
 import { Candidates, ReportPage } from "./Candidates";
 import { Changes } from "./Changes";
 import { api, setupApi, SIGNED_OUT, useLoad, type Me, type Overview } from "./client";
+import { wantsCompany, YourCompany } from "./Company";
 import { Dashboard } from "./Dashboard";
 import { Interviews, NewInterview } from "./Interviews";
 import { Choices, Do, go, Link, usePath } from "./parts";
@@ -80,6 +82,7 @@ export default function Hire({ setupKey }: { setupKey: string | null }) {
         <Loading rows={2} />
       </Notice>
     );
+  if (inside && wantsCompany(me)) return <YourCompany me={me} onMe={setMe} />;
   return (
     <>
       {!inside && (
@@ -126,7 +129,7 @@ function Workspace({
   onSignOut: (me: Me) => void;
 }) {
   const path = usePath();
-  const overview = useLoad<Overview>("/overview");
+  const overview = useLoad<Overview>("/overview", true);
   const [, section, id] = path.split("/").slice(1);
   const reload = overview.load;
   useEffect(() => void reload(), [path, reload]);

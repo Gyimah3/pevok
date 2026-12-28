@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
 from fastapi import Query as Query_
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, Field
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
 from pevok.api.ai import Provider, can_use, providers
+from pevok.api.logo import address, sent_picture
 from pevok.api.sign_in import (
     Authenticator,
     BackupCodes,
@@ -40,7 +41,7 @@ from pevok.db.tables import Base, Change, Interview, Template
 from pevok.events.changes import note
 from pevok.interviews import dashboard as numbers
 from pevok.interviews import hiring, privacy, templates
-from pevok.interviews.company import Choices, choices, choose
+from pevok.interviews.company import Choices, choices, choose, logo, set_logo
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.report import QuestionReport, conversation
 from pevok.interviews.run import Refused
@@ -63,6 +64,8 @@ class Me(BaseModel):
     signed_in: bool
     ai: str | None
     """The AI that writes follow-ups. None when there is none."""
+    company: str = ""
+    logo: str | None = None
 
 
 class NewName(BaseModel):
@@ -82,6 +85,7 @@ class Security(BaseModel):
 
 class CompanyView(Choices):
     providers: list[Provider]
+    logo: str | None
 
 
 class DayView(BaseModel):
@@ -279,8 +283,16 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             if found is None:
                 return Me(email=None, account="none", signed_in=False, ai=None)
             name = await people.name_of(db, "employer", found[0])
-            ai = (await choices(db, settings)).ai
-        return Me(email=found[0], name=name, account=found[1], signed_in=True, ai=ai)
+            chosen, picture = await choices(db, settings), await logo(db)
+        return Me(
+            email=found[0],
+            name=name,
+            account=found[1],
+            signed_in=True,
+            ai=chosen.ai,
+            company=chosen.company,
+            logo=address(picture),
+        )
 
     async def email_of(token: str | None) -> str:
         async with sessions() as db:
@@ -405,8 +417,8 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     @routes.get("/settings")
     async def read_settings(_: Employer) -> CompanyView:
         async with sessions() as db:
-            now = await choices(db, settings)
-        return CompanyView(**now.model_dump(), providers=providers())
+            now, picture = await choices(db, settings), await logo(db)
+        return CompanyView(**now.model_dump(), providers=providers(), logo=address(picture))
 
     @routes.put("/settings")
     async def save_settings(by: Employer, given: Choices) -> CompanyView:
@@ -414,6 +426,19 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             raise HTTPException(409, "no_ai_key")
         async with sessions.begin() as db:
             await choose(db, given, by)
+        return await read_settings(by)
+
+    @routes.put("/logo")
+    async def new_logo(by: Employer, request: Request) -> CompanyView:
+        picture = await sent_picture(request)
+        async with sessions.begin() as db:
+            await set_logo(db, picture, by)
+        return await read_settings(by)
+
+    @routes.delete("/logo")
+    async def no_logo(by: Employer) -> CompanyView:
+        async with sessions.begin() as db:
+            await set_logo(db, None, by)
         return await read_settings(by)
 
     @routes.get("/dashboard")
