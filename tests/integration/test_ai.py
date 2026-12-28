@@ -168,3 +168,17 @@ async def test_candidates_agree_to_the_backup_too(
         _, key = await boss.invite(await boss.template(), "kim@example.com")
         async with browser(host, key) as kim:
             assert (await kim.info())["ai"] == [OWN]
+
+
+@pytest.mark.parametrize(("sent", "agreed"), [("openai", ["openai"]), (None, [])])
+async def test_a_page_opened_before_an_upgrade_can_still_agree(
+    sent: str | None, agreed: list[str], sessions: Sessions, start_server: StartServer
+) -> None:
+    """The older page knew one AI, or none, and showed the candidate exactly that."""
+    host = await start_server()
+    async with employer(host, sessions) as boss:
+        _, key = await boss.invite(await boss.template())
+        async with browser(host, key) as sam:
+            await sam.post("/agree", ai=sent)
+            now = await sam.info()
+            assert (now["agreed"], now["ai"]) == (True, agreed)

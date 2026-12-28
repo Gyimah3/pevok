@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts.accounts import SESSION, Accounts, Refused, Stage, state
@@ -67,9 +67,18 @@ class Info(BaseModel):
     """Only for the signed-in candidate. The link alone does not show it."""
 
 
+def _as_list(ai: object) -> object:
+    """A page opened before an upgrade knew one AI or none, and sends its name or null."""
+    return [ai] if isinstance(ai, str) else ai or []
+
+
 class Agreement(BaseModel):
     extra_time: bool = False
-    ai: list[Annotated[Storable, Field(max_length=300)]] = Field(default=[], max_length=2)
+    ai: Annotated[
+        list[Annotated[Storable, Field(max_length=300)]],
+        Field(max_length=2),
+        BeforeValidator(_as_list),
+    ] = []
     """The AI companies the page named when they agreed. Answers go to no other."""
 
 
