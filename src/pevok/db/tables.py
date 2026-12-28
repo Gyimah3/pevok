@@ -14,7 +14,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -35,12 +35,17 @@ class Base(DeclarativeBase):
 
 class Interview(Base):
     __tablename__ = "interview"
+    __table_args__ = (Index("ix_interview_created_at_id", "created_at", "id"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     key_fingerprint: Mapped[str] = mapped_column(unique=True)
     last_seq: Mapped[int] = mapped_column(default=0)
     expires_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    answers: Mapped[list["AnswerMessage"]] = relationship(
+        back_populates="interview", lazy="raise", order_by="AnswerMessage.seq", passive_deletes=True
+    )
 
 
 class Event(Base):
@@ -71,6 +76,8 @@ class AnswerMessage(Base):
     question_id: Mapped[str]
     text: Mapped[str]
     seq: Mapped[int]
+
+    interview: Mapped[Interview] = relationship(back_populates="answers", lazy="raise")
 
 
 class Job(Base):

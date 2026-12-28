@@ -4,6 +4,7 @@ For people and coding agents.
 
 - Read `docs/architecture.md` first. Its rules must stay true.
 - Write a failing test, then the code. Run `make check` before saying something is done.
+- Read related rows with `load`, never inside a loop. Lists come in pages. See `docs/queries.md`.
 - Ask before adding a dependency, starting the next phase, or using a paid AI model.
 - Never commit secrets or real candidate data. Never put candidate words in logs.
 - Do not copy code from a project unless its licence allows it.

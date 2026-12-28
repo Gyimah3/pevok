@@ -19,6 +19,7 @@ make check    # everything that must pass before a commit
 - [How it fits together](docs/architecture.md)
 - [Testing an AI model against people](docs/benchmark.md)
 - [The live connection](docs/live-connection.md)
+- [Asking the database](docs/queries.md)
 - [Why we chose this](docs/decisions/)
 - [How to contribute](CONTRIBUTING.md)
 
