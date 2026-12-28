@@ -1,49 +1,89 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/logo-dark.svg">
+  <img src="docs/pictures/logo-light.svg" alt="" width="72">
+</picture>
+
 # Pevok
 
-An open source AI interviewer. It asks everyone the same questions, follows up only when something is missing, and leaves the decision to a person.
+### The open source AI interviewer that shows its proof
 
-**Status: early.** Whole text interviews work, with AI follow-ups. There are no scores yet, and nobody has proven it fair with real people, so do not use it alone to decide on real hiring. See [the phases](docs/phases.md).
+It asks your questions, follows up on what is missing, and backs each point it finds with the candidate's own words.<br>
+Runs on your own server, with the AI you choose. A person always decides.
 
-## How it asks
+[**Install**](#install) · [Features](#features) · [What is next](#where-it-stands) · [Docs](#find-your-way) · [Contribute](CONTRIBUTING.md)
 
-You list what a good answer shows, one thing on each line:
+<img src="docs/pictures/pevok.gif" alt="A candidate types an answer about a slow search page while an employer watches. The AI finds two points in the answer, then asks: Did you verify the speed improvement?" width="100%">
 
-![A question with three points: what they noticed, what they did about it, how they knew it helped](docs/pictures/what-a-good-answer-shows.png)
+<sub>A real interview with made-up people, asked by a free AI model on a laptop. Waiting is cut short.</sub>
 
-1. For each point, the AI must copy the candidate's own words that show it.
-2. Pevok checks that they really said it. Words nobody said count for nothing.
-3. A point with no proof can get one follow-up question. Pevok's code decides that, not the AI.
+</div>
 
-Saying "um", or using simple words, should change nothing. Only the facts count. The rules are in [this decision](docs/decisions/0007-lead-review.md), and you can [run our test](docs/ai.md#what-was-tried) on your own AI.
+## Features
 
-## What works today
+<table>
+<tr>
+<td width="50%" valign="top"><b>Proof, not a feeling</b><br>The AI must point at the candidate's exact words. Pevok checks they were really said.</td>
+<td width="50%" valign="top"><b>Follow-ups with a reason</b><br>It asks more only when a point is missing, and only while there is time.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Watch live, and send hints</b><br>See answers as they are typed, and tell the AI what to ask about next.</td>
+<td width="50%" valign="top"><b>Questions from a job description</b><br>Paste the job, and the AI drafts a plan. You edit and approve it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Any AI, or a free one</b><br>OpenAI, Claude, Gemini, OpenRouter, your own server, or Ollama with no key.</td>
+<td width="50%" valign="top"><b>Yours to run</b><br>Your server, your database, your name and logo. Set a backup AI and a monthly limit.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Fair to candidates</b><br>They see what each question is about first. They can ask for a person, or delete their data.</td>
+<td width="50%" valign="top"><b>Practice for students</b><br>A separate side with ready questions, hints and a clock. No AI, no marks.</td>
+</tr>
+</table>
 
-**For employers**
+## Say what a good answer shows
 
-- Write the interview yourself, or give the job description and let the AI suggest a plan. You review and approve it before anyone is invited.
-- Connect OpenAI, Claude, Gemini, OpenRouter, your own server, or a free model on your own computer with Ollama. Set a backup and a monthly limit.
-- Invite people with a private link, read their answers, decide, and tell them.
-- Watch an interview live, and give the AI a hint. The candidate is told before, and sees a sign while you watch.
-- Show your own name and logo.
+<img src="docs/pictures/what-a-good-answer-shows.png" alt="A question, Tell me about a time you made something faster, with three points: what was slow, how they found the cause, how they checked it was faster" width="520">
 
-**For candidates**
+1. You write the question and what a good answer shows.
+2. For each point, the AI copies the words that show it. Words nobody said count for nothing.
+3. A point with no proof can get a follow-up. Pevok's code decides that, not the AI.
 
-- See what each question is about, and which AI company reads the answers, before starting.
-- Ask for a person instead. Take a copy of the data, or delete it.
+Saying "um", or using simple words, should change nothing. Only the facts count. Read [the rules](docs/decisions/0007-lead-review.md), or [run our test](docs/ai.md#what-was-tried) on your own AI.
 
-**For students:** practise with ready questions, if the server allows it.
+## Watch every interview as it happens
 
-**Not built yet:** scores and reports, voice, camera and screen sharing, code tests, emails.
+<img src="docs/pictures/live.png" alt="The Live page with four interviews going on, each showing the question, the progress and the time left" width="800">
+
+Open one to follow the answer and see which points are shown so far. Candidates are told before they agree, and see a sign while you watch.
+
+## Give the AI a hint
+
+<img src="docs/pictures/hint.png" alt="An employer watching an answer sends the hint: Who else was affected by the slow page" width="800">
+
+Think of something worth asking? Send it while they answer. Only the AI sees your hint, and it uses it after the answer if it still helps. Pevok refuses hints about the person instead of the work, such as "Are they married?".
 
 ## Install
 
-With Docker running:
+You need [Docker](https://docs.docker.com/get-started/get-docker/) and Git.
 
 ```sh
+git clone https://github.com/Gyimah3/pevok.git
+cd pevok
 ./install/start.sh you@example.com
 ```
 
-It prints the link that creates your account. See [installing and sharing](docs/install.md).
+It prints the link that creates your account. Then open **Company Settings → AI → Add Model** to connect an AI. To invite people outside your computer, see [installing and sharing](docs/install.md).
+
+## Where it stands
+
+Pevok is early. Written interviews work from start to finish.
+
+- **Works today:** everything above.
+- **Next:** deeper follow-ups, and a report you can check against the answers.
+- **Later:** voice, camera and screen sharing, code tests, emails.
+
+Nobody has proven it fair with real people yet, so do not use it alone to decide on real hiring. We will publish the numbers when we have them. See [the phases](docs/phases.md).
 
 ## Work on the code
 
