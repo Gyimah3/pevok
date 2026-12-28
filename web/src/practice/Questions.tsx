@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loading } from "../feedback";
-import { Choices, Do, Find, go, Page, Pickr, Problem } from "../inside/parts";
+import { Choices, Do, Find, go, None, Page, Pickr, Problem } from "../inside/parts";
 import { Icon, plural } from "../parts";
 import { Checks } from "./Asking";
 import {
@@ -50,8 +50,7 @@ export function Questions() {
     );
   const ready = bank.data && overview.data;
   return (
-    <Page path={[["Questions"]]}>
-      <h1>Questions</h1>
+    <Page title="Questions" about="Pick the ones you want to practise.">
       {picked.length > 0 && (
         <div className="card basket" role="region" aria-label="Chosen questions">
           <span className="sp">
@@ -76,7 +75,7 @@ export function Questions() {
         <Choices label="Written for" options={LEVELS} value={level} onChange={setLevel} />
       </div>
       <Problem text={bank.problem ?? overview.problem} />
-      {!ready && !bank.problem && !overview.problem && <Loading rows={6} />}
+      {!ready && !bank.problem && !overview.problem && <Loading rows={6} as="list" />}
       {ready && found && (
         <div className="stack tight">
           <p className="s" role="status">
@@ -118,7 +117,7 @@ export function Questions() {
                       </button>
                     </div>
                     {shown && (
-                      <div className="more">
+                      <div className="shows">
                         <small>A good answer shows</small>
                         <Checks checks={q.checks.map((key) => bank.data!.checks[key]!)} />
                         <div>
@@ -133,8 +132,7 @@ export function Questions() {
               })}
             </div>
           ) : (
-            <div className="card none">
-              <h2>No questions match</h2>
+            <None title="No questions match">
               <button
                 className="b"
                 onClick={() => {
@@ -145,7 +143,7 @@ export function Questions() {
               >
                 Clear Search and Filters
               </button>
-            </div>
+            </None>
           )}
         </div>
       )}

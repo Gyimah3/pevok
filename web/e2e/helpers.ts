@@ -77,3 +77,18 @@ export async function reply(page: Page, words: string) {
   await page.getByLabel("Your answer").fill(words);
   await page.getByRole("button", { name: "Send Answer" }).click();
 }
+
+export async function employer(page: Page, later = true) {
+  const email = `${randomUUID()}@example.com`;
+  // These tests share one company, so only one of them may stop at the page that names it.
+  if (later) await page.addInitScript(() => localStorage.setItem("pevok.company.later", "1"));
+  await page.goto("/hire/setup#" + pevok("add-employer", email).split("#")[1]);
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  expect(page.url()).not.toContain("#");
+  const account = await signUp(page);
+  if (later) await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  return { email, ...account };
+}
+
+export const noSidewaysScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);

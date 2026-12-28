@@ -4,7 +4,7 @@ import { Badge, BrandName, type Company } from "../brand";
 import { Button, say } from "../feedback";
 import { Icon, Logo } from "../parts";
 import { api, type Me, type Settings } from "./client";
-import { Do, Problem, useRun } from "./parts";
+import { Do, Problem, Section, useRun } from "./parts";
 
 const WIDEST = 512;
 const LARGEST = 400_000;
@@ -41,23 +41,13 @@ export function LogoPicker({
   return (
     <div className="pick">
       <Badge name={name || "?"} logo={logo} />
-      <div>
-        <b>Logo</b>
-        <small>PNG, JPEG or WebP. We make it smaller for you.</small>
+      <div className="sp">
+        <b>{logo ? "Your logo" : "No logo yet"}</b>
+        <small>PNG, JPEG or WebP</small>
       </div>
       <div className="row">
-        <Button
-          type="button"
-          className="b"
-          busy={busy}
-          doing="Saving"
-          onClick={() => file.current?.click()}
-        >
-          {logo ? "Change Logo" : "Choose Logo"}
-        </Button>
         {logo && !busy && (
           <Do
-            className="b g"
             doing="Removing"
             done="Logo removed"
             work={async () => {
@@ -68,6 +58,15 @@ export function LogoPicker({
             Remove
           </Do>
         )}
+        <Button
+          type="button"
+          className="b"
+          busy={busy}
+          doing="Saving"
+          onClick={() => file.current?.click()}
+        >
+          {logo ? "Change Logo" : "Choose Logo"}
+        </Button>
       </div>
       <input
         ref={file}
@@ -88,20 +87,17 @@ export function LogoPicker({
 
 /** What a candidate meets first, with this name and logo. */
 export const Preview = ({ name, logo }: Company) => (
-  <figure className="peek">
-    <figcaption>What candidates see</figcaption>
-    <div className="sky" aria-hidden="true">
-      <BrandName name={name || "Your company"} logo={logo} />
-      <div className="job">
-        <span className="m">{name || "Your company"}</span>
-        <h2>Backend engineer</h2>
-        <div className="tags">
-          <span className="tag">5 questions</span>
-          <span className="tag">Up to 30 minutes</span>
-        </div>
+  <div className="card peek" aria-hidden="true">
+    <BrandName name={name || "Your company"} logo={logo} />
+    <div className="job">
+      <span className="m">{name || "Your company"}</span>
+      <b>Backend engineer</b>
+      <div className="tags">
+        <span className="tag">5 questions</span>
+        <span className="tag">Up to 30 minutes</span>
       </div>
     </div>
-  </figure>
+  </div>
 );
 
 const LATER = "pevok.company.later";
@@ -119,7 +115,7 @@ export function YourCompany({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
       if (name.trim() !== me.name) await api.put("/account/name", { name: name.trim() });
       await api.put("/settings", { company: company.trim() });
       onMe(await api.get<Me>(""));
-      say("Saved. You can change this in Settings");
+      say("Saved. You can change this in Company Settings");
     });
   }
   return (
@@ -170,7 +166,9 @@ export function YourCompany({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
             </button>
           </div>
         </div>
-        <Preview name={company} logo={logo} />
+        <Section title="What candidates see">
+          <Preview name={company} logo={logo} />
+        </Section>
       </form>
     </main>
   );

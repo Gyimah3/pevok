@@ -19,18 +19,13 @@ export function Record({ practice, onChange }: Props) {
   const { questions } = practice;
   const answered = questions.filter((q) => q.answers.length).length;
   return (
-    <Page path={[["Progress", "/practice/progress"], [practice.title]]}>
-      <div className="head">
-        <div>
-          <h1>{practice.title}</h1>
-          <p className="m">
-            {when(practice.made_at)}, {minutesOf(practice.used)}, {answered} of{" "}
-            {plural(questions.length, "question")} answered
-          </p>
-        </div>
-      </div>
+    <Page
+      from={["Progress", "/practice/progress"]}
+      title={practice.title}
+      about={`${when(practice.made_at)}, ${minutesOf(practice.used)}, ${answered} of ${plural(questions.length, "question")} answered`}
+    >
       <div className="read">
-        <div className="stack">
+        <div className="stack answers">
           {questions.map((question, number) => (
             <Answered
               key={question.id}
@@ -41,8 +36,8 @@ export function Record({ practice, onChange }: Props) {
             />
           ))}
         </div>
-        <aside className="stack stick tight">
-          <section className="card box">
+        <aside className="stack near tight">
+          <section className="card pad">
             <h2>How to use this</h2>
             <p className="m">
               Read your answer, then look for each of the three things in it. If one is missing,
@@ -83,7 +78,7 @@ export function Record({ practice, onChange }: Props) {
           <p>Its answers go for good. Answers under Saved stay.</p>
           <div className="row">
             <Do
-              className="b p"
+              className="b danger"
               doing="Deleting"
               done="Practice deleted"
               work={async () => {
@@ -137,10 +132,8 @@ function Answered({
   };
   return (
     <article className="card a said">
-      <h2 className="asked">
-        <span className="n">{number + 1}</span>
-        <span>{question.text}</span>
-      </h2>
+      <span className="num">{number + 1}</span>
+      <h2>{question.text}</h2>
       {last ? (
         <blockquote className="words">{last.text}</blockquote>
       ) : (

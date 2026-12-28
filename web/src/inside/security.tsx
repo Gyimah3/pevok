@@ -35,10 +35,10 @@ export function SignInSettings({ api }: { api: Api }) {
   );
   return (
     <Requests value={api}>
-      <Group title="How you sign in">
-        <Line name="Password" about="At least 12 characters">
-          {button("password", "Change")}
-        </Line>
+      <Group title="Password">
+        <Line about="Use at least 12 characters.">{button("password", "Change Password")}</Line>
+      </Group>
+      <Group title="Authenticator app">
         {data.phone ? (
           <>
             <Line name="Phone app" about="Makes a new code every 30 seconds">
@@ -54,14 +54,10 @@ export function SignInSettings({ api }: { api: Api }) {
           </Line>
         )}
       </Group>
-      <Group title="Where you are signed in">
-        {data.devices.map((d, i) => (
-          <Line key={i} name={d.device || "Unknown browser"} about={`Since ${dayOf(d.since)}`}>
-            {d.here && <span className="tag mo">This one</span>}
-          </Line>
-        ))}
-        {data.devices.length > 1 && (
-          <div className="under">
+      <Group
+        title="Signed-in devices"
+        side={
+          data.devices.length > 1 && (
             <Do
               doing="Signing out"
               done="Signed out everywhere else"
@@ -72,8 +68,14 @@ export function SignInSettings({ api }: { api: Api }) {
             >
               Sign Out Everywhere Else
             </Do>
-          </div>
-        )}
+          )
+        }
+      >
+        {data.devices.map((d, i) => (
+          <Line key={i} name={d.device || "Unknown browser"} about={`Since ${dayOf(d.since)}`}>
+            {d.here && <span className="tag mo">This one</span>}
+          </Line>
+        ))}
       </Group>
       {asking === "password" && <ChangePassword phone={data.phone} onClose={close} />}
       {asking === "codes" && <NewCodes onClose={close} />}
@@ -88,6 +90,7 @@ type Proof = { password: string; code: string; backup_code: string };
 export function Prove({
   children,
   phone = true,
+  danger = false,
   button,
   doing,
   onSend,
@@ -95,6 +98,8 @@ export function Prove({
   children?: ReactNode;
   /** Whether this account has an authenticator app. */
   phone?: boolean;
+  /** Whether it deletes something. */
+  danger?: boolean;
   button: string;
   doing: string;
   onSend: (proof: Proof, given: FormData) => Promise<unknown>;
@@ -125,7 +130,7 @@ export function Prove({
       )}
       <Problem text={problem} />
       <div className="row">
-        <Button className="b p" busy={busy} doing={doing}>
+        <Button className={danger ? "b danger" : "b p"} busy={busy} doing={doing}>
           {button}
         </Button>
         {phone && (

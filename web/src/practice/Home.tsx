@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loading } from "../feedback";
-import { Choices, Do, go, Link, Page, Problem } from "../inside/parts";
+import { Choices, Do, go, Link, Page, Problem, Section } from "../inside/parts";
 import { Icon, plural } from "../parts";
 import { Rows } from "./Progress";
 import {
@@ -26,10 +26,7 @@ export function Home({ me }: { me: Me }) {
   const recent = useLoad<Pages<Row>>("/practices");
   const begun = !!recent.data?.rows.length;
   return (
-    <Page path={[["Home"]]}>
-      <div className="head">
-        <h1>Hi {me.name.split(" ")[0]}</h1>
-      </div>
+    <Page title={`Hi ${me.name.split(" ")[0]}`} about="Practise in writing, as often as you like.">
       <Quick />
       <Problem text={problem ?? recent.problem} />
       {data?.open && (
@@ -43,16 +40,16 @@ export function Home({ me }: { me: Me }) {
       {!recent.data ? (
         !recent.problem && <Loading rows={3} />
       ) : begun ? (
-        <section className="card box">
-          <div className="over">
-            <h2>Recent practices</h2>
-            <Link className="b g" href="/practice/progress">
+        <Section
+          title="Recent practices"
+          side={
+            <Link className="b" href="/practice/progress">
               View All
-              <Icon name="right" />
             </Link>
-          </div>
+          }
+        >
           <Rows rows={recent.data.rows.slice(0, 3)} />
-        </section>
+        </Section>
       ) : (
         <WarmUp />
       )}
@@ -80,14 +77,14 @@ function Quick() {
   };
   return (
     <form
-      className="card quick"
+      className="card pad quick"
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) event.currentTarget.querySelector<HTMLButtonElement>(".b.p")?.click();
       }}
     >
       <label htmlFor="job">What job do you want to practise for?</label>
-      <div className="go">
+      <div className="begin">
         <input
           id="job"
           maxLength={80}
@@ -135,42 +132,43 @@ function Quick() {
 function CarryOn({ practice, onGone }: { practice: Practice; onGone: () => Promise<void> }) {
   const { at, questions } = practice;
   return (
-    <section className="card box carry">
-      <h2>Carry on</h2>
-      <p className="big">{questions[at]!.text}</p>
-      {practice.draft && <p className="m words">{practice.draft}</p>}
-      <div className="pb" aria-hidden="true">
-        {questions.map((q, i) => (
-          <i key={q.id} className={i < at ? "done" : i === at ? "now" : ""} />
-        ))}
+    <Section title="Carry on" className="carry">
+      <div className="card pad">
+        <p className="big">{questions[at]!.text}</p>
+        {practice.draft && <p className="m words">{practice.draft}</p>}
+        <div className="pb" aria-hidden="true">
+          {questions.map((q, i) => (
+            <i key={q.id} className={i < at ? "done" : i === at ? "now" : ""} />
+          ))}
+        </div>
+        <div className="row">
+          <small className="sp">
+            {practice.title}, question {at + 1} of {questions.length}
+          </small>
+          <Do
+            className="b g"
+            doing="Ending"
+            done="Practice finished. Your answers are kept"
+            work={async () => {
+              await api.post(`/practices/${practice.id}/end`);
+              await onGone();
+            }}
+          >
+            End It
+          </Do>
+          <Do
+            className="b p"
+            doing="Opening"
+            work={async () => {
+              await api.post(`/practices/${practice.id}/resume`);
+              go(pageOf(practice));
+            }}
+          >
+            Continue
+          </Do>
+        </div>
       </div>
-      <div className="row">
-        <small className="sp">
-          {practice.title}, question {at + 1} of {questions.length}
-        </small>
-        <Do
-          className="b g"
-          doing="Ending"
-          done="Practice finished. Your answers are kept"
-          work={async () => {
-            await api.post(`/practices/${practice.id}/end`);
-            await onGone();
-          }}
-        >
-          End It
-        </Do>
-        <Do
-          className="b p"
-          doing="Opening"
-          work={async () => {
-            await api.post(`/practices/${practice.id}/resume`);
-            go(pageOf(practice));
-          }}
-        >
-          Continue
-        </Do>
-      </div>
-    </section>
+    </Section>
   );
 }
 
@@ -178,9 +176,16 @@ function WarmUp() {
   const { data, problem } = useLoad<Bank>("/questions");
   if (!data) return problem ? <Problem text={problem} /> : <Loading rows={3} />;
   return (
-    <section className="card box">
-      <h2>Or warm up with one question</h2>
-      <div className="rows">
+    <Section
+      title="Or warm up with one question"
+      about={
+        <>
+          {plural(data.questions.length, "question")} in all, under{" "}
+          <Link href="/practice/questions">Questions</Link>.
+        </>
+      }
+    >
+      <div className="card people">
         {WARM_UP.map((id) => {
           const q = data.questions.find((found) => found.id === id)!;
           return (
@@ -201,10 +206,6 @@ function WarmUp() {
           );
         })}
       </div>
-      <p className="s">
-        {plural(data.questions.length, "question")} in all, under{" "}
-        <Link href="/practice/questions">Questions</Link>.
-      </p>
-    </section>
+    </Section>
   );
 }

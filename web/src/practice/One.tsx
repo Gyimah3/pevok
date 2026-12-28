@@ -26,7 +26,7 @@ export function One({ id, children }: { id: string; children: (page: ReactNode) 
   if (practice?.state === "open") return <Room practice={practice} onChange={setPractice} />;
   if (practice) return children(<Record practice={practice} onChange={setPractice} />);
   return children(
-    <Page path={[["Progress", "/practice/progress"], ["Practice"]]}>
+    <Page from={["Progress", "/practice/progress"]}>
       <Problem text={problem} />
       {problem ? (
         <div>

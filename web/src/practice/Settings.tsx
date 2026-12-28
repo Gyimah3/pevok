@@ -1,38 +1,30 @@
 import { useState } from "react";
 import { download } from "../api";
 import { say } from "../feedback";
+import { AccountPage } from "../inside/account";
 import { Dialog, Do } from "../inside/parts";
-import { Prove, SignInSettings } from "../inside/security";
-import { Group, Line, Profile, SettingsPage, type Parts } from "../inside/settings";
+import { Prove } from "../inside/security";
+import { Group, Line } from "../inside/settings";
 import { api, useLoad, type Me } from "./client";
 
-const PARTS = {
-  profile: ["You", "Profile", "user"],
-  security: ["You", "Sign-in and security", "lock"],
-  data: ["You", "Your data", "clock"],
-} as const satisfies Parts;
-type Part = keyof typeof PARTS;
-
-export function Settings({
-  part,
+export const Settings = ({
   me,
   onMe,
   onGone,
 }: {
-  part?: string;
   me: Me;
   onMe: (me: Me) => void;
   onGone: (me: Me) => void;
-}) {
-  const now: Part = part && part in PARTS ? (part as Part) : "profile";
-  return (
-    <SettingsPage base="/practice/settings" parts={PARTS} now={now}>
-      {now === "profile" && <Profile api={api} me={me} onMe={onMe} />}
-      {now === "security" && <SignInSettings api={api} />}
-      {now === "data" && <Data onGone={onGone} />}
-    </SettingsPage>
-  );
-}
+}) => (
+  <AccountPage
+    api={api}
+    me={me}
+    onMe={onMe}
+    about="Your name, how you sign in, and what you wrote."
+  >
+    <Data onGone={onGone} />
+  </AccountPage>
+);
 
 function Data({ onGone }: { onGone: (me: Me) => void }) {
   const [asking, setAsking] = useState<"data" | "account" | null>(null);
@@ -40,14 +32,12 @@ function Data({ onGone }: { onGone: (me: Me) => void }) {
   const close = () => setAsking(null);
   return (
     <>
-      <Group title="What is kept">
+      <Group title="Your data">
         <Line
           name="Your answers"
           about="On this Pevok, until you delete them. Whoever runs the server could open its database"
         />
         <Line name="AI" about="None reads your answers" />
-      </Group>
-      <Group title="Take it with you">
         <Line name="Everything you wrote" about="Practices and saved answers, in one file">
           <Do
             doing="Preparing"
@@ -58,7 +48,7 @@ function Data({ onGone }: { onGone: (me: Me) => void }) {
           </Do>
         </Line>
       </Group>
-      <Group title="Delete">
+      <Group title="Delete" className="red">
         <Line name="All practices and saved answers" about="Your account stays">
           <button className="b bad" onClick={() => setAsking("data")}>
             Delete Data
@@ -75,7 +65,7 @@ function Data({ onGone }: { onGone: (me: Me) => void }) {
           <p>All practices and saved answers go for good. We cannot bring them back.</p>
           <div className="row">
             <Do
-              className="b p"
+              className="b danger"
               doing="Deleting"
               done="Your data is deleted"
               work={async () => {
@@ -97,6 +87,7 @@ function Data({ onGone }: { onGone: (me: Me) => void }) {
           <Prove
             phone={security.data.phone}
             button="Delete Account"
+            danger
             doing="Deleting"
             onSend={async (proof) => {
               await api.post("/account/delete", proof);

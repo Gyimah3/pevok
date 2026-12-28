@@ -19,7 +19,7 @@ export default function Start() {
             ].map(([name, state]) => (
               <span key={name} className="mini">
                 <span>{name}</span>
-                <span className={`tag ${state === "To review" ? "li" : "mo"}`}>{state}</span>
+                <span className={`tag ${state === "To review" ? "wait-for" : "mo"}`}>{state}</span>
               </span>
             ))}
           </Way>
@@ -27,7 +27,6 @@ export default function Start() {
             href="/practice"
             title="I want to practise"
             about="Get ready for an interview. Employers do not see it"
-            className="dawn"
           >
             <span className="bub">Tell me about a mistake you made and what you did next.</span>
             <span className="bub mine">
@@ -45,18 +44,16 @@ function Way({
   href,
   title,
   about,
-  className = "",
   children,
 }: {
   href: string;
   title: string;
   about: string;
-  className?: string;
   /** A small picture of what is behind it, only for the eye. */
   children: ReactNode;
 }) {
   return (
-    <a className={`card way ${className}`} href={href} aria-label={`${title}. ${about}`}>
+    <a className="card way" href={href} aria-label={`${title}. ${about}`}>
       <span className="top">
         <span>
           <strong>{title}</strong>

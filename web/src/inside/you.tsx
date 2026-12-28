@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect } from "react";
 import type { Api } from "../api";
 import { say } from "../feedback";
 import { Icon } from "../parts";
+import { Pop, useOpener } from "./menu";
 import { Do, Link } from "./parts";
 import { ThemeChoice } from "./settings";
 
@@ -16,41 +17,20 @@ export function You<M extends { name: string; email: string | null }>({
   api: Api;
   me: M;
   path: string;
-  /** Where this side has its settings. */
+  /** Where this side has the account settings. */
   settings: string;
   onSignOut: (me: M) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const { button, open, setOpen, press } = useOpener();
   // Before the next page is seen, so the menu never covers it.
-  useLayoutEffect(() => setOpen(false), [path]);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    addEventListener("pointerdown", outside);
-    addEventListener("keydown", escape);
-    return () => {
-      removeEventListener("pointerdown", outside);
-      removeEventListener("keydown", escape);
-    };
-  }, [open]);
+  useLayoutEffect(() => setOpen(false), [path, setOpen]);
   return (
-    <div className="me" ref={box}>
+    <div className="me">
       <button
-        ref={button}
+        {...press}
         className="you"
         aria-label="Your account"
         aria-current={path.startsWith(settings) ? "true" : undefined}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
       >
         <Icon name="user" />
         <span>
@@ -60,14 +40,23 @@ export function You<M extends { name: string; email: string | null }>({
         <Icon name="chevron" />
       </button>
       {open && (
-        <div className="menu">
-          <Link href={settings}>
-            <Icon name="settings" />
-            Settings
-          </Link>
+        <Pop button={button} onClose={() => setOpen(false)}>
+          <small>Appearance</small>
           <ThemeChoice />
+          <hr />
+          {/* Also closes when this is the page already open. */}
+          <Link
+            href={settings}
+            onClickCapture={() => {
+              button.current?.focus();
+              setOpen(false);
+            }}
+          >
+            <Icon name="user" />
+            Account Settings
+          </Link>
           <Do
-            className="b g"
+            className=""
             doing="Signing out"
             work={async () => {
               const now = await api.post<M>("/account/sign-out");
@@ -78,7 +67,7 @@ export function You<M extends { name: string; email: string | null }>({
             <Icon name="out" />
             Sign Out
           </Do>
-        </div>
+        </Pop>
       )}
     </div>
   );

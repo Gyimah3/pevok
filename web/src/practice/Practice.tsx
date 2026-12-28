@@ -4,7 +4,7 @@ import { Notice } from "../brand";
 import { Loading, say } from "../feedback";
 import "../inside/inside.css";
 import { SIGNED_OUT } from "../inside/load";
-import { go, Link, usePath } from "../inside/parts";
+import { go, Link, Moved, usePath } from "../inside/parts";
 import { You } from "../inside/you";
 import { Icon, Logo, type IconName } from "../parts";
 import { api, pageOf, type Me } from "./client";
@@ -158,10 +158,10 @@ function Pages({ me, path, onMe, onSignOut }: PagesProps) {
   else if (section === "questions") page = <Questions />;
   else if (section === "saved") page = <SavedAnswers />;
   else if (section === "progress") page = <Progress />;
-  else if (section === "settings")
-    page = <Settings part={id} me={me} onMe={onMe} onGone={onSignOut} />;
+  else if (section === "account") page = <Settings me={me} onMe={onMe} onGone={onSignOut} />;
+  else if (section === "settings") page = <Moved to="/practice/account" />;
   else page = <Home me={me} />;
-  const here = NAV.some(([key]) => key === section) || section === "settings" ? section : "";
+  const here = NAV.some(([key]) => key === section) || section === "account" ? section : "";
   return (
     <Frame me={me} path={path} here={here} onSignOut={onSignOut}>
       {page}
@@ -186,7 +186,7 @@ function Frame({
     <div className="inside">
       <aside className="side">
         <Logo />
-        <Link className="b p" href="/practice/new">
+        <Link className="b" href="/practice/new">
           <Icon name="plus" />
           <span>New Practice</span>
         </Link>
@@ -203,7 +203,7 @@ function Frame({
             </Link>
           ))}
         </nav>
-        <You api={api} me={me} path={path} settings="/practice/settings" onSignOut={onSignOut} />
+        <You api={api} me={me} path={path} settings="/practice/account" onSignOut={onSignOut} />
       </aside>
       <main className="work">{children}</main>
     </div>

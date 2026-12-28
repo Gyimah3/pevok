@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loading } from "../feedback";
 import { Chart } from "../inside/Chart";
-import { Icon, plural, type IconName } from "../parts";
-import { People } from "./Candidates";
+import { People, useCandidates } from "./Candidates";
 import { dayOf, useLoad, type Candidate, type Dashboard as Numbers, type Overview } from "./client";
 import type { Page as Rows, TemplateRow } from "./client";
-import { Requests } from "./Interviews";
-import { Choices, Link, Page, Problem } from "./parts";
+import { Requests, Table, useInterviews } from "./Interviews";
+import { Choices, Link, None, Page, Problem, Section } from "./parts";
 
 const RANGES = [
   [7, "7 days"],
@@ -21,68 +20,65 @@ export function Dashboard(props: { overview: Overview | null; onChange: () => vo
     last: data,
     data: fresh,
     problem,
+    load,
   } = useLoad<Numbers>(`/dashboard?days=${days}&zone=${zone}`);
   const people = useLoad<Rows<Candidate>>("/interviews", true);
   const interviews = useLoad<Rows<TemplateRow>>("/templates");
+  const changed = () => {
+    for (const again of [load, people.load, interviews.load]) void again();
+    props.onChange();
+  };
+  const candidate = useCandidates({ onChange: changed });
+  const interview = useInterviews(changed);
   const total = data && data.people.finished + data.people.answering + data.people.waiting;
   return (
-    <Page path={[["Dashboard"]]}>
-      <div className="head">
-        <div>
-          <h1>Dashboard</h1>
-          <p className="m">Everyone you have invited, and what is waiting for you</p>
-        </div>
-      </div>
+    <Page title="Dashboard" about="Who is waiting for you, and what happened lately.">
       <Problem text={problem} />
-      <Requests {...props} />
+      <Requests overview={props.overview} onChange={changed} />
       {!data ? (
         !problem && (
           <>
-            <Loading rows={4} as="four" />
-            <Loading rows={2} as="half" tall />
+            <Loading rows={1} />
+            <Loading rows={2} as="half" />
           </>
         )
       ) : (
         <>
-          <div className="four">
-            <Tile
-              icon="people"
-              name="To review"
-              value={data.decisions.review}
-              href="/hire/candidates?show=review"
-              waiting={data.decisions.review > 0}
-            />
-            <Tile icon="chat" name="Open interviews" value={data.open_interviews} />
-            <Tile icon="check" name="Finished" value={`${data.people.finished} of ${total}`} />
-            <Tile
-              icon="clock"
+          <div className="card four">
+            <Link href="/hire/candidates?show=review">
+              <small>To review</small>
+              <b>{data.decisions.review}</b>
+            </Link>
+            <Figure name="Open interviews" value={data.open_interviews} />
+            <Figure name="Finished" value={`${data.people.finished} of ${total}`} />
+            <Figure
               name="Usual time"
               value={data.usual_minutes === null ? "None yet" : `${data.usual_minutes} min`}
             />
           </div>
-          <div className="act">
-            <h2>Activity</h2>
-            <Choices
-              label="Show the last"
-              look="seg"
-              options={RANGES}
-              value={days}
-              onChange={setDays}
-            />
-          </div>
-          <div className={`half${fresh ? "" : " old"}`} aria-busy={!fresh}>
-            <section className="card box">
-              <h2>Interviews finished</h2>
-              <Bars days={data.days} of="finished" />
-            </section>
-            <section className="card box">
-              <h2>People invited</h2>
-              <Bars days={data.days} of="invited" />
-            </section>
-          </div>
+          <Section
+            title="Activity"
+            side={
+              <Choices
+                label="Show the last"
+                look="seg"
+                options={RANGES}
+                value={days}
+                onChange={setDays}
+              />
+            }
+          >
+            <div className={`half${fresh ? "" : " old"}`} aria-busy={!fresh}>
+              <Panel title="Interviews finished">
+                <Bars days={data.days} of="finished" />
+              </Panel>
+              <Panel title="People invited">
+                <Bars days={data.days} of="invited" />
+              </Panel>
+            </div>
+          </Section>
           <div className="third">
-            <section className="card box">
-              <h2>Where people are now</h2>
+            <Panel title="Where people are now">
               {total ? (
                 <Ring
                   parts={[
@@ -94,17 +90,15 @@ export function Dashboard(props: { overview: Overview | null; onChange: () => vo
               ) : (
                 <p className="m">Nobody invited yet.</p>
               )}
-            </section>
-            <section className="card box">
-              <h2>Finished by interview</h2>
+            </Panel>
+            <Panel title="Finished by interview">
               {data.interviews.length ? (
                 <Shares rows={data.interviews.map((i) => [i.title, i.finished, i.invited])} />
               ) : (
                 <p className="m">Your interviews appear here once you invite someone.</p>
               )}
-            </section>
-            <section className="card box">
-              <h2>What you decided</h2>
+            </Panel>
+            <Panel title="What you decided">
               {data.people.finished ? (
                 <Shares
                   rows={[
@@ -116,97 +110,55 @@ export function Dashboard(props: { overview: Overview | null; onChange: () => vo
               ) : (
                 <p className="m">Nobody has finished yet.</p>
               )}
-            </section>
+            </Panel>
           </div>
         </>
       )}
-      <section className="card box">
-        <div className="over">
-          <h2>Recent candidates</h2>
-          <Link className="b g" href="/hire/candidates">
-            View All
-            <Icon name="right" />
-          </Link>
-        </div>
-        {people.data ? (
-          people.data.rows.length ? (
-            <People rows={people.data.rows.slice(0, 4)} className="rows" />
-          ) : (
-            <p className="m">Nobody yet. Open an interview to invite someone.</p>
-          )
-        ) : (
-          <Loading rows={3} />
+      <Section title="Recent candidates" side={<ViewAll of="candidates" />}>
+        <Problem text={people.problem} />
+        {!people.data && !people.problem && <Loading rows={4} as="list" />}
+        {people.data?.rows.length === 0 && (
+          <None title="Nobody yet" about="Open an interview to invite someone." />
         )}
-      </section>
-      <section className="card box">
-        <div className="over">
-          <h2>Recent interviews</h2>
-          <Link className="b g" href="/hire/interviews">
-            View All
-            <Icon name="right" />
-          </Link>
-        </div>
-        {interviews.data ? (
-          <div className="rows">
-            {interviews.data.rows.slice(0, 3).map((row) => (
-              <Link key={row.id} className="per" href={`/hire/interviews/${row.id}`}>
-                <span className="sp">
-                  <b>{row.title || "Untitled interview"}</b>
-                  <small>
-                    {plural(row.questions, "question")}, {row.minutes} min
-                  </small>
-                </span>
-                <span className="tag">
-                  {row.done + row.invited
-                    ? `${row.done} of ${row.done + row.invited} done`
-                    : "Draft"}
-                </span>
-                <Icon name="right" />
-              </Link>
-            ))}
-            {!interviews.data.rows.length && <p className="m">Press New Interview to start.</p>}
-          </div>
-        ) : (
-          <Loading rows={3} />
+        {!!people.data?.rows.length && (
+          <People rows={people.data.rows.slice(0, 4)} items={candidate.items} />
         )}
-      </section>
+      </Section>
+      <Section title="Recent interviews" side={<ViewAll of="interviews" />}>
+        <Problem text={interviews.problem} />
+        {!interviews.data && !interviews.problem && <Loading rows={3} as="list" />}
+        {interviews.data?.rows.length === 0 && (
+          <None title="No interviews yet" about="Press New Interview to start." />
+        )}
+        {!!interviews.data?.rows.length && (
+          <Table rows={interviews.data.rows.slice(0, 3)} items={interview.items} />
+        )}
+      </Section>
+      {candidate.dialogs}
+      {interview.dialogs}
     </Page>
   );
 }
 
-function Tile({
-  icon,
-  name,
-  value,
-  href,
-  waiting = false,
-}: {
-  icon: IconName;
-  name: string;
-  value: string | number;
-  href?: string;
-  waiting?: boolean;
-}) {
-  const inside = (
-    <>
-      <span className="ic">
-        <Icon name={icon} />
-      </span>
-      <span>
-        <small>{name}</small>
-        <strong>{value}</strong>
-      </span>
-    </>
-  );
-  const look = `card stat${waiting ? " wait-for" : ""}`;
-  return href ? (
-    <Link className={look} href={href}>
-      {inside}
-    </Link>
-  ) : (
-    <div className={look}>{inside}</div>
-  );
-}
+const ViewAll = ({ of }: { of: "candidates" | "interviews" }) => (
+  <Link className="b" href={`/hire/${of}`} aria-label={`View All ${of}`}>
+    View All
+  </Link>
+);
+
+const Figure = ({ name, value }: { name: string; value: string | number }) => (
+  <div>
+    <small>{name}</small>
+    <b>{value}</b>
+  </div>
+);
+
+const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="card pad">
+    <h3>{title}</h3>
+    {children}
+  </section>
+);
 
 /** One bar for each day, or for each week when there are too many days. */
 function Bars({ days, of }: { days: Numbers["days"]; of: "finished" | "invited" }) {

@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Loading } from "../feedback";
 import { Chart } from "../inside/Chart";
 import { dayOf, type Page as Found } from "../inside/load";
-import { Find, Link, Page, Pages, Problem, useSettled } from "../inside/parts";
+import { Find, Link, None, Page, Pages, Problem, Section, useSettled } from "../inside/parts";
 import { Icon, plural } from "../parts";
 import { minutesOf, pageOf, useLoad, type Overview, type Row } from "./client";
 import { weeksOf } from "./job";
 
 export const Rows = ({ rows }: { rows: Row[] }) => (
-  <div className="rows">
+  <div className="card people">
     {rows.map((row) => (
       <Link key={row.id} className="per" href={pageOf(row)}>
         <span className="sp">
@@ -28,6 +28,8 @@ export const Rows = ({ rows }: { rows: Row[] }) => (
   </div>
 );
 
+const ABOUT = "How often you practised, and every practice so far.";
+
 export function Progress() {
   const [after, setAfter] = useState("");
   const [find, setFind] = useState("");
@@ -38,39 +40,37 @@ export function Progress() {
   const empty = fresh?.rows.length === 0 && !after;
   if (empty && !words)
     return (
-      <Page path={[["Progress"]]}>
-        <h1>Progress</h1>
-        <div className="card none">
-          <h2>No practices yet</h2>
-          <p className="m">Your first one shows up here.</p>
+      <Page title="Progress" about={ABOUT}>
+        <None title="No practices yet" about="Your first one shows up here.">
           <Link className="b p" href="/practice/new">
             New Practice
           </Link>
-        </div>
+        </None>
       </Page>
     );
   const weeks = overview.data && weeksOf(overview.data.times, new Date());
   return (
-    <Page path={[["Progress"]]}>
-      <h1>Progress</h1>
+    <Page title="Progress" about={ABOUT}>
       <Problem text={problem ?? overview.problem} />
-      <section className="card box">
-        <h2>Minutes practised each week</h2>
-        {weeks ? (
-          <Chart
-            name="Minutes practised each week"
-            bars={weeks.map(({ from, minutes }) => {
-              const day = dayOf(from.toISOString());
-              return { count: minutes, below: day, words: `${minutes} min, week of ${day}` };
-            })}
-          />
-        ) : (
-          !overview.problem && <Loading rows={1} tall />
-        )}
-      </section>
-      <section className="card box">
-        <div className="over all">
-          <h2>All practices</h2>
+      <Section title="Minutes practised each week">
+        <div className="card pad">
+          {weeks ? (
+            <Chart
+              name="Minutes practised each week"
+              bars={weeks.map(({ from, minutes }) => {
+                const day = dayOf(from.toISOString());
+                return { count: minutes, below: day, words: `${minutes} min, week of ${day}` };
+              })}
+            />
+          ) : (
+            !overview.problem && <Loading rows={1} tall />
+          )}
+        </div>
+      </Section>
+      <Section
+        title="All practices"
+        className="all"
+        side={
           <Find
             label="Search by job"
             value={find}
@@ -79,15 +79,15 @@ export function Progress() {
               setAfter("");
             }}
           />
-        </div>
-        {!data && !problem && <Loading rows={4} />}
+        }
+      >
+        {!data && !problem && <Loading rows={4} as="list" />}
         {empty && (
-          <div className="none">
-            <h3>No practice matches</h3>
+          <None title="No practice matches">
             <button className="b" onClick={() => setFind("")}>
               Clear Search
             </button>
-          </div>
+          </None>
         )}
         {data && !empty && (
           <div className={fresh ? undefined : "old"} aria-busy={!fresh}>
@@ -95,7 +95,7 @@ export function Progress() {
           </div>
         )}
         <Pages after={after} next={fresh?.next ?? null} onMove={setAfter} />
-      </section>
+      </Section>
     </Page>
   );
 }

@@ -1,24 +1,35 @@
 import { useState, type ReactNode } from "react";
 import { Loading, say } from "../feedback";
-import { SignInSettings } from "../inside/security";
-import { Group, Line, Profile, SettingsPage, Words, type Parts } from "../inside/settings";
+import { Group, Line, Words } from "../inside/settings";
+import { Icon, type IconName } from "../parts";
 import { api, useLoad, YEARS, type Me, type Save, type Settings as Chosen } from "./client";
 import { ChooseAI } from "./ChooseAI";
 import { LogoPicker, Preview } from "./Company";
-import { Link, Problem, useRun } from "./parts";
+import { go, Head, Link, Page, Problem, Section, useRun } from "./parts";
 
 const PARTS = {
-  profile: ["You", "Profile", "user"],
-  security: ["You", "Sign-in and security", "lock"],
-  company: ["Company", "Name and logo", "home"],
-  ai: ["Company", "AI", "aim"],
-  "new-interviews": ["Company", "New interviews", "list"],
-  data: ["Company", "Candidate data", "clock"],
-} as const satisfies Parts;
+  name: ["Name and Logo", "tag", "What candidates see before they start."],
+  ai: ["AI", "aim", "Asks short follow-up questions about what a candidate just said."],
+  "new-interviews": [
+    "New Interviews",
+    "list",
+    "What every new interview starts with. You can change it in each one.",
+  ],
+  data: ["Candidate Data", "clock", "How long answers are kept, and what candidates can do."],
+} as const satisfies Record<string, readonly [name: string, icon: IconName, about: string]>;
 type Part = keyof typeof PARTS;
+const ALL = Object.entries(PARTS) as [Part, (typeof PARTS)[Part]][];
 
-export function Settings({ part, me, onMe }: { part?: string; me: Me; onMe: (me: Me) => void }) {
-  const now: Part = part && part in PARTS ? (part as Part) : "profile";
+export function CompanySettings({
+  part,
+  me,
+  onMe,
+}: {
+  part?: string;
+  me: Me;
+  onMe: (me: Me) => void;
+}) {
+  const now: Part = part && part in PARTS ? (part as Part) : "name";
   const chosen = useLoad<Chosen>("/settings");
   const save: Save = async (changes) => {
     const saved = await api.put<Chosen>("/settings", changes);
@@ -27,18 +38,45 @@ export function Settings({ part, me, onMe }: { part?: string; me: Me; onMe: (me:
     if (ai !== me.ai) onMe({ ...me, ai });
     await chosen.load();
   };
-  const company = (draw: (now: Chosen) => ReactNode) =>
-    chosen.data ? draw(chosen.data) : !chosen.problem && <Loading rows={4} />;
+  const draw = (c: Chosen): ReactNode => {
+    if (now === "name") return <NameAndLogo chosen={c} save={save} />;
+    if (now === "ai") return <ChooseAI chosen={c} save={save} reload={chosen.load} />;
+    if (now === "data") return <Data chosen={c} save={save} />;
+    return <NewOnes chosen={c} save={save} />;
+  };
+  const [title, , about] = PARTS[now];
   return (
-    <SettingsPage base="/hire/settings" parts={PARTS} now={now}>
-      <Problem text={chosen.problem} />
-      {now === "profile" && <Profile api={api} me={me} onMe={onMe} />}
-      {now === "security" && <SignInSettings api={api} />}
-      {now === "company" && company((c) => <NameAndLogo chosen={c} save={save} />)}
-      {now === "ai" && company((c) => <ChooseAI chosen={c} save={save} reload={chosen.load} />)}
-      {now === "new-interviews" && company((c) => <NewOnes chosen={c} save={save} />)}
-      {now === "data" && company((c) => <Data chosen={c} save={save} />)}
-    </SettingsPage>
+    <Page className="set">
+      <nav className="setn" aria-label="Company Settings">
+        <h2>Company Settings</h2>
+        {ALL.map(([key, [name, icon]]) => (
+          <Link
+            key={key}
+            className="nav"
+            href={`/hire/company/${key}`}
+            aria-current={key === now ? "page" : undefined}
+          >
+            <Icon name={icon} />
+            {name}
+          </Link>
+        ))}
+      </nav>
+      <label className="f setpick">
+        Company Settings
+        <select value={now} onChange={(e) => go(`/hire/company/${e.target.value}`)}>
+          {ALL.map(([key, [name]]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="stack">
+        <Head title={title} about={about} />
+        <Problem text={chosen.problem} />
+        {chosen.data ? draw(chosen.data) : !chosen.problem && <Loading rows={3} />}
+      </div>
+    </Page>
   );
 }
 
@@ -92,7 +130,7 @@ function NameAndLogo({ chosen, save }: { chosen: Chosen; save: Save }) {
   const [logo, setLogo] = useState(chosen.logo);
   return (
     <>
-      <Group title="Your company">
+      <Group title="Company name" about="New interviews start with this name.">
         <Words
           name="Company name"
           value={chosen.company}
@@ -100,20 +138,20 @@ function NameAndLogo({ chosen, save }: { chosen: Chosen; save: Save }) {
           autoComplete="organization"
           onSave={(company) => save({ company })}
         />
+      </Group>
+      <Group title="Logo" about="It shows on interviews with exactly this company name.">
         <LogoPicker name={chosen.company} logo={logo} onChange={setLogo} />
       </Group>
-      <p className="s">
-        New interviews start with this name. The logo shows only on interviews with exactly this
-        company name.
-      </p>
-      <Preview name={chosen.company} logo={logo} />
+      <Section title="What candidates see">
+        <Preview name={chosen.company} logo={logo} />
+      </Section>
     </>
   );
 }
 
 function NewOnes({ chosen, save }: { chosen: Chosen; save: Save }) {
   return (
-    <Group title="Start every new interview with">
+    <div className="card setc">
       <Pick
         name="Length"
         value={String(chosen.minutes)}
@@ -132,7 +170,7 @@ function NewOnes({ chosen, save }: { chosen: Chosen; save: Save }) {
         options={YEARS.map((name, i) => [String(i), name])}
         onPick={(n) => save({ level: Number(n) })}
       />
-    </Group>
+    </div>
   );
 }
 
@@ -140,32 +178,19 @@ function Data({ chosen, save }: { chosen: Chosen; save: Save }) {
   const days = several([30, 90, 180, 365], chosen.keep_days ?? 30, (n) => `${n} days`);
   return (
     <>
-      <Group title="How long you keep it">
+      <Group title="How long you keep it" about="People already invited keep what they were told.">
         <Pick
           name="Delete answers after"
-          about="New invitations only. People already invited keep what they were told"
+          about="New invitations only"
           value={String(chosen.keep_days ?? "never")}
           options={[...days, ["never", "Only when we delete them"]]}
           onPick={(n) => save({ keep_days: n === "never" ? null : Number(n) })}
         />
       </Group>
-      <Group title="Candidates can always">
-        <Line name="Download their answers" about="After they finish">
-          <span className="tag mo">On</span>
-        </Line>
-        <Line name="Delete their answers" about="After they finish">
-          <span className="tag mo">On</span>
-        </Line>
-        <Line name="Ask for a person instead of the AI">
-          <span className="tag mo">On</span>
-        </Line>
-      </Group>
-      <Group title="Who changed what">
-        <Line name="Change log" about="Every invitation, change and decision">
-          <Link className="b" href="/hire/changes">
-            Open
-          </Link>
-        </Line>
+      <Group title="Candidates can always" about="Nobody can turn these off.">
+        <Line name="Download their answers" about="After they finish" />
+        <Line name="Delete their answers" about="After they finish" />
+        <Line name="Ask for a person instead of the AI" about="Before they start" />
       </Group>
     </>
   );

@@ -13,8 +13,9 @@ import { api, setupApi, SIGNED_OUT, useLoad, type Me, type Overview } from "./cl
 import { wantsCompany, YourCompany } from "./Company";
 import { Dashboard } from "./Dashboard";
 import { Interviews, NewInterview } from "./Interviews";
-import { go, Link, usePath } from "./parts";
-import { Settings } from "./Settings";
+import { AccountPage } from "../inside/account";
+import { go, Link, Moved, usePath } from "./parts";
+import { CompanySettings } from "./Settings";
 
 const LOST = "Ask whoever runs Pevok to reset your sign-in.";
 const WHY = "You need this to invite candidates and read their answers.";
@@ -119,6 +120,14 @@ const NAV: [section: string, name: string, icon: IconName][] = [
   ["changes", "Changes", "clock"],
 ];
 
+/** The parts of the one list of settings there was before. The others were about the person. */
+const WAS_COMPANY: Record<string, string> = {
+  company: "name",
+  ai: "ai",
+  "new-interviews": "new-interviews",
+  data: "data",
+};
+
 function Workspace({
   me,
   onMe,
@@ -137,21 +146,30 @@ function Workspace({
   const lists = { overview: overview.data, onChange: () => void reload() };
   let page;
   if (section === "candidates" && id)
-    page = <ReportPage key={id} id={id} onChange={() => void reload()} />;
+    page = <ReportPage key={id} id={id} onChange={lists.onChange} />;
   else if (section === "candidates") page = <Candidates {...lists} />;
   else if (section === "changes") page = <Changes />;
-  else if (section === "settings") page = <Settings part={id} me={me} onMe={onMe} />;
-  else if (section === "interviews" && id) page = <Builder key={id} id={id} ai={me.ai} />;
-  else if (section === "interviews") page = <Interviews {...lists} />;
+  else if (section === "account")
+    page = (
+      <AccountPage api={api} me={me} onMe={onMe} about="Only yours. Colleagues do not see these." />
+    );
+  else if (section === "company") page = <CompanySettings part={id} me={me} onMe={onMe} />;
+  else if (section === "settings") {
+    const part = id && WAS_COMPANY[id];
+    page = <Moved to={part ? `/hire/company/${part}` : "/hire/account"} />;
+  } else if (section === "interviews" && id)
+    page = <Builder key={id} id={id} ai={me.ai} onChange={lists.onChange} />;
+  else if (section === "interviews") page = <Interviews onChange={lists.onChange} />;
   else page = <Dashboard {...lists} />;
 
-  const here =
-    NAV.find(([key]) => key === section)?.[0] ?? (section === "settings" ? null : "dashboard");
+  const elsewhere = ["account", "company", "settings"].includes(section ?? "");
+  const here = NAV.find(([key]) => key === section)?.[0] ?? (elsewhere ? section : "dashboard");
+  const waiting = overview.data && overview.data.counts.review + overview.data.requests.length;
   return (
     <>
       <aside className="side">
         <Logo />
-        <NewInterview />
+        <NewInterview className="b" />
         <nav aria-label="Main">
           {NAV.map(([key, name, icon]) => (
             <Link
@@ -162,13 +180,21 @@ function Workspace({
             >
               <Icon name={icon} />
               {name}
-              {key === "candidates" && !!overview.data?.counts.review && (
-                <i title="To review">{overview.data.counts.review}</i>
-              )}
+              {key === "candidates" && !!waiting && <i title="Waiting for you">{waiting}</i>}
             </Link>
           ))}
+          <Link
+            className="nav company"
+            href="/hire/company/name"
+            aria-current={here === "company" ? "page" : undefined}
+          >
+            <Icon name="settings" />
+            <span>
+              Company<span className="desk"> Settings</span>
+            </span>
+          </Link>
         </nav>
-        <You api={api} me={me} path={path} settings="/hire/settings" onSignOut={onSignOut} />
+        <You api={api} me={me} path={path} settings="/hire/account" onSignOut={onSignOut} />
       </aside>
       <main className="work">{page}</main>
     </>

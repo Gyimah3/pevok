@@ -1,0 +1,393 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { employer, noSidewaysScroll } from "./helpers";
+
+/* The employer's pages with made-up lists: every kind of row at once, and no other test's rows. */
+
+const DAY = "2026-12-";
+const template = (id: string, title: string, more: object) => ({
+  id,
+  title,
+  questions: 6,
+  minutes: 30,
+  level: 1,
+  made_at: `${DAY}21T09:10:00Z`,
+  invited: 0,
+  review: 0,
+  done: 0,
+  ...more,
+});
+const TEMPLATES = [
+  template("t1", "Backend engineer", { invited: 1, review: 2, done: 2 }),
+  template("t2", "Customer support lead", { invited: 1 }),
+  template("t3", "", {}),
+  template("t4", "Superlongtitle".repeat(12), { done: 1 }),
+];
+const candidate = (id: string, name: string, more: object) => ({
+  id,
+  name,
+  email: `${name.toLowerCase().replaceAll(" ", ".")}@example.com`,
+  title: "Backend engineer",
+  state: "invited",
+  forward: null,
+  link_ended: false,
+  invited_at: `${DAY}20T09:00:00Z`,
+  finished_at: null,
+  ...more,
+});
+const finished_at = `${DAY}27T15:12:00Z`;
+const PEOPLE = [
+  candidate("c1", "Hana Sato", {}),
+  candidate("c2", "Luis Ortega", { state: "started" }),
+  candidate("c3", "Ama Mensah", { state: "review", finished_at }),
+  candidate("c4", "Eva Lindqvist", { state: "decided", forward: false, finished_at }),
+  candidate("c5", "Kwame Boateng", { state: "decided", forward: true, finished_at }),
+  candidate("c6", "Tom Baker", { link_ended: true, title: "Superlongtitle".repeat(12) }),
+];
+const REPORT = {
+  ...PEOPLE[2],
+  minutes: 18,
+  extra_time: true,
+  ended_early: false,
+  questions: Array.from({ length: 8 }, (_, i) => ({
+    id: `q${i}`,
+    text: `What did you build, number ${i + 1}?`,
+    looking_for: "Real choices, and what each one cost",
+    state: "answered",
+    said: [
+      { asked: "", answer: "A booking tool for a small clinic. ".repeat(8), follow_up: false },
+      { asked: "Why?", answer: "To save time.", follow_up: true },
+    ],
+  })),
+  decision: null,
+  delete_at: null,
+};
+const change = (action: string, more: object = {}) => ({
+  at: finished_at,
+  by: "maya@northwind.example",
+  action,
+  about: "Backend engineer",
+  name: null,
+  interview_id: null,
+  ...more,
+});
+const CHANGES = [
+  change("invited", { name: "Hana Sato", interview_id: "c1" }),
+  change("settings_changed", { about: "" }),
+  change("candidate_deleted", { by: "candidate", about: "" }),
+  change("employer_invited", { by: "command line", about: "x".repeat(120) + "@example.com" }),
+];
+const REQUESTS = [
+  { ...PEOPLE[5], wants: "link" },
+  { ...PEOPLE[0], wants: "person" },
+];
+
+async function lists(page: Page) {
+  const give = (path: string, json: object) =>
+    page.route(
+      (url) => url.pathname === `/api/employer${path}`,
+      (route) => (route.request().method() === "GET" ? route.fulfill({ json }) : route.fallback()),
+    );
+  await give("/templates", { rows: TEMPLATES, next: null });
+  await give("/interviews", { rows: PEOPLE, next: null });
+  await give("/interviews/c3", REPORT);
+  await give("/changes", { rows: CHANGES, next: null });
+  await give("/overview", {
+    counts: { all: 6, invited: 3, review: 1, decided: 2 },
+    requests: REQUESTS,
+  });
+}
+
+async function settled(page: Page) {
+  // Not the page that shows while Pevok itself is still opening.
+  await expect(page.locator(".inside h1:visible")).toHaveCount(1);
+  await expect(page.locator(".wait")).toHaveCount(0);
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
+}
+
+const PAGES = [
+  "/hire/dashboard",
+  "/hire/interviews",
+  "/hire/candidates",
+  "/hire/candidates/c3",
+  "/hire/changes",
+  "/hire/account",
+  "/hire/company/name",
+  "/hire/company/ai",
+  "/hire/company/new-interviews",
+  "/hire/company/data",
+];
+
+test("a more menu works by mouse and keyboard, and is never cut off", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  await page.goto("/hire/candidates");
+  const more = (name: string) =>
+    page.getByRole("button", { name: `More for ${name}`, exact: true });
+  const menu = page.getByRole("menu");
+  const item = (name: string) => menu.getByRole("menuitem", { name, exact: true });
+  await more("Hana Sato").focus();
+  await page.keyboard.press("Enter");
+  await expect(item("Open")).toBeFocused();
+  await expect(more("Hana Sato")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(item("Make New Link")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(item("Delete Candidate")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(item("Open")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more("Hana Sato")).toBeFocused();
+  await expect(more("Hana Sato")).toHaveAttribute("aria-expanded", "false");
+
+  await more("Hana Sato").click();
+  await expect(menu).toBeVisible();
+  await more("Hana Sato").click();
+  await expect(menu).toHaveCount(0);
+  await more("Hana Sato").click();
+  await page.mouse.click(8, 300);
+  await expect(menu).toHaveCount(0);
+
+  // The last row sits at the bottom of the screen, so its menu opens upwards.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 });
+  await more("Tom Baker").evaluate((button) => button.scrollIntoView({ block: "end" }));
+  await more("Tom Baker").click();
+  await expect(menu).toBeVisible();
+  for (const one of await menu.getByRole("menuitem").all())
+    await expect(one).toBeInViewport({ ratio: 1 });
+  await item("Delete Candidate").click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Delete Tom Baker?" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(more("Tom Baker")).toBeFocused();
+});
+
+test("a menu item shows that it works, and says what came of it", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  let ended = 0;
+  await page.route("**/interviews/c1/end-link", async (route) => {
+    ended++;
+    await new Promise((done) => setTimeout(done, 400));
+    await route.fulfill({ json: null });
+  });
+  await page.route("**/interviews/c3/export", (route) => route.abort());
+  await page.goto("/hire/candidates");
+  const more = page.getByRole("button", { name: "More for Hana Sato" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "End Link" }).click();
+  await expect(more).toHaveAttribute("aria-busy", "true");
+  await more.click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Link ended");
+  await expect(more).not.toHaveAttribute("aria-busy", "true");
+  await expect(more).toBeFocused();
+  expect(ended).toBe(1);
+  await page.getByRole("button", { name: "More for Ama Mensah" }).click();
+  await expect(page.getByRole("menuitem", { name: "End Link" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Download Copy" }).click();
+  await expect(page.locator(".toast")).toContainText(/connection/i);
+});
+
+test("the interviews list opens, invites and deletes", async ({ page }) => {
+  await employer(page);
+  await page.getByRole("button", { name: "New Interview" }).first().click();
+  const title = `Gardener ${randomUUID().slice(0, 8)}`;
+  await page.getByLabel("Job title").fill(title);
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  await page.getByRole("button", { name: "Save and Close" }).click();
+  await page.getByLabel("Search interviews").fill(title);
+  const more = page.getByRole("button", { name: `More for ${title}` });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Invite Candidate" }).click();
+  await expect(page.getByRole("dialog").getByText("Add at least one question.")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Open" }).click();
+  await expect(page.getByLabel("Job title")).toHaveValue(title);
+  await page.goBack();
+  await page.getByLabel("Search interviews").fill(title);
+  // The whole card opens the interview, not only its name.
+  const card = (await page.locator(".tile").filter({ hasText: title }).boundingBox())!;
+  await page.mouse.click(card.x + card.width - 30, card.y + card.height - 14);
+  await expect(page.getByLabel("Job title")).toHaveValue(title);
+  await page.goBack();
+  await page.getByLabel("Search interviews").fill(title);
+  await more.click();
+  await page.getByRole("menuitem", { name: "Delete Draft" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete Draft" }).click();
+  await expect(page.locator(".toast")).toContainText("Draft deleted");
+  await expect(page.getByText("No interviews match")).toBeVisible();
+});
+
+test("requests show on Candidates and Dashboard, and the number counts them", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  const ask = page.getByText("Tom Baker asked for a new link");
+  for (const path of ["/hire/candidates", "/hire/dashboard"]) {
+    await page.goto(path);
+    await expect(ask).toBeVisible();
+    await expect(page.getByText("Hana Sato asked for a person")).toBeVisible();
+    await expect(page.getByTitle("Waiting for you")).toHaveText("3");
+  }
+  await page.goto("/hire/interviews");
+  await expect(page.getByTitle("Waiting for you")).toHaveText("3");
+  await expect(ask).toHaveCount(0);
+});
+
+test("a decision stays in sight however long the answers are", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  await page.goto("/hire/candidates/c3");
+  const buttons = ["Not Now", "Move Forward"].map((name) => page.getByRole("button", { name }));
+  for (const one of buttons) await expect(one).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
+  for (const one of buttons) await expect(one).toBeInViewport({ ratio: 1 });
+  const last = (await page.locator(".page dd").last().boundingBox())!;
+  const bar = (await buttons[0]!.boundingBox())!;
+  expect(last.y + last.height <= bar.y || last.y >= bar.y + bar.height).toBe(true);
+  await buttons[0]!.click();
+  await expect(page.getByRole("dialog", { name: "Tell Ama Mensah" })).toBeVisible();
+  await expect(page.getByLabel("Message")).toHaveValue(/not move forward/);
+});
+
+test("old settings addresses lead to the two new pages", async ({ page }) => {
+  await employer(page);
+  for (const [old, now, title] of [
+    ["", "account", "Account Settings"],
+    ["/profile", "account", "Account Settings"],
+    ["/security", "account", "Account Settings"],
+    ["/company", "company/name", "Name and Logo"],
+    ["/ai", "company/ai", "AI"],
+    ["/new-interviews", "company/new-interviews", "New Interviews"],
+    ["/data", "company/data", "Candidate Data"],
+  ]) {
+    await page.goto(`/hire/settings${old}`);
+    await expect(page).toHaveURL(`/hire/${now}`);
+    await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
+  }
+});
+
+/** What breaks the one look: other corners, shadows at rest, or the light in another place. */
+const oddities = () => {
+  const odd: string[] = [];
+  for (const at of document.querySelectorAll<HTMLElement>("body *")) {
+    const box = at.getBoundingClientRect();
+    if (!box.width || at.closest("svg, .toast, .hide, .plot, .key, .track")) continue;
+    const look = getComputedStyle(at);
+    const name = `${at.tagName.toLowerCase()}.${at.className}`;
+    const inFront = at.matches("dialog, [popover]");
+    const corner = look.borderTopLeftRadius;
+    if (!["0px", "6px", "8px", "10px"].includes(corner)) odd.push(`${name} corner ${corner}`);
+    if (look.boxShadow !== "none" && !inFront) odd.push(`${name} shadow`);
+    if (look.backgroundImage.includes("128deg") && !at.matches(".tag.wait-for, .ask"))
+      odd.push(`${name} light`);
+  }
+  return [...new Set(odd)];
+};
+
+test("one look: three corners, no shadows, and the light only where someone waits", async ({
+  page,
+}) => {
+  await employer(page);
+  await lists(page);
+  for (const path of PAGES) {
+    await page.goto(path);
+    await settled(page);
+    expect(await page.evaluate(oddities), path).toEqual([]);
+  }
+});
+
+/** Words that are too faint for what is behind them, at least 4.5 to 1. */
+const faint = () => {
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  type Colour = [number, number, number, number];
+  const read = (colour: string): Colour => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = colour;
+    paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    return [r!, g!, b!, a! / 255];
+  };
+  const over = (top: Colour, below: Colour): Colour => {
+    const mix = (i: 0 | 1 | 2) => top[i] * top[3] + below[i] * (1 - top[3]);
+    return [mix(0), mix(1), mix(2), 1];
+  };
+  const light = (colour: Colour) => {
+    const [r, g, b] = colour.slice(0, 3).map((v) => {
+      const part = v / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (a: Colour, b: Colour) => {
+    const [high, low] = [light(a), light(b)].sort((x, y) => y - x);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+  /** Every colour that may lie behind this, since a gradient has several. */
+  const behind = (at: Element | null): Colour[] => {
+    if (!at) return [read("Canvas")];
+    const look = getComputedStyle(at);
+    const own = read(look.backgroundColor);
+    if (look.backgroundImage.includes("128deg"))
+      return look.backgroundImage.match(/(?:rgba?|color|oklab)\([^)]*\)/g)!.map(read);
+    if (own[3] === 1) return [own];
+    const isTop = at.matches("dialog, :popover-open");
+    return behind(isTop ? null : at.parentElement).map((below) => over(own, below));
+  };
+  const found: string[] = [];
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const at = walk.currentNode.parentElement!;
+    const words = walk.currentNode.textContent!.trim();
+    if (!words || at.closest("option, .hide, s, .crumbs s, :disabled, script")) continue;
+    if (!at.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const ink = read(getComputedStyle(at).color);
+    const worst = Math.min(...behind(at).map((back) => ratio(over(ink, back), back)));
+    if (worst < 4.5) found.push(`${words.slice(0, 30)}: ${worst.toFixed(2)}`);
+  }
+  return [...new Set(found)];
+};
+
+for (const colorScheme of ["light", "dark"] as const)
+  test(`words are easy to read, in ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await employer(page);
+    await lists(page);
+    const readable = async (what: string) => {
+      await settled(page);
+      expect(await page.evaluate(faint), what).toEqual([]);
+    };
+    for (const path of PAGES) {
+      await page.goto(path);
+      await readable(path);
+    }
+    await page.goto("/hire/candidates");
+    await page.getByRole("button", { name: "More for Hana Sato" }).click();
+    await readable("a menu");
+    await page.getByRole("menuitem", { name: "Delete Candidate" }).click();
+    await readable("a dialog");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Your account" }).click();
+    await readable("the account menu");
+  });
+
+test("no employer page scrolls sideways, from the smallest phone to a wide screen", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "Every width is checked in the desktop run");
+  test.setTimeout(60_000);
+  await employer(page);
+  await lists(page);
+  for (const path of PAGES) {
+    await page.goto(path);
+    await settled(page);
+    for (const width of [320, 390, 768, 860, 1100, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      await test.step(`${path} at ${width}`, () => noSidewaysScroll(page));
+    }
+  }
+});

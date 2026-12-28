@@ -39,12 +39,9 @@ export function Setup() {
     go(pageOf(await start({ title, level, kinds, minutes, real: real === "real" })), true);
   };
   return (
-    <Page path={[["Home", "/practice"], ["New practice"]]}>
-      <div className="head">
-        <h1>New practice</h1>
-      </div>
+    <Page title="New practice" about="Pick a job and a length. The rest is optional.">
       <div className="read">
-        <section className="card sec setup">
+        <section className="card pad setup">
           <div>
             <label className="f">
               Job title
@@ -118,8 +115,8 @@ export function Setup() {
             />
           </Field>
         </section>
-        <aside className="stack stick">
-          <section className="card box">
+        <aside className="stack near tight">
+          <section className="card pad">
             <h2>Time</h2>
             <div className="time" aria-hidden="true">
               {Array.from({ length: count }, (_, i) => (

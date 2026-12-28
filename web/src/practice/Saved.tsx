@@ -8,6 +8,7 @@ import {
   Find,
   go,
   Link,
+  None,
   Page,
   Pages,
   Pickr,
@@ -32,10 +33,11 @@ export function SavedAnswers() {
   const filtered = words !== "" || kind !== "";
   const empty = fresh?.rows.length === 0 && !after;
   return (
-    <Page path={[["Saved"]]}>
-      <div className="head">
-        <h1>Saved answers</h1>
-        {!!data?.rows.length && (
+    <Page
+      title="Saved answers"
+      about="Your best answers, ready to read again."
+      beside={
+        !!data?.rows.length && (
           <Do
             doing="Preparing"
             done="Saved answers downloaded"
@@ -46,8 +48,9 @@ export function SavedAnswers() {
           >
             Download All
           </Do>
-        )}
-      </div>
+        )
+      }
+    >
       {(!empty || filtered) && (
         <div className="bar2">
           <Find
@@ -73,8 +76,7 @@ export function SavedAnswers() {
       {!data && !problem && <Loading rows={3} tall />}
       {empty &&
         (filtered ? (
-          <div className="card none">
-            <h2>No saved answer matches</h2>
+          <None title="No saved answer matches">
             <button
               className="b"
               onClick={() => {
@@ -84,18 +86,19 @@ export function SavedAnswers() {
             >
               Clear Search and Filters
             </button>
-          </div>
+          </None>
         ) : (
-          <div className="card none">
-            <h2>Nothing saved yet</h2>
-            <p className="m">Save a good answer from any practice and it waits for you here.</p>
+          <None
+            title="Nothing saved yet"
+            about="Save a good answer from any practice and it waits for you here."
+          >
             <Link className="b" href="/practice/progress">
               Open My Practices
             </Link>
-          </div>
+          </None>
         ))}
       {data && !empty && (
-        <div className={`stack${fresh ? "" : " old"}`} aria-busy={!fresh}>
+        <div className={`stack answers${fresh ? "" : " old"}`} aria-busy={!fresh}>
           {data.rows.map((saved) => (
             <One key={saved.id} saved={saved} onChange={load} />
           ))}
@@ -123,8 +126,8 @@ function One({ saved, onChange }: { saved: Saved; onChange: () => Promise<void> 
     setDoing(what);
   };
   return (
-    <article className="card sec sv">
-      <div className="over">
+    <article className="card pad sv">
+      <div className="row">
         <h2>{saved.question}</h2>
         <span className="tag li">{saved.skill}</span>
       </div>
@@ -181,7 +184,7 @@ function One({ saved, onChange }: { saved: Saved; onChange: () => Promise<void> 
         <>
           <p className="m words">{saved.text}</p>
           {saved.note && <p className="nt">{saved.note}</p>}
-          <div className="row acts">
+          <div className="row does">
             <Do
               className="b g"
               doing="Starting"
@@ -218,7 +221,7 @@ function One({ saved, onChange }: { saved: Saved; onChange: () => Promise<void> 
           <p>Any changes you made to it here go for good.</p>
           <div className="row">
             <Do
-              className="b p"
+              className="b danger"
               doing="Removing"
               done="Removed"
               work={async () => {

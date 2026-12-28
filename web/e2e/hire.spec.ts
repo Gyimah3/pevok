@@ -1,25 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { begin, codeFor, invite, PASSWORD, pevok, reply, signUp } from "./helpers";
+import {
+  begin,
+  codeFor,
+  employer,
+  invite,
+  noSidewaysScroll,
+  PASSWORD,
+  reply,
+  signUp,
+} from "./helpers";
 
 const LOGO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAABgAAAAMCAIAAAD3UuoiAAAAF0lEQVR4nGM4YRNFFcQwatCoQaMG4UMAVSqJ0IZfNu0AAAAASUVORK5CYII=",
   "base64",
 );
 const unique = (word: string) => `${word} ${randomUUID().slice(0, 8)}`;
-
-async function employer(page: Page, later = true) {
-  const email = `${randomUUID()}@example.com`;
-  // These tests share one company, so only one of them may stop at the page that names it.
-  if (later) await page.addInitScript(() => localStorage.setItem("pevok.company.later", "1"));
-  await page.goto("/hire/setup#" + pevok("add-employer", email).split("#")[1]);
-  await expect(page.getByLabel("Email")).toHaveValue(email);
-  expect(page.url()).not.toContain("#");
-  const account = await signUp(page);
-  if (later) await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  return { email, ...account };
-}
 
 async function prepare(page: Page, title: string) {
   await page.getByRole("button", { name: "New Interview" }).first().click();
@@ -45,9 +42,6 @@ async function inviteSomeone(page: Page, name: string): Promise<string> {
   await page.getByRole("button", { name: "Close", exact: true }).click();
   return "/interview#" + link.split("#")[1];
 }
-
-const noSidewaysScroll = async (page: Page) =>
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 
 test("from the first question to the decision", async ({ page, browser }, info) => {
   test.setTimeout(60_000);
@@ -101,11 +95,26 @@ test("from the first question to the decision", async ({ page, browser }, info) 
   expect(errors).toEqual([]);
 });
 
+/** Picks something from the three dots of a page or a row. */
+async function more(page: Page, of: string, item: string) {
+  await page.getByRole("button", { name: `More for ${of}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** Goes to a part of Company Settings: a list on a wide screen, one drop-down on a phone. */
+async function companyPart(page: Page, name: string) {
+  const parts = page.getByRole("combobox", { name: "Company Settings" });
+  const list = page.getByRole("navigation", { name: "Company Settings" });
+  await expect(parts.or(list)).toBeVisible();
+  if (await parts.isVisible()) await parts.selectOption(name);
+  else await list.getByRole("link", { name, exact: true }).click();
+}
+
 test("a draft survives a reload, a move and a lost connection", async ({ page, context }) => {
   await employer(page);
   const title = unique("Designer");
   await prepare(page, title);
-  await page.getByRole("button", { name: "Move up" }).click();
+  await more(page, "question 2", "Move Up");
   await context.setOffline(true);
   await page.getByLabel("Job title").fill(`${title} two`);
   await expect(page.getByText("Not saved. Trying again…")).toBeVisible();
@@ -114,7 +123,7 @@ test("a draft survives a reload, a move and a lost connection", async ({ page, c
   await page.reload();
   await expect(page.getByLabel("Job title")).toHaveValue(`${title} two`);
   await expect(page.getByRole("region", { name: "Question 1" })).toContainText("What went wrong?");
-  await page.getByRole("button", { name: "Delete Draft" }).click();
+  await more(page, `${title} two`, "Delete Draft");
   await page.getByRole("dialog").getByRole("button", { name: "Delete Draft" }).click();
   await expect(page.getByRole("heading", { name: "Interviews" })).toBeVisible();
   await expect(page.getByText(`${title} two`)).toHaveCount(0);
@@ -179,14 +188,20 @@ test("requests for a person and a new link", async ({ page, browser }, info) => 
 
   await page.getByRole("button", { name: "Candidates", exact: true }).click();
   await page.getByRole("link", { name: new RegExp(name) }).click();
-  await page.getByRole("button", { name: "End Link" }).click();
+  await more(page, name, "End Link");
   await expect(page.locator(".toast")).toContainText("Link ended");
-  await expect(page.getByRole("button", { name: "End Link" })).toHaveCount(0);
+  await page.getByRole("button", { name: `More for ${name}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Make New Link" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "End Link" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await lee.reload();
   await lee.getByRole("button", { name: "Ask for a New Link" }).click();
   await expect(lee.getByText("They will send you a new one")).toBeVisible();
 
-  await page.getByRole("link", { name: /Interviews/ }).click();
+  await page
+    .getByRole("link", { name: /Candidates/ })
+    .first()
+    .click();
   await expect(page.getByText(`${name} asked for a new link`)).toBeVisible();
   await page.screenshot({ path: info.outputPath("h7-requests.png") });
   await noSidewaysScroll(page);
@@ -250,21 +265,25 @@ test("take a copy, delete, and read the change log", async ({ page, browser }, i
   await expect(page.getByRole("link", { name: new RegExp(ada) })).toHaveCount(0);
   await page.getByRole("link", { name: new RegExp(bo) }).click();
   const copying = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download Copy" }).click();
+  await more(page, bo, "Download Copy");
   expect((await copying).suggestedFilename()).toBe(`${bo}.json`);
   await page.screenshot({ path: info.outputPath("p2-candidate.png") });
   await noSidewaysScroll(page);
   await page.getByRole("link", { name: "Changes" }).click();
   await expect(page.getByRole("link", { name: bo }).first()).toBeVisible();
-  await expect(page.getByText("The candidate deleted their own answers").first()).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Deleted a candidate.*The candidate/ }).first(),
+  ).toBeVisible();
   await page.screenshot({ path: info.outputPath("p3-log.png") });
   await noSidewaysScroll(page);
   await page.getByRole("link", { name: bo }).first().click();
-  await page.getByRole("button", { name: "Delete Candidate" }).click();
+  await more(page, bo, "Delete Candidate");
   await page.getByRole("button", { name: "Delete for Good" }).click();
   await expect(page.getByRole("heading", { name: "Candidates" })).toBeVisible();
   await page.getByRole("link", { name: "Changes" }).click();
-  await expect(page.getByText(`${email} deleted a candidate`).first()).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: new RegExp(`Deleted a candidate.*${email}`) }).first(),
+  ).toBeVisible();
   await expect(page.getByText(bo)).toHaveCount(0);
 });
 
@@ -326,23 +345,16 @@ test("finds an interview, and copies it into a new one", async ({ page }, info) 
 test("settings open from the person's name, and are kept", async ({ page }, info) => {
   await employer(page);
   await page.getByRole("button", { name: "Your account" }).click();
-  await page.getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await page.getByRole("link", { name: "Account Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Account Settings" })).toBeVisible();
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({ path: info.outputPath("h8-settings-dark.png") });
-  for (const part of [
-    "Sign-in and security",
-    "Name and logo",
-    "AI",
-    "New interviews",
-    "Candidate data",
-  ]) {
-    await page
-      .getByRole("navigation", { name: "Settings" })
-      .getByRole("link", { name: part, exact: true })
-      .click();
+  await noSidewaysScroll(page);
+  await page.getByRole("link", { name: /^Company/ }).click();
+  for (const part of ["AI", "New Interviews", "Candidate Data", "Name and Logo"]) {
+    await companyPart(page, part);
     await expect(page.getByRole("heading", { name: part, exact: true, level: 1 })).toBeVisible();
     await noSidewaysScroll(page);
   }
@@ -466,9 +478,8 @@ test("a new interview knows at once that an AI was chosen or turned off", async 
   await pretendSettings(page, {}, ["ollama"]);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const settings = async () => {
-    await page.getByRole("button", { name: "Your account" }).click();
-    await page.getByRole("link", { name: "Settings" }).click();
-    await page.getByRole("link", { name: "AI", exact: true }).click();
+    await page.getByRole("link", { name: /^Company/ }).click();
+    await companyPart(page, "AI");
   };
   // No page load in between: that would hide an old answer.
   await settings();
@@ -686,12 +697,12 @@ test("long AI names stay inside a phone", async ({ page, context }, info) => {
 test("changes the password and signs in with the new one", async ({ page }) => {
   const { email, key } = await employer(page);
   await page.goto("/hire/settings/security");
-  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("button", { name: "Change Password" }).click();
   const next = "another long test phrase 7";
   await page.getByLabel("Current password").fill(PASSWORD);
   await page.getByLabel("New password").fill(next);
   await page.getByLabel("6-digit code").fill(codeFor(key, 1));
-  await page.getByRole("button", { name: "Change Password" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Change Password" }).click();
   await expect(page.locator(".toast")).toContainText("Password changed");
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Sign Out" }).click();

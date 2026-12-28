@@ -1,9 +1,9 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  Fragment,
   type AnchorHTMLAttributes,
   type ComponentProps,
   type ReactNode,
@@ -67,7 +67,7 @@ export function Dialog({
   return (
     <dialog ref={box} onClose={onClose} aria-label={title}>
       <div className="stack">
-        <div className="row">
+        <div className="row title">
           <h2 className="sp">{title}</h2>
           <button className="b g i" aria-label="Close" onClick={() => box.current?.close()}>
             <Icon name="close" />
@@ -97,35 +97,123 @@ export const Do = ({ work, ...rest }: ComponentProps<typeof PlainDo>) => (
   <PlainDo {...rest} work={() => work().catch(noticeSignOut)} />
 );
 
-/** Where this page is, above everything on it. */
-export function Page({
-  path,
-  className = "",
-  actions,
+/** What this page is called and what it is for, once. */
+export const Head = ({
+  title,
+  about,
   children,
 }: {
-  path: [name: string, href?: string][];
-  className?: string;
-  /** Stays in sight however far the page is scrolled. */
+  title: string;
+  about?: ReactNode;
+  /** Beside the title. */
+  children?: ReactNode;
+}) => (
+  <div className="head">
+    <div>
+      <h1>{title}</h1>
+      {about && <p>{about}</p>}
+    </div>
+    {children}
+  </div>
+);
+
+export function Page({
+  from,
+  title,
+  about,
+  beside,
+  actions,
+  className = "",
+  children,
+}: {
+  /** The list this page belongs to. Only then there is a bar with the way back. */
+  from?: readonly [name: string, href: string];
+  /** Empty while it is still loading. */
+  title?: string;
+  about?: ReactNode;
+  beside?: ReactNode;
+  /** What to press next. In the bar it stays in sight, and on a phone it always does. */
   actions?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
+  const next = actions && <div className="acts">{actions}</div>;
   return (
     <>
-      <div className="crumbs">
-        <nav aria-label="Where you are">
-          {path.map(([name, href], i) => (
-            <Fragment key={i}>
-              {i > 0 && <s aria-hidden="true">/</s>}
-              {href ? <Link href={href}>{name}</Link> : <b aria-current="page">{name}</b>}
-            </Fragment>
-          ))}
-        </nav>
-        {actions && <div className="acts">{actions}</div>}
+      {from && (
+        <div className="crumbs">
+          <nav aria-label="Where you are">
+            <Link href={from[1]}>{from[0]}</Link>
+            {title && (
+              <>
+                <s aria-hidden="true">/</s>
+                <b aria-current="page">{title}</b>
+              </>
+            )}
+          </nav>
+          {next}
+        </div>
+      )}
+      <div className={`page ${className}`}>
+        {title && (
+          <Head title={title} about={about}>
+            {beside}
+            {!from && next}
+          </Head>
+        )}
+        {children}
       </div>
-      <div className={`page ${className}`}>{children}</div>
     </>
   );
+}
+
+/** A titled part of a page. The title stands outside the box. */
+export const Section = ({
+  title,
+  about,
+  side,
+  className = "",
+  children,
+}: {
+  title: string;
+  /** A quiet line below the box. */
+  about?: ReactNode;
+  /** Buttons beside the title. */
+  side?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <section className={`sec ${className}`}>
+    <div className="top">
+      <h2>{title}</h2>
+      {side}
+    </div>
+    {children}
+    {about && <p className="s">{about}</p>}
+  </section>
+);
+
+/** Says that a list is empty, and what to do about it. */
+export const None = ({
+  title,
+  about,
+  children,
+}: {
+  title: string;
+  about?: ReactNode;
+  children?: ReactNode;
+}) => (
+  <div className="card none">
+    <h2>{title}</h2>
+    {about && <p>{about}</p>}
+    {children}
+  </div>
+);
+
+/** A page that has another address now. */
+export function Moved({ to }: { to: string }) {
+  useLayoutEffect(() => go(to, true), [to]);
+  return null;
 }
 
 /** A few choices side by side, one of them chosen. */
@@ -140,7 +228,8 @@ export function Choices<T extends string | number>({
   options: readonly (readonly [value: T, name: ReactNode, icon?: IconName])[];
   value: T;
   onChange: (value: T) => void;
-  look?: "chips" | "seg" | "view";
+  /** `full` is as wide as a phone. `icons` shows the names only to screen readers. */
+  look?: "chips" | "seg" | "seg full" | "seg icons";
 }) {
   return (
     <div className={look} role="group" aria-label={label}>
@@ -150,12 +239,12 @@ export function Choices<T extends string | number>({
           type="button"
           className={look === "chips" ? "chip" : undefined}
           aria-pressed={key === value}
-          aria-label={look === "view" ? String(name) : undefined}
-          title={look === "view" ? String(name) : undefined}
+          aria-label={look === "seg icons" ? String(name) : undefined}
+          title={look === "seg icons" ? String(name) : undefined}
           onClick={() => onChange(key)}
         >
           {icon && <Icon name={icon} />}
-          {look !== "view" && name}
+          {look !== "seg icons" && name}
         </button>
       ))}
     </div>
@@ -222,7 +311,6 @@ export function Pickr({
           </option>
         ))}
       </select>
-      <Icon name="chevron" />
     </div>
   );
 }
