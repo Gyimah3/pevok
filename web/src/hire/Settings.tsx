@@ -21,7 +21,10 @@ export function Settings({ part, me, onMe }: { part?: string; me: Me; onMe: (me:
   const now: Part = part && part in PARTS ? (part as Part) : "profile";
   const chosen = useLoad<Chosen>("/settings");
   const save: Save = async (changes) => {
-    await api.put<Chosen>("/settings", changes);
+    const saved = await api.put<Chosen>("/settings", changes);
+    // The interview page asks `me` whether there is an AI.
+    const ai = saved.model !== null;
+    if (ai !== me.ai) onMe({ ...me, ai });
     await chosen.load();
   };
   const company = (draw: (now: Chosen) => ReactNode) =>

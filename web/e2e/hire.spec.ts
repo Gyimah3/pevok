@@ -437,6 +437,33 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
   expect(now).toMatchObject({ model: null, backup: null });
 });
 
+test("a new interview knows at once that an AI was chosen or turned off", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, {}, ["ollama"]);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const settings = async () => {
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "AI", exact: true }).click();
+  };
+  // No page load in between: that would hide an old answer.
+  await settings();
+  await button("Choose Main AI").click();
+  await page.getByLabel("Model name").fill("local-model");
+  await button("Save").click();
+  await expect(button("Change Main AI")).toBeVisible();
+  await button("New Interview").first().click();
+  await expect(page.getByLabel("Follow-ups")).toBeVisible();
+  await expect(page.getByText("No AI is set up")).toHaveCount(0);
+
+  await settings();
+  await button("Change Main AI").click();
+  await button("Turn Off").click();
+  await expect(button("Choose Main AI")).toBeVisible();
+  await button("New Interview").first().click();
+  await expect(page.getByText("No AI is set up")).toBeVisible();
+});
+
 test("says what a new AI means for people who already agreed", async ({ page }) => {
   await employer(page);
   await pretendSettings(page, { model: "ollama:small", backup: "openai:spare" }, [
