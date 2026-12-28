@@ -1,5 +1,7 @@
 # Installing and sharing
 
+Never used a terminal? Follow [the step by step guide](start-here.md) instead.
+
 You need [Docker](https://docs.docker.com/get-started/get-docker/). On Windows, run this inside WSL.
 
 ```sh

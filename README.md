@@ -65,7 +65,9 @@ Think of something worth asking? Send it while they answer. Only the AI sees you
 
 ## Install
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) and Git.
+**New to this?** Follow [the step by step guide](docs/start-here.md) for Mac, Windows and Linux. You do not need to know how to code, and you do not need Python.
+
+If you already have [Docker](https://docs.docker.com/get-started/get-docker/) and Git:
 
 ```sh
 git clone https://github.com/Gyimah3/pevok.git
@@ -111,6 +113,7 @@ make e2e      # take real interviews in a real browser
 
 ## Find your way
 
+- [Start here: set up step by step](docs/start-here.md)
 - [How it fits together](docs/architecture.md)
 - [Connecting an AI](docs/ai.md) with `uv run pevok connect` or `./install/connect.sh`
 - [Planning an interview with an AI](docs/question-assistant.md)
