@@ -39,8 +39,9 @@ from pevok.events.changes import note
 from pevok.interviews import dashboard as numbers
 from pevok.interviews import hiring, privacy, templates, watch
 from pevok.interviews.company import Choices, Model, choices, choose, logo, set_logo
-from pevok.interviews.conductor import Plan, Progress
+from pevok.interviews.conductor import Important, Plan, Progress
 from pevok.interviews.findings import Finding, findings, last_unread
+from pevok.interviews.important import chosen
 from pevok.interviews.report import QuestionReport, conversation
 from pevok.interviews.run import Refused, still_reading
 from pevok.providers import catalog
@@ -148,6 +149,8 @@ class TemplateView(BaseModel):
     version: int
     draft: templates.Draft
     missing: list[str]
+    important: list[Important]
+    """What the report will show first: their choice, or what we suggest."""
     used: bool
 
 
@@ -489,6 +492,7 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
             version=row.version,
             draft=draft,
             missing=templates.missing(draft),
+            important=chosen(draft.important, draft.questions),
             used=await templates.is_used(db, row.id),
         )
 

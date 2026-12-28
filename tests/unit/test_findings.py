@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from pevok.interviews.conductor import Plan
+from pevok.interviews.conductor import Important, Plan
 from pevok.interviews.findings import Finding, findings, last_unread
 from tests.integration.helpers import plan
 from tests.unit.test_report import answer, asked, events
@@ -37,11 +37,12 @@ def test_evidence_is_their_own_words_and_where_they_are() -> None:
         point="the cause",
         state="evidence",
         words="index was missing",
-        answer_seq=2,
+        important=True,
+        part=0,
         start=3,
         end=20,
     )
-    assert (check.state, check.words, check.answer_seq) == ("not_enough", "I don't know.", 5)
+    assert (check.state, check.words, check.part) == ("not_enough", "I don't know.", 1)
 
 
 def test_evidence_stays_when_a_later_reading_misses_it() -> None:
@@ -94,3 +95,13 @@ def test_only_the_last_answer_must_be_read_because_a_reading_covers_the_ones_bef
 def test_a_point_nobody_reached_yet_is_not_asked() -> None:
     assert [f.state for f in of()] == ["not_asked"] * 2
     assert [f.state for f in of(asked(1, "q1", "Question 1?"))] == ["not_asked"] * 2
+
+
+def test_only_the_chosen_things_are_important() -> None:
+    picked = made().model_copy(update={"important": [Important(question="q1", point="the check")]})
+    assert [f.important for f in findings(picked, [], set())] == [False, True]
+
+
+def test_an_older_interview_without_a_choice_still_has_a_short_list() -> None:
+    old = plan(*({"looking_for": "one\ntwo"} for _ in range(20)), seconds=3000)
+    assert sum(f.important for f in findings(old, [], set())) == 5

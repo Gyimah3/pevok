@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from pevok.db.tables import Event
 from pevok.interviews.conductor import Plan
 from pevok.interviews.harness import numbered
+from pevok.interviews.important import chosen
 from pevok.interviews.report import conversation
 
 
@@ -20,7 +21,10 @@ class Finding(BaseModel):
     `not_checked`: they answered, but no AI read it."""
     words: str = ""
     """The evidence, or else the answer that comes closest."""
-    answer_seq: int | None = None
+    important: bool = False
+    """Whether it is one of the few things the report shows first."""
+    part: int | None = None
+    """Which part of the question's conversation has these words, counted from 0."""
     start: int = 0
     end: int = 0
 
@@ -48,6 +52,7 @@ def findings(plan: Plan, events: Sequence[Event], reading: Collection[int]) -> l
             reviews[question[e.data["turn"]]["question_id"]].append(e.data)
     unread = {question[t]["question_id"]: t for t in last_unread(plan, events)}
 
+    first = {(i.question, i.point) for i in chosen(plan.important, plan.questions)}
     found = []
     for q, said in zip(plan.questions, conversation(plan, events), strict=True):
         turns = [t for t, shown in question.items() if shown["question_id"] == q.id]
@@ -62,9 +67,13 @@ def findings(plan: Plan, events: Sequence[Event], reading: Collection[int]) -> l
         could_ask_more = len(turns) - 1 < q.max_follow_ups
         for n, point in numbered(q).items():
             finding = Finding(question=q.id, point=point, state="not_asked")
+            finding.important = (q.id, point) in first
             if n in proof:
                 finding.state = "evidence"
-                finding.answer_seq = seq = proof[n]["answer_seq"]
+                seq = proof[n]["answer_seq"]
+                finding.part = next(
+                    (i for i, t in enumerate(turns) if t in answers and answers[t].seq == seq), None
+                )
                 finding.start, finding.end = proof[n]["start"], proof[n]["end"]
                 finding.words = text.get(seq, "")[finding.start : finding.end]
             elif q.id in unread:
@@ -73,8 +82,8 @@ def findings(plan: Plan, events: Sequence[Event], reading: Collection[int]) -> l
                 finding.state = "not_enough"
             elif answered and (n in probe or not could_ask_more):
                 finding.state = "not_enough"
-                closest = answers.get(probe.get(n, 0)) or answers[answered[0]]
-                finding.answer_seq, finding.words = closest.seq, closest.data["text"]
+                closest = probe[n] if probe.get(n) in answers else answered[0]
+                finding.part, finding.words = turns.index(closest), answers[closest].data["text"]
                 finding.end = len(finding.words)
             found.append(finding)
     return found

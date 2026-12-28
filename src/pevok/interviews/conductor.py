@@ -18,6 +18,18 @@ AWAY_AFTER = 10
 """Seconds without a sign of life before a candidate counts as offline."""
 
 
+MOST_IMPORTANT = 5
+
+
+class Important(BaseModel):
+    """One point the employer cares about most, by its question and its exact words."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    question: str = Field(min_length=1, max_length=100)
+    point: str = Field(min_length=1, max_length=2_000)
+
+
 class PlanQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -42,6 +54,8 @@ class Plan(BaseModel):
     seconds: int = Field(ge=30, le=4 * 3600)
     follow_up_seconds: int = Field(default=60, ge=15, le=600)
     questions: list[PlanQuestion] = Field(min_length=1, max_length=50)
+    important: list[Important] = Field(default=[], max_length=MOST_IMPORTANT)
+    """What the report shows first. Empty for everyone invited before this existed."""
     watch: bool = False
     """Whether a person may watch. The candidate is told before they agree. Off for everyone
     invited before this existed, because nobody told them."""

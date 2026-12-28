@@ -77,7 +77,8 @@ area: a short skill name.
 why: one sentence linking the skill to a specific job task.
 question: one short open question about a real action or practical decision, in the requested tone.
 evidence: a list of 2 to 4 separate things a good answer to this question shows. Each is a few
-words naming one thing the person can tell us: what they noticed, chose, did or checked. Never join
+words naming one thing the person can tell us: what they noticed, chose, did or checked. Put the
+most important one first. Never join
 two things, and never name personality, eloquence or the right answer. Say the thing itself, never
 "it". Take them from this question, so that one good answer can cover them all. For example, for
 "The lamp over a shop door goes out. What would you do?":

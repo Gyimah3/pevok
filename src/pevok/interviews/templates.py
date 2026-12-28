@@ -12,8 +12,9 @@ from pevok.core.text import Storable
 from pevok.db.query import Query
 from pevok.db.tables import Change, Interview, Template
 from pevok.events.changes import note
-from pevok.interviews.conductor import Plan, PlanQuestion
+from pevok.interviews.conductor import MOST_IMPORTANT, Important, Plan, PlanQuestion
 from pevok.interviews.evidence import points
+from pevok.interviews.important import chosen
 from pevok.interviews.planning import Preparation, opening_seconds, require_brief, review
 from pevok.interviews.run import Refused
 
@@ -65,6 +66,8 @@ class Draft(BaseModel):
     """Whether colleagues may watch while it goes on."""
     preparation: Preparation | None = None
     questions: list[DraftQuestion] = Field(default=[], max_length=50)
+    important: list[Important] | None = Field(default=None, max_length=MOST_IMPORTANT)
+    """What the report shows first. None until someone changes what we suggest."""
 
     @model_validator(mode="after")
     def _ids_differ(self) -> Self:
@@ -118,6 +121,7 @@ def plan_of(draft: Draft) -> Plan:
         company=draft.company.strip(),
         seconds=draft.minutes * 60,
         watch=draft.watch,
+        important=chosen(draft.important, draft.questions),
         questions=[
             PlanQuestion(**q.model_dump(), max_follow_ups=draft.follow_ups) for q in draft.questions
         ],
