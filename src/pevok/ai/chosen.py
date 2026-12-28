@@ -41,8 +41,9 @@ CHECK_SECONDS = 600
 EXAMPLE = Focus(
     id="example",
     text="Tell me about a bug that was hard to find.",
-    looking_for="Explains how they found the cause, step by step",
+    looking_for="how they found the cause",
     seconds=120,
+    points=((1, "how they found the cause"),),
 )
 EXAMPLE_ANSWER = [Exchange(EXAMPLE.text, "The app was slow. I looked around and fixed it.")]
 """Made up. The Test button never uses a real candidate's words."""

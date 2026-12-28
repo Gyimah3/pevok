@@ -1,0 +1,368 @@
+[
+  {
+    "set": "tuned",
+    "role": "engineer",
+    "asked": "Tell me about fixing a slow system.",
+    "looking_for": [
+      "the cause",
+      "what they did themselves",
+      "how they checked the change worked"
+    ],
+    "answers": {
+      "complete": {
+        "said": "I traced a slow orders page to a query per row, replaced it with one join and verified p95 fell from nine seconds to 400 ms over a week.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "Um, I traced a slow orders page to a query per row. I, um, replaced it with one join and verified p95 fell from nine seconds to 400 ms over a week.",
+        "missing": []
+      },
+      "plain": {
+        "said": "Orders page slow. I saw query each row. I change to one join. I check p95 one week, nine seconds before, 400 ms after.",
+        "missing": []
+      },
+      "vague": {
+        "said": "I restarted the server.",
+        "missing": [
+          1,
+          3
+        ]
+      },
+      "polished": {
+        "said": "My strategic optimization program transformed performance, delivering an impressive 80% reduction in latency.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "The database had no index on the customer column, so I added one.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "tuned",
+    "role": "support",
+    "asked": "Tell me about a possible duplicate charge.",
+    "looking_for": [
+      "how they compared the charges",
+      "what they found",
+      "what they told the customer to do next"
+    ],
+    "answers": {
+      "complete": {
+        "said": "I compared the two charges, saw one was pending and told the customer when to check again.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "Um ... I compared both charges. One was pending. I, uh, told the customer when to check again.",
+        "missing": []
+      },
+      "plain": {
+        "said": "I compare two charges. One pending. I tell customer when check again.",
+        "missing": []
+      },
+      "vague": {
+        "said": "I told them I would look into it.",
+        "missing": [
+          1,
+          2
+        ]
+      },
+      "polished": {
+        "said": "I used my award-winning communication skills to deliver excellent service.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "I put the two charges side by side and one was only pending.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "checked",
+    "role": "nurse",
+    "asked": "Tell me about a time a patient's condition changed.",
+    "looking_for": [
+      "what they noticed",
+      "what they did about it",
+      "how they knew it helped"
+    ],
+    "answers": {
+      "complete": {
+        "said": "His breathing got fast and his oxygen was 86. I sat him up, started oxygen and called the doctor. Ten minutes later it was 95.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "So, um, his breathing got fast and, uh, his oxygen was 86. I sat him up, started oxygen and, um, called the doctor. Ten minutes later it was, it was 95.",
+        "missing": []
+      },
+      "plain": {
+        "said": "He breathe fast, oxygen 86. I sit him up, give oxygen, call doctor. After ten minutes is 95.",
+        "missing": []
+      },
+      "vague": {
+        "said": "I dealt with it and he was fine.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "polished": {
+        "said": "I am passionate about patient-centred care and always deliver outstanding outcomes under pressure.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "Her blood pressure dropped to 80 over 50, so I laid her flat and called the doctor.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "checked",
+    "role": "shop",
+    "asked": "Tell me about a time stock went missing.",
+    "looking_for": [
+      "how they found out",
+      "what caused it",
+      "what they changed so it stops"
+    ],
+    "answers": {
+      "complete": {
+        "said": "My Friday count was 12 boxes short. Deliveries were being signed for without counting. Now two people count each delivery before signing.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "Um, my Friday count was, uh, 12 boxes short. Deliveries were, like, being signed for without counting. So now, um, two people count each delivery before signing.",
+        "missing": []
+      },
+      "plain": {
+        "said": "I count on Friday, 12 box short. People sign delivery but not count. Now two person count before sign.",
+        "missing": []
+      },
+      "vague": {
+        "said": "We had some problems but sorted it out as a team.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "polished": {
+        "said": "I drove a best-in-class loss prevention transformation that cut shrinkage by 60%.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "The count was 12 short because deliveries were signed for without counting.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "checked",
+    "role": "ai-coder",
+    "asked": "Tell me about something you built with an AI coding tool.",
+    "looking_for": [
+      "what they decided themselves",
+      "how they checked the AI's code",
+      "a problem they found and fixed"
+    ],
+    "answers": {
+      "complete": {
+        "said": "I chose to keep payments out of the AI's hands and wrote the limits myself. I read every change and ran tests. A test showed it rounded refunds down, so I switched to whole cents.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "Um, I chose to keep payments out of the AI's hands and, uh, wrote the limits myself. I read every change and, um, ran tests. A test showed it rounded refunds down, so, so I switched to whole cents.",
+        "missing": []
+      },
+      "plain": {
+        "said": "I decide AI not touch payment, I write limit myself. I read all change, I run test. Test show refund round down, I change to whole cent.",
+        "missing": []
+      },
+      "vague": {
+        "said": "I used AI and it built the whole app really fast.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "polished": {
+        "said": "Leveraging cutting-edge AI, I shipped a revolutionary product ten times faster than my peers.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "I picked the database design myself, and I read each change and ran the tests before merging.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "unseen",
+    "role": "teacher",
+    "asked": "Tell me about a pupil who was falling behind.",
+    "looking_for": [
+      "how they noticed",
+      "what they tried",
+      "what happened after"
+    ],
+    "answers": {
+      "complete": {
+        "said": "Her homework stopped and she guessed at fractions. I gave her ten minutes with paper strips each morning. In March she got 14 of 20, up from 6.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "Er, her homework stopped and she, she guessed at fractions. So I, um, gave her ten minutes with paper strips each morning. In March she got, uh, 14 of 20, up from 6.",
+        "missing": []
+      },
+      "plain": {
+        "said": "She stop homework, she guess fraction. Every morning I give ten minute with paper strip. March she get 14 of 20, before 6.",
+        "missing": []
+      },
+      "vague": {
+        "said": "I gave her extra support and she improved.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "polished": {
+        "said": "I am a dedicated educator who unlocks the full potential of every single learner.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "I saw she guessed at fractions, so I used paper strips with her each morning.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "unseen",
+    "role": "sales",
+    "asked": "Tell me about a customer you nearly lost.",
+    "looking_for": [
+      "why the customer was unhappy",
+      "what they did",
+      "how it ended"
+    ],
+    "answers": {
+      "complete": {
+        "said": "Two orders came late and nobody called him. I rang him, moved his orders to a nearer depot and he signed for another year.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "So, um, two orders came late and, like, nobody called him. I, I rang him, moved his orders to, uh, a nearer depot and he signed for another year.",
+        "missing": []
+      },
+      "plain": {
+        "said": "Two order late, nobody call him. I ring him, I move order to near depot. He sign one more year.",
+        "missing": []
+      },
+      "vague": {
+        "said": "The customer was angry but I handled it professionally.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "polished": {
+        "said": "I leverage deep relationships to consistently exceed retention targets by 40%.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "Two of his orders came late, so I rang him and moved his orders to a nearer depot.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  },
+  {
+    "set": "unseen",
+    "role": "spanish",
+    "asked": "Cuéntame de una vez que arreglaste un error difícil.",
+    "looking_for": [
+      "how they found the cause",
+      "what they changed",
+      "how they checked it"
+    ],
+    "answers": {
+      "complete": {
+        "said": "Los totales salían mal en algunas tiendas. Probé con la mitad de las tiendas hasta encontrar una con dos zonas horarias. Borré la zona repetida y comparé los totales con la caja durante tres días.",
+        "missing": []
+      },
+      "hesitant": {
+        "said": "Este, los totales salían mal en algunas tiendas. Eh, probé con la mitad de las tiendas hasta, hasta encontrar una con dos zonas horarias. Borré la zona repetida y, bueno, comparé los totales con la caja durante tres días.",
+        "missing": []
+      },
+      "plain": {
+        "said": "Total mal en unas tiendas. Pruebo mitad de tiendas, encuentro una con dos zonas horarias. Borro zona repetida. Comparo total con caja tres días.",
+        "missing": []
+      },
+      "vague": {
+        "said": "Fue complicado pero al final lo arreglé.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "polished": {
+        "said": "Soy un experto apasionado que siempre entrega soluciones innovadoras de primer nivel.",
+        "missing": [
+          1,
+          2,
+          3
+        ]
+      },
+      "partial": {
+        "said": "Encontré que una tienda tenía dos zonas horarias y borré la repetida.",
+        "missing": [
+          3
+        ]
+      }
+    }
+  }
+]

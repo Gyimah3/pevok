@@ -345,7 +345,7 @@ async def test_notebook_replays_sources_and_limits_provider_context(sessions):
 
 
 @pytest.mark.parametrize("seconds", [120, 600])
-async def test_evidence_hint_is_private_and_consistent_across_time_budgets(sessions, seconds):
+async def test_the_lead_sees_the_same_however_much_time_is_left(sessions, seconds):
     from pevok.interviews.follow_up import build_messages
     from pevok.interviews.harness import Hint, notebook
 
@@ -361,10 +361,10 @@ async def test_evidence_hint_is_private_and_consistent_across_time_budgets(sessi
 
     reader = Reader()
     assert await work(sessions, reader)
-    assert reader.payload["private_hints"] == [
-        "Judge the evidence only. Ignore grammar and hesitation. If the requested "
-        "evidence is clear, move on. Otherwise ask briefly for one missing detail."
-    ]
+    assert reader.payload == {
+        "points": [{"n": 1, "need": "secret aim 1"}],
+        "so_far": [{"asked": "Question 1?", "said": "My answer"}],
+    }
     async with sessions() as db:
         row = await db.get_one(Interview, uid)
         book = await notebook(
@@ -373,23 +373,24 @@ async def test_evidence_hint_is_private_and_consistent_across_time_budgets(sessi
         assert book.hooks[-1] == "finished"
         assert not book.accept([Hint(uid, 1, "listener", "ownership")])
         assert book.areas[0].looking_for == "secret aim 1"
-        assert not any("private_hints" in e.data for e in await read_after(db, uid, 0, "candidate"))
 
 
-async def test_lead_is_checked_before_display_and_cannot_probe_the_same_gap_twice(sessions):
-    from pevok.interviews.follow_up import LeadDecision
+async def test_the_lead_asks_once_for_each_point_and_keeps_its_reasons_private(sessions):
+    from pevok.interviews.follow_up import Covered, LeadDecision
 
     uid, _ = await begun(
-        sessions, plan({"looking_for": "Personal action and verification"}, {}, follow_ups=2)
+        sessions, plan({"looking_for": "what they did\nhow they checked"}, {}, follow_ups=2)
     )
     seq = await send(sessions, uid, 1, "I changed the query.")
-    first = LeadDecision(
-        evidence="changed the query", missing="verification", question="How did you check it?"
+    reply = LeadDecision(
+        points=[
+            Covered(n=1, words="changed the query", ask="What did you do?"),
+            Covered(n=2, words="", ask="How did you check it?"),
+        ]
     )
-    assert await work(sessions, Always(first))
-    await send(sessions, uid, 2, "I ran a check.")
-    other = first.model_copy(update={"question": "What test did you run?"})
-    assert await work(sessions, Always(other))
+    assert await work(sessions, Always(reply))
+    await send(sessions, uid, 2, "I just did.")
+    assert await work(sessions, Always(reply))
     async with sessions() as db:
         public = await read_after(db, uid, 0, "candidate")
         private = await read_after(db, uid, 0, "employer")
@@ -399,44 +400,38 @@ async def test_lead_is_checked_before_display_and_cannot_probe_the_same_gap_twic
         "Question 2?",
     ]
     assert not any(e.kind == "lead_review" for e in public)
-    notes = [e.data for e in private if e.kind == "lead_review"]
-    assert notes == [
-        {"turn": 1, "answer_seq": seq, "start": 2, "end": 19, "gap_start": 20, "gap_end": 32}
-    ]
-    assert [e.data["reason"] for e in private if e.kind == "follow_up_blocked"] == [
-        "already_probed"
+    covered = [{"point": 1, "answer_seq": seq, "start": 2, "end": 19}]
+    assert [e.data for e in private if e.kind == "lead_review"] == [
+        {"turn": 1, "asked": 2, "covered": covered},
+        {"turn": 2, "asked": None, "covered": covered},
     ]
 
 
-@pytest.mark.parametrize(
-    ("change", "reason"),
-    [
-        ({"missing": ""}, "no_gap"),
-        ({"missing": "English fluency"}, "outside_plan"),
-        ({"evidence": "invented quote"}, "unsupported"),
-        ({"question": "Why did you stutter?"}, "delivery"),
-        ({"question": "How did you test? What did you change?"}, "multiple"),
-        ({"question": "Wouldn't you agree that the test was required?"}, "leading"),
-        ({"question": "What is your religion?"}, "private"),
-    ],
-)
-async def test_lead_veto_does_not_retry_or_store_rejected_text(sessions, change, reason):
-    from pevok.interviews.follow_up import LeadDecision
+async def test_no_ai_is_asked_when_every_point_had_its_chance(sessions):
+    from pevok.interviews.follow_up import Covered, LeadDecision
 
-    uid, _ = await begun(
-        sessions, plan({"looking_for": "Personal action and verification"}, {}, follow_ups=1)
-    )
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=2))
+    await send(sessions, uid, 1, "It works.")
+    ai = Always(LeadDecision(points=[Covered(n=1, words="", ask="How did you check it?")]))
+    assert await work(sessions, ai)
+    await send(sessions, uid, 2, "It just does.")
+    assert await work(sessions, ai)
+    assert len(ai.seen) == 1
+    assert (await events(sessions, uid))[-1] == ("question", "q2")
+
+
+async def test_a_refused_question_is_not_retried_or_stored(sessions):
+    from pevok.interviews.follow_up import Covered, LeadDecision
+
+    uid, _ = await begun(sessions, plan({"looking_for": "the check"}, {}, follow_ups=1))
     await send(sessions, uid, 1, "I changed the query.")
-    decision = LeadDecision.model_validate(
-        dict(evidence="changed", missing="verification", question="How did you check it?") | change
-    )
-    ai = Always(decision)
+    ai = Always(LeadDecision(points=[Covered(n=1, words="", ask="Why did you stutter?")]))
     assert await work(sessions, ai)
     assert len(ai.seen) == 1
     async with sessions() as db:
-        events = await read_after(db, uid, 0, "employer")
-    assert events[-1].data["question_id"] == "q2"
-    assert events[-2].kind == "follow_up_blocked" and events[-2].data == {
-        "turn": 1,
-        "reason": reason,
-    }
+        saved = await read_after(db, uid, 0, "employer")
+    assert saved[-1].data["question_id"] == "q2"
+    assert [e.data for e in saved if e.kind == "follow_up_blocked"] == [
+        {"turn": 1, "reason": "delivery"}
+    ]
+    assert not any("stutter" in json.dumps(e.data) for e in saved)

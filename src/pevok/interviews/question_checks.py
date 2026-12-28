@@ -52,61 +52,6 @@ DISCLOSURE = re.compile(
     r"employer criteria|scoring criteria)\b",
     re.I,
 )
-CHECKED = re.compile(
-    r"\b(?:check(?:ed|ing)?|measur(?:e|ed|ing)|verified|"
-    r"monitor(?:ed|ing)?|track(?:ed|ing)?|p\d{2,3})\b",
-    re.I,
-)
-VALUE = r"\b\d{1,12}(?:[.,]\d{1,8})?\s{0,3}(?:%|(?:ms|s|secs?|seconds?|minutes?|hours?|days?)\b)"
-DELTA = re.compile(VALUE + r"\s+(?:to|down to|up to)\s+" + VALUE, re.I)
-VERIFY = re.compile(
-    r"\b(?:verif(?:y|ied|ication)|check(?:ed|ing)?|"
-    r"measur(?:e|ed|ement))\b",
-    re.I,
-)
-
-
-def repeated_check(gap: str, question: str, answers: list[str]) -> bool:
-    """Avoid a generic request to verify an already measured change.
-
-    A comparison is never a score or a judgement about the truth of the claim.
-    """
-    return bool(
-        VERIFY.search(gap)
-        and VERIFY.search(question)
-        and any(CHECKED.search(answer) and DELTA.search(answer) for answer in answers)
-    )
-
-
-def criterion(text: str, gap: str) -> int:
-    """Return an offset only for whole words in a space-delimited criterion."""
-    if not gap or len(gap) > 200 or not any(c.isalnum() for c in gap):
-        return -1
-    if gap.casefold() in {
-        "the",
-        "an",
-        "a",
-        "to",
-        "is",
-        "of",
-        "it",
-        "in",
-        "and",
-        "or",
-        "how",
-        "was",
-        "for",
-    }:
-        return -1
-    index = text.find(gap)
-    if index < 0:
-        return -1
-    end = index + len(gap)
-    if gap.isascii() and (
-        (index and text[index - 1].isalnum()) or (end < len(text) and text[end].isalnum())
-    ):
-        return -1
-    return index
 
 
 def unfair(words: str) -> str | None:

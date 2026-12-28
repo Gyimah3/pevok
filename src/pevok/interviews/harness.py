@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict
@@ -13,8 +13,9 @@ from pevok.core.text import visible
 from pevok.db.query import Query
 from pevok.db.tables import Event
 from pevok.interviews.conductor import Plan, PlanQuestion, Progress
+from pevok.interviews.evidence import locate, points
 from pevok.interviews.follow_up import MAX_LENGTH, Exchange, Focus, LeadDecision
-from pevok.interviews.question_checks import criterion, normalized, private, repeated_check, unfair
+from pevok.interviews.question_checks import normalized, private, unfair
 
 
 @checked(frozen=True)
@@ -43,8 +44,6 @@ class ApprovedArea(PlanQuestion):
 
 
 CUES = {
-    "evidence": "Judge the evidence only. Ignore grammar and hesitation. If the requested "
-    "evidence is clear, move on. Otherwise ask briefly for one missing detail.",
     "check_claim": "If needed, ask how they checked the result.",
     "ownership": "If unclear, ask which step they took themselves.",
     "tradeoff": "If relevant, ask why they chose this approach.",
@@ -55,7 +54,8 @@ CUES = {
 class Review:
     words: str | None = field(default=None, repr=False)
     blocked: str | None = None
-    source: dict[str, int] | None = None
+    record: dict[str, Any] | None = None
+    """Which points have proof and where, and which one we ask about. Private. Never a score."""
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,14 @@ class Notebook:
     hints: tuple[Hint, ...]
     areas: tuple[ApprovedArea, ...] = field(repr=False)
     thinking: bool
-    probed: tuple[tuple[int, int], ...]
+    probed: frozenset[int]
+    """Points we already asked about. Each one gets one chance."""
+
+    def points(self) -> dict[int, str]:
+        """What the employer wants a follow-up about comes first, then what a good answer shows."""
+        current = next(q for q in self.areas if q.id == self.question_id)
+        both = f"{current.follow_up_about}\n{current.looking_for}"
+        return dict(enumerate(points(both), 1))
 
     def before_model(self, notes: Sequence[Hint] = ()) -> Focus:
         """Keep the approved probe in ask_about. Expose no IDs or other areas."""
@@ -78,7 +85,7 @@ class Notebook:
         return Focus(
             **current.model_dump(),
             private_hints=cues,
-            already_probed=tuple(current.looking_for[a:b] for a, b in self.probed),
+            points=tuple((n, p) for n, p in self.points().items() if n not in self.probed),
         )
 
     def exchange(self) -> list[Exchange]:
@@ -113,47 +120,40 @@ class Notebook:
         return tuple(chosen)
 
     def review(self, reply: LeadDecision | str | None) -> Review:
-        """Only approved criteria and literal source offsets enter the private record."""
+        """The lead only points at words. We check them, and we decide."""
         if reply is None:
             return Review()
         if isinstance(reply, str):
             # Compatibility for scripted interviewers. Provider replies use LeadDecision.
             reason = self.before_question(reply)
             return Review(blocked=reason) if reason else Review(words=reply)
-        words = " ".join(visible(reply.question).split())
-        if not words:
-            return Review()
-        if reason := self.before_question(words):
-            return Review(blocked=reason)
-        gap = reply.missing.strip()
-        if not visible(gap).strip():
-            return Review(blocked="no_gap")
-        criteria = next(q.looking_for for q in self.areas if q.id == self.question_id)
-        start = criterion(criteria, gap)
-        end = start + len(gap)
-        if start < 0:
-            return Review(blocked="outside_plan")
-        if any(start < b and a < end for a, b in self.probed):
-            return Review(blocked="already_probed")
-        if repeated_check(gap, words, [pair.said for pair in self.exchange()]):
-            return Review(blocked="measurement_present")
-        source = {"turn": self.turn, "gap_start": start, "gap_end": end}
-        quote = reply.evidence.strip()
-        if quote:
-            for turn in reversed(self.turns):
-                if (
-                    turn.question_id == self.question_id
-                    and turn.answer_seq is not None
-                    and turn.said
-                    and quote in turn.said
-                    and visible(quote).strip()
-                ):
-                    offset = turn.said.index(quote)
-                    source.update(answer_seq=turn.answer_seq, start=offset, end=offset + len(quote))
-                    break
-            else:
-                return Review(blocked="unsupported")
-        return Review(words=words, source=source)
+        found = {p.n: p for p in reversed(reply.points)}  # The first entry for a point counts.
+        covered, open_points = [], []
+        for n in self.points():
+            if proof := self._proof(found[n].words) if n in found else None:
+                covered.append({"point": n, **proof})
+            elif n not in self.probed:
+                open_points.append(n)
+        record = {"turn": self.turn, "asked": None, "covered": covered}
+        if not open_points:
+            return Review(record=record)
+        for n in open_points:
+            words = " ".join(visible(found[n].ask).split()) if n in found else ""
+            if not words:
+                continue
+            if reason := self.before_question(words):
+                return Review(blocked=reason, record=record)
+            return Review(words=words, record={**record, "asked": n})
+        return Review(blocked="no_question", record=record)
+
+    def _proof(self, quote: str) -> dict[str, int] | None:
+        """Where the candidate said this in the current area. The latest answer counts first."""
+        for turn in reversed(self.turns):
+            if turn.question_id != self.question_id or turn.answer_seq is None or not turn.said:
+                continue
+            if span := locate(quote, turn.said):
+                return {"answer_seq": turn.answer_seq, "start": span[0], "end": span[1]}
+        return None
 
     def before_question(self, words: str) -> str | None:
         """Return a safe reason code. The conductor owns the fallback."""
@@ -175,7 +175,7 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
     """Project a consistent prefix of the interview's ordered record."""
     asked: dict[int, Turn] = {}
     hooks = []
-    probed = []
+    probed: set[int] = set()
     current = plan.questions[progress.question] if progress.question >= 0 else None
     for event in events:
         if event.interview_id != uid:
@@ -202,7 +202,7 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
                 hooks.append("answer_saved")
         elif event.kind == "lead_review":
             if current and turn in asked and asked[turn].question_id == current.id:
-                probed.append((data["gap_start"], data["gap_end"]))
+                probed.add(data["asked"])
         elif event.kind in ("finished", "time_up", "passed", "skipped", "not_asked"):
             hooks.append(event.kind)
     left = max(0.0, plan.seconds - progress.used)
@@ -221,7 +221,7 @@ def replay(uid: UUID, plan: Plan, progress: Progress, events: Sequence[Event]) -
         tuple(hints),
         tuple(ApprovedArea(**q.model_dump()) for q in plan.questions),
         progress.status == "thinking",
-        tuple(probed),
+        frozenset(probed - {None}),
     )
 
 

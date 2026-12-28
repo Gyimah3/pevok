@@ -329,13 +329,13 @@ async def test_one_lead_reply_is_data_only(provider: str, company: Server, extra
     from pevok.ai.chosen import open_lead
     from pevok.interviews.follow_up import Focus, LeadDecision
 
-    result = dict(evidence="fixed", missing="proof", question="How did you check?")
+    result: dict[str, Any] = {"points": [{"n": 1, "words": "fixed", "ask": "How did you check?"}]}
     if extra:
         result["verdict"] = "reject"
     structured_reply(company, provider, "LeadDecision", result)
     ai = open_lead(f"{provider}:some-model", OwnAI(company.url))
     meter = Meter()
-    focus = Focus(**QUESTION.model_dump())
+    focus = Focus(**QUESTION.model_dump(), points=((1, "proof"),))
     call = ai.decide(focus, [Exchange("Tell me.", WORDS)], [meter])
     if extra:
         with pytest.raises(ValueError):

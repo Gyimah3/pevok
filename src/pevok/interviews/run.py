@@ -156,7 +156,8 @@ def handlers(
         if follow_ups is not None:
             try:
                 question = book.before_model()
-                reply = await follow_ups.suggest(question, book.exchange(), agreed)
+                if question.points:
+                    reply = await follow_ups.suggest(question, book.exchange(), agreed)
             except Exception as error:
                 # The candidate must never be stuck because of the AI, so go on without it.
                 log.warning("No follow-up for %s: %s", interview_id, type(error).__name__)
@@ -169,8 +170,8 @@ def handlers(
             if progress.status != "thinking" or progress.turn != turn:
                 return
             review = book.review(reply)
-            if review.source:
-                await append(db, interview_id, "lead_review", dict(review.source), "employer")
+            if review.record:
+                await append(db, interview_id, "lead_review", review.record, "employer")
             if reason := review.blocked:
                 await append(
                     db,

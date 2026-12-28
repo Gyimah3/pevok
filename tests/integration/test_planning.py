@@ -41,7 +41,7 @@ async def test_only_an_employer_can_plan_and_only_approved_questions_reach_invit
         if len(bodies) == 3:
             return reply_from(
                 "own",
-                json.dumps({"evidence": "", "missing": "the cause", "question": "How?"}),
+                json.dumps({"points": [{"n": 1, "words": "", "ask": "How?"}]}),
                 (100, 20),
             )
         if len(bodies) > 1:
