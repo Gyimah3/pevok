@@ -37,7 +37,7 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 
 1. `realtime` receives it and `interviews/run.py` saves it. The clock stops.
 2. `interviews/conductor.py` checks whether there is time for a follow-up.
-3. If there is, a saved job asks the AI for its words: the main one, then the backup. Pevok asks twice at most. If both tries fail, the interview goes on without one. See [connecting an AI](ai.md).
+3. If there is, a saved job asks the AI for its words: the main one, then the backup. Pevok asks twice at most, and the libraries never ask again by themselves. If both tries fail, the interview goes on without one. See [connecting an AI](ai.md).
 4. The conductor picks the next question, or ends the interview.
 
 ## The pages
@@ -69,7 +69,7 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 11. An invited candidate keeps the questions they were given. Later edits reach new invitations only.
 12. Deleting a candidate removes every answer. The change log stays, so it never holds a candidate's name, email or words.
 13. A candidate's copy exists only after they finish, because it shows every question.
-14. Answers go only to the AI companies the candidate agreed to, the backup included. A company the employer picks later gets nothing from that candidate. If none of the agreed ones is chosen any more, there are no follow-up questions.
+14. Answers go only to the AI companies the candidate agreed to, the backup included. A company the employer picks later gets nothing from that candidate, and neither does an address that a redirect or a setting of a library points to. If none of the agreed ones is chosen any more, there are no follow-up questions.
 15. Practice is kept in its own tables. No employer page or request can reach it.
 
 ## Not built yet
