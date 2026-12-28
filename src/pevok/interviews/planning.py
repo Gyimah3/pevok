@@ -10,6 +10,7 @@ from pevok.interviews.question_checks import normalized, private
 from pevok.interviews.run import Refused
 
 Short = Annotated[Storable, Field(max_length=200)]
+MOST_AREAS = 6
 Detail = Annotated[Storable, Field(max_length=1000)]
 
 
@@ -40,7 +41,7 @@ class Preparation(BaseModel):
     priorities: Detail = ""
     seniority: Literal["junior", "intermediate", "senior"] = "intermediate"
     tone: Literal["friendly", "direct", "formal"] = "friendly"
-    areas: list[Area] = Field(default_factory=list, max_length=6)
+    areas: list[Area] = Field(default_factory=list, max_length=MOST_AREAS)
 
 
 def require_brief(title: str, brief: Preparation | None) -> Preparation:

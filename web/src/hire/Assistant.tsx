@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { AddQuestion } from "./AddQuestion";
+import { each } from "./planTime";
 import { Rewrite } from "./Rewrite";
 import { Button, say, Spinner } from "../feedback";
+import { Icon, plural } from "../parts";
 import {
   api,
   useLoad,
@@ -40,6 +43,7 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
   const [rewrite, refine] = useState<number | null>(null);
   const [editing, edit] = useState<number | null>(null);
   const [preview, view] = useState<number | null>(null);
+  const [adding, grow] = useState(false);
   const [reset, confirmReset] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -53,10 +57,21 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
   const { areas } = brief;
   const auto = brief.mode === "run";
   const reviewing = areas.length > 0;
-  const minutes = Math.min(
-    60,
-    Math.floor((draft.minutes / (areas.length || 3) - draft.follow_ups) * 2) / 2,
-  );
+  const minutes = each(draft.minutes, areas.length || 3, draft.follow_ups);
+  /** One request to the AI about a question. It changes nothing until the employer accepts it. */
+  const propose = async (ask: { rewrite?: number; add?: boolean; guidance: string }) => {
+    if (!(await saver.flush())) throw Error();
+    return api
+      .post<{ areas: Area[] }>("/templates/" + id + "/plan", {
+        version: saver.revision(),
+        model,
+        ...ask,
+      })
+      .catch((error) => {
+        void settings.load();
+        throw error;
+      });
+  };
   const action = async (kind: "plan" | "approve") => {
     if (busy) return;
     setPlanning(true);
@@ -97,9 +112,28 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
     </p>
   );
   const generate = (
-    <Button className="b p" disabled={!model || busy} onClick={() => void action("plan")}>
+    <Button
+      className={reviewing ? "b" : "b p"}
+      disabled={!model || busy}
+      onClick={() => void action("plan")}
+    >
       {reviewing ? "Rewrite All" : auto ? "Build Plan" : "Draft Questions"}
     </Button>
+  );
+  const length = (
+    <select
+      aria-label="Length"
+      value={draft.minutes}
+      onChange={(e) => change({ minutes: Number(e.target.value) })}
+    >
+      {[...new Set([10, 15, 20, 30, 45, 60, 90, draft.minutes])]
+        .sort((a, b) => a - b)
+        .map((n) => (
+          <option value={n} key={n}>
+            {n} minutes
+          </option>
+        ))}
+    </select>
   );
   const question = preview === null ? null : areas[preview];
   return (
@@ -198,18 +232,7 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
                 </label>
                 <label className="f">
                   Length
-                  <select
-                    value={draft.minutes}
-                    onChange={(e) => change({ minutes: Number(e.target.value) })}
-                  >
-                    {[...new Set([10, 15, 20, 30, 45, 60, 90, draft.minutes])]
-                      .sort((a, b) => a - b)
-                      .map((n) => (
-                        <option value={n} key={n}>
-                          {n} minutes
-                        </option>
-                      ))}
-                  </select>
+                  {length}
                 </label>
                 <label className="f">
                   Follow-ups
@@ -237,12 +260,15 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
                 </button>
               }
             >
-              <p className="s">
-                {draft.minutes} minutes · {areas.length} areas ·{" "}
-                {draft.follow_ups
-                  ? "Up to " + draft.follow_ups + " follow-ups each"
-                  : "No follow-ups"}
-              </p>
+              <div className="row">
+                <div className="f plan-length">{length}</div>
+                <span className="s">
+                  {plural(areas.length, "question")} ·{" "}
+                  {draft.follow_ups
+                    ? "Up to " + plural(draft.follow_ups, "follow-up") + " each"
+                    : "No follow-ups"}
+                </span>
+              </div>
             </Section>
             {areas.map((a, i) => (
               <section key={i} className="card pad stack" aria-label={"Area " + (i + 1)}>
@@ -322,7 +348,9 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
                       Remove
                     </button>
                   )}
-                  <span className="s last">{minutes} min to answer</span>
+                  <span className="s last">
+                    {minutes >= 0.5 ? minutes + " min to answer" : "Not enough time"}
+                  </span>
                 </div>
               </section>
             ))}
@@ -331,6 +359,11 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
                 Change Details
               </button>
               {generate}
+              {areas.length < 6 && (
+                <button className="b last" disabled={!model} onClick={() => grow(true)}>
+                  <Icon name="plus" /> Add Question
+                </button>
+              )}
             </div>
           </>
         )}
@@ -357,7 +390,9 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
           )}
           {reviewing && (
             <details>
-              <summary>Compare with the job brief</summary>
+              <summary>
+                Compare with the job brief <Icon name="chevron" />
+              </summary>
               <p>{brief.description}</p>
               <h3>What matters most</h3>
               <p>{brief.priorities}</p>
@@ -393,27 +428,27 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
           )}
         </section>
       </aside>
+      {adding && (
+        <AddQuestion
+          draft={draft}
+          count={areas.length}
+          model={model}
+          close={() => grow(false)}
+          suggest={async (about) => (await propose({ add: true, guidance: about })).areas[0]!}
+          add={(area, minutes) => {
+            change({ minutes, preparation: { ...brief, areas: [...areas, area] } });
+            grow(false);
+            say("Question added");
+          }}
+        />
+      )}
       {rewrite !== null && areas[rewrite] && (
         <Rewrite
           area={areas[rewrite]}
           index={rewrite}
           model={model}
           close={() => refine(null)}
-          suggest={async (guidance) => {
-            if (!(await saver.flush())) throw Error();
-            const result = await api
-              .post<{ areas: Area[] }>("/templates/" + id + "/plan", {
-                version: saver.revision(),
-                model,
-                rewrite,
-                guidance,
-              })
-              .catch((error) => {
-                void settings.load();
-                throw error;
-              });
-            return result.areas[0]!.question;
-          }}
+          suggest={async (guidance) => (await propose({ rewrite, guidance })).areas[0]!.question}
           accept={(opening) => {
             patch({
               areas: areas.map((row, i) => (i === rewrite ? { ...row, question: opening } : row)),

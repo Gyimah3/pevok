@@ -91,3 +91,70 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await expect(page.getByText("Which records would you check?")).toBeVisible();
   expect(calls).toBe(4);
 });
+
+test("one more question from the AI, with more time only if the employer wants it", async ({
+  page,
+}) => {
+  await employer(page);
+  await page.route("**/api/employer/settings", (route) =>
+    route.fulfill({ json: { model: "ollama:fake" } }),
+  );
+  const area = (n: number) => ({
+    area: "Skill " + n,
+    why: "Part of this job",
+    question: `What would you do in case ${n}?`,
+    evidence: "What they check first\nHow they know that it worked",
+  });
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
+  const asked: object[] = [];
+  await page.route("**/templates/*/plan", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.add) asked.push(body);
+    const areas = body.add ? [area(3 + asked.length)] : [1, 2, 3].map(area);
+    return route.fulfill({ json: { areas } });
+  });
+  await press("New Interview");
+  await press("AI helps me write");
+  await page.getByLabel("Job title").fill("Support specialist");
+  await page.getByLabel("Company", { exact: true }).fill("Acme");
+  await page.getByLabel("Field", { exact: true }).fill("Support");
+  await page.getByLabel("Job description").fill("Handle billing issues and customer questions.");
+  await page.getByLabel("What must the person demonstrate?").fill("Protect account details.");
+  await press("Draft Questions");
+  await expect(page.getByText("What would you do in case 3?")).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  const length = page.getByLabel("Length", { exact: true });
+
+  // Thirty minutes are enough for four questions
+  await press("Add Question");
+  await dialog.getByLabel(/What should it be about/).fill("Angry customers");
+  await press("Suggest Question");
+  await expect(dialog).toContainText("This fits in your 30 minutes.");
+  await nothingOverlaps(page);
+  await expect(page.getByLabel("Area 4")).toHaveCount(0);
+  await press("Add This Question");
+  await expect(page.getByLabel("Area 4", { exact: true })).toContainText("in case 4?");
+  expect(asked).toMatchObject([{ add: true, guidance: "Angry customers" }]);
+
+  // Fifteen are not, but a quick interview may be what they want
+  await length.selectOption("15");
+  await press("Add Question");
+  await press("Suggest Question");
+  await expect(dialog).toContainText("we suggest 30 minutes");
+  await nothingOverlaps(page);
+  await noSidewaysScroll(page);
+  await press("Add at 15 Min");
+  await expect(length).toHaveValue("15");
+  await expect(page.getByLabel("Area 5", { exact: true })).toBeVisible();
+
+  await press("Add Question");
+  await press("Suggest Question");
+  await press("Add at 40 Min");
+  await expect(length).toHaveValue("40");
+  await expect(page.getByRole("button", { name: "Add Question" })).toHaveCount(0);
+  await nothingOverlaps(page);
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Area 6", { exact: true })).toBeVisible();
+  await expect(length).toHaveValue("40");
+});

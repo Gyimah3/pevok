@@ -2,6 +2,7 @@
 
 The employer supplies the work, priorities, level, tone, time and follow-up limit.
 The assistant drafts three openings. Rewrite opens a comparison dialog for a single question. Rewrite All replaces the set.
+Add Question asks for one more, up to six, on a topic the employer gives or one the AI picks.
 The employer can edit and remove areas. Both AI modes require review. “Let AI run it”
 also requires a positive follow-up allowance. Both use the existing text interviewer
 once approved. There is no autonomous hiring decision.
@@ -34,6 +35,12 @@ once approved. There is no autonomous hiring decision.
    A failure leaves saved questions alone. A person checks relevance, assumptions,
    accessibility and fairness against the brief. English phrase checks miss
    paraphrases and other languages and can flag harmless prompts.
+   For Add Question, the prompt also has the skills already covered and the optional
+   topic. The reply is a single new area with the same checks. The dialog shows it with
+   its effect on the time. If each opening would get less than five minutes, it suggests
+   a longer interview, and the employer can keep the old length. Five minutes is our first
+   guess, to be checked with real people. Nothing is saved until they add it. Points
+   copied from the example in our own prompt are refused, because small models do that.
 6. Approval locks and checks the version again, reviews edits and creates timed
    questions. Pevok reserves one minute per allowed follow-up when allocating
    opening times. The live clock still controls the total. Candidates see the

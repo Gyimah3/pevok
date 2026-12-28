@@ -199,10 +199,15 @@ class ChosenAI:
         return await first_good(models, ask, self._rest)
 
     async def plan(
-        self, draft: Draft, expected: str, rewrite: int | None, guidance: str | None = None
+        self,
+        draft: Draft,
+        expected: str,
+        rewrite: int | None,
+        guidance: str | None = None,
+        add: bool = False,
     ) -> Planned:
         """Only the displayed Main receives the job. A rewrite costs one request."""
-        task = PlanningTask(draft, rewrite, guidance)
+        task = PlanningTask(draft, rewrite, guidance, add)
         async with self._sessions() as db:
             chosen = await choices(db, self._settings)
             if not chosen.model or chosen.model != expected:

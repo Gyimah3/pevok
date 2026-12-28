@@ -125,6 +125,8 @@ export function explain(error: unknown): string {
       return "The Main AI changed. Check the new model before trying again.";
     case "plan_too_long":
       return "Allow more time or fewer follow-ups so each opening has at least 30 seconds.";
+    case "too_many_areas":
+      return "Six questions is the most for one plan.";
     case "incomplete_area":
       return "Complete the skill, reason, question, evidence and follow-up for every area.";
     case "private_question":

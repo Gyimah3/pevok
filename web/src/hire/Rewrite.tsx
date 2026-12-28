@@ -1,6 +1,7 @@
 import { PointList } from "./Points";
 import { useState } from "react";
 import { Button } from "../feedback";
+import { Icon } from "../parts";
 import type { Area } from "./client";
 import { Dialog, Problem, useRun } from "./parts";
 
@@ -41,7 +42,9 @@ export function Rewrite({ area, index, model, close, suggest, accept }: Props) {
             Only the opening changes. Check that it still asks for the same points.
           </p>
           <details>
-            <summary>What a good answer shows</summary>
+            <summary>
+              What a good answer shows <Icon name="chevron" />
+            </summary>
             <PointList text={area.evidence} />
           </details>
           <div className="row">

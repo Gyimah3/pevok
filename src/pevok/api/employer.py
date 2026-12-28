@@ -176,6 +176,8 @@ class PlanRequest(ReviewVersion):
     model: Model
     rewrite: int | None = Field(default=None, ge=0, le=5)
     guidance: Annotated[Storable, Field(max_length=500)] | None = None
+    add: bool = False
+    """One more question. Here `guidance` is what it should be about."""
 
 
 class SaveTemplate(BaseModel):
@@ -542,7 +544,7 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
             draft = templates.Draft.model_validate(row.draft)
         # Never hold a database connection while waiting for a provider.
         try:
-            return await ai.plan(draft, given.model, given.rewrite, given.guidance)
+            return await ai.plan(draft, given.model, given.rewrite, given.guidance, given.add)
         except Refused as error:
             raise HTTPException(409, error.code) from None
 

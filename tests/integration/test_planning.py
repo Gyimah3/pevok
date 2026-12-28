@@ -208,3 +208,75 @@ def test_rewrite_keeps_skill_and_siblings_without_priming_the_old_answer():
     facts = json.loads(task.prompt[1].text)
     assert facts["skill_to_keep"] == "Billing"
     assert facts["previous_openings"] == [a["question"] for a in AREAS[1:]]
+
+
+def test_one_more_question_covers_something_new():
+    from pevok.ai.planning import PlanningTask
+    from pevok.interviews.templates import Draft
+
+    draft = Draft.model_validate({"title": "Support", "preparation": {**BRIEF, "areas": AREAS}})
+    task = PlanningTask(draft, None, "Angry customers", add=True)
+    facts = json.loads(task.prompt[1].text)
+    assert task.number == 1 and "exactly 1 area" in task.prompt[0].text
+    assert facts["add_about"] == "Angry customers"
+    assert facts["previous_openings"] == [a["question"] for a in AREAS]
+    assert facts["previous_areas"] == [a["area"] for a in AREAS]
+    assert "add_about" not in json.loads(PlanningTask(draft, None, add=True).prompt[1].text)
+
+
+@pytest.mark.parametrize(
+    "areas,rewrite,reason",
+    [(AREAS * 2, None, "too_many_areas"), ([], None, "incomplete_area"), (AREAS, 0, None)],
+)
+def test_one_more_question_needs_room_and_a_plan(areas, rewrite, reason):
+    from pevok.ai.planning import PlanningTask
+    from pevok.interviews.run import Refused
+    from pevok.interviews.templates import Draft
+
+    draft = Draft.model_validate({"title": "Support", "preparation": {**BRIEF, "areas": areas}})
+    with pytest.raises(Refused, match=reason or "changed_elsewhere"):
+        PlanningTask(draft, rewrite, add=True)
+
+
+async def test_an_added_question_is_only_a_suggestion(start_server, sessions, settings):
+    fourth = {**PROPOSED[0], "area": "Calm", "question": "How would you calm an angry customer?"}
+    sent = []
+
+    def respond(request):
+        sent.append(json.loads(request.body))
+        return reply_from("own", json.dumps({"areas": [fourth]}), (100, 50))
+
+    with serve(respond) as url:
+        settings.own_ai_url = url + "/v1"
+        await pick(sessions, model="own:planner")
+        async with employer(await start_server(), sessions) as boss:
+            made = (await boss.post("/templates")).json()
+            path = "/templates/" + made["id"]
+            # Too short for four questions. The employer chooses the time after seeing the question.
+            draft = {**made["draft"], "title": "Support", "minutes": 5, "follow_ups": 1}
+            draft["preparation"] = {**BRIEF, "areas": AREAS}
+            draft["level"] = 0
+            saved = await boss.http.put("/api/employer" + path, json={"version": 1, "draft": draft})
+            assert saved.is_success, saved.text
+            got = await boss.post(path + "/plan", version=2, model="own:planner", add=True)
+            assert got.is_success, got.text
+            assert [a["area"] for a in got.json()["areas"]] == ["Calm"]
+            assert len(sent) == 1
+            assert (await boss.get(path))["draft"]["preparation"]["areas"] == AREAS
+
+
+async def test_points_copied_from_our_own_example_are_not_a_plan():
+    from langchain_core.runnables import RunnableLambda
+
+    from pevok.ai.planning import EXAMPLE_POINTS, PlanningTask, Proposal
+    from pevok.ai.use import Meter
+    from pevok.interviews.templates import Draft
+
+    draft = Draft.model_validate({"title": "Support", "preparation": {**BRIEF, "areas": AREAS}})
+    task = PlanningTask(draft, None, "Handing over", add=True)
+    assert all(point in task.prompt[0].text for point in EXAMPLE_POINTS)
+    copied = {**PROPOSED[0], "question": "What would you tell the next person?"}
+    copied["evidence"] = [point.capitalize() for point in EXAMPLE_POINTS]
+    reply = Proposal.model_validate({"areas": [copied]})
+    with pytest.raises(ValueError, match="example"):
+        await task.run(RunnableLambda(lambda _: reply), Meter())

@@ -1577,6 +1577,15 @@ label.swr {
   }
 }
 
+/* The box already spaces and limits these */
+.stack > details,
+dialog details {
+  max-width: none;
+  margin-top: 0;
+}
+.plan-length select {
+  width: auto;
+}
 .refinement {
   display: grid;
   gap: 6px;
