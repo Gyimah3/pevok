@@ -12,7 +12,7 @@
 It asks your questions, follows up on what is missing, and backs each point it finds with the candidate's own words.<br>
 Runs on your own server, with the AI you choose. A person always decides.
 
-[**Install**](#install) · [Features](#features) · [What is next](#where-it-stands) · [Docs](#find-your-way) · [Contribute](CONTRIBUTING.md)
+[**Install**](#install) · [Features](#features) · [Coming next](#coming-next) · [Docs](#find-your-way) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/pictures/pevok.gif" alt="A candidate types an answer about a slow search page while an employer watches. The AI finds two points in the answer, then asks: Did you verify the speed improvement?" width="100%">
 
@@ -75,13 +75,25 @@ cd pevok
 
 It prints the link that creates your account. Then open **Company Settings → AI → Add Model** to connect an AI. To invite people outside your computer, see [installing and sharing](docs/install.md).
 
+## Coming next
+
+None of this is built yet. We build it in this order.
+
+- [ ] **Deeper follow-ups.** Find out if someone really understands their own answer.
+- [ ] **A report with proof.** What held up, what did not, and the exact words for each. No "hire" or "reject".
+- [ ] **Speak your answer.** Pevok reads the question aloud. Talk, fix the text, then send.
+- [ ] **Voice to voice.** A live call where both sides talk, pause and interrupt, like a real interview. Free voices on your own computer first, then ElevenLabs and others with your own key.
+- [ ] **Camera and screen sharing.** The employer chooses, and the candidate is told before agreeing.
+- [ ] **Code tests that really run.** Write code, run it, and explain it.
+- [ ] **Invite Pevok to Google Meet.** Add it to a meeting, and it holds the interview there. Other meeting tools after that.
+- [ ] **For bigger teams.** Company sign-in, team roles, emails and links to hiring systems.
+- [ ] **Connect your own AI agent**, and use Pevok's interviewer from your own app.
+
+Want one of these sooner? [Tell us](https://github.com/Gyimah3/pevok/issues) or [help build it](CONTRIBUTING.md).
+
 ## Where it stands
 
-Pevok is early. Written interviews work from start to finish.
-
-- **Works today:** everything above.
-- **Next:** deeper follow-ups, and a report you can check against the answers.
-- **Later:** voice, camera and screen sharing, code tests, emails.
+Pevok is early. Everything under [Features](#features) works today, in writing, from start to finish.
 
 Nobody has proven it fair with real people yet, so do not use it alone to decide on real hiring. We will publish the numbers when we have them. See [the phases](docs/phases.md).
 
