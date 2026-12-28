@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 import { whoReads } from "./whoReads";
 
+const OWN_AND_OPENAI =
+  "An AI model run by the company may read my answers. They may also be sent to OpenAI.";
+
 test.each([
   [["openai"], "My answers are sent to OpenAI."],
   [["ollama"], "An AI model run by the company reads my answers."],
@@ -8,14 +11,14 @@ test.each([
   [["own:192.168.1.5"], "An AI model run by the company reads my answers."],
   [["own:vllm"], "An AI model run by the company reads my answers."],
   [["own:ai.example.com"], "My answers are sent to an AI server at ai.example.com."],
+  [["openai", "google_genai"], "My answers may be sent to OpenAI and Google."],
   [
-    ["openai", "google_genai"],
-    "My answers are sent to OpenAI. If it is not working, they are sent to Google instead.",
+    ["ollama-cloud", "own:ai.example.com"],
+    "My answers may be sent to Ollama's cloud and an AI server at ai.example.com.",
   ],
-  [
-    ["anthropic", "ollama"],
-    "My answers are sent to Anthropic. If it is not working, an AI model run by the company reads them instead.",
-  ],
+  // Either may become the main one later, so the order changes nothing here.
+  [["ollama", "openai"], OWN_AND_OPENAI],
+  [["openai", "own:vllm"], OWN_AND_OPENAI],
   // The address of the company's server is not set any more.
   [["own"], "My answers are sent to an AI server the company chose."],
   // Both are the company's own, so there is nothing more to agree to.

@@ -12,7 +12,7 @@ interface Props {
   reload: () => Promise<unknown>;
 }
 
-interface Check {
+interface AiTestResult {
   ok: boolean;
   trouble: string | null;
   seconds: number;
@@ -39,7 +39,7 @@ type Slot = keyof typeof SLOTS;
 
 /** Asks for one real follow-up about a made-up answer. */
 async function check(model: string): Promise<number> {
-  const found = await api.post<Check>("/settings/ai-test", { model });
+  const found = await api.post<AiTestResult>("/settings/ai-test", { model });
   if (!found.ok) throw new Refused(`ai_${found.trouble}`, 0);
   return found.seconds;
 }
@@ -93,6 +93,9 @@ function split(model: string | null): [provider: string, name: string] {
   const at = model?.indexOf(":") ?? -1;
   return model && at > 0 ? [model.slice(0, at), model.slice(at + 1)] : ["", ""];
 }
+
+/** Ollama passes these on to its own company. `providers/chat.py` goes by the same names. */
+const inCloud = (model: string) => /^ollama:.*:(.*-)?cloud$/i.test(model);
 
 const many = (n: number) => n.toLocaleString("en");
 
@@ -323,8 +326,10 @@ function ChooseForm({
           </div>
         </div>
       </div>
-      {was && provider !== was && (
-        <p className="s">People who already agreed get no follow-ups from the new company.</p>
+      {model && (provider !== was || inCloud(next) !== inCloud(model)) && (
+        <p className="s">
+          People who already agreed get follow-ups only from companies they agreed to.
+        </p>
       )}
       <Problem text={problem} />
       <div className="row">

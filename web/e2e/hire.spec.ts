@@ -437,6 +437,43 @@ test("chooses an AI, tests it, adds a backup and sets a limit", async ({ page },
   expect(now).toMatchObject({ model: null, backup: null });
 });
 
+test("says what a new AI means for people who already agreed", async ({ page }) => {
+  await employer(page);
+  await pretendSettings(page, { model: "ollama:small", backup: "openai:spare" }, [
+    "openai",
+    "ollama",
+  ]);
+  const note = page.getByText(
+    "People who already agreed get follow-ups only from companies they agreed to.",
+  );
+  await page.goto("/hire/settings/ai");
+  await page.getByRole("button", { name: "Change Main AI" }).click();
+  await expect(note).toHaveCount(0);
+  await page.getByLabel("Model name").fill("large");
+  await expect(note).toHaveCount(0);
+  // Ollama passes these on to its own company.
+  await page.getByLabel("Model name").fill("large:120b-cloud");
+  await expect(note).toBeVisible();
+  await page.getByLabel("Model name").fill("small");
+  await expect(note).toHaveCount(0);
+  await page.getByLabel("Provider").selectOption("openai");
+  await expect(note).toBeVisible();
+});
+
+test("candidates are told about both AIs before they agree", async ({ page }) => {
+  await page.route("**/api/candidate", async (route) => {
+    const response = await route.fetch();
+    const ai = ["openai", "google_genai"];
+    await route.fulfill({ response, json: { ...(await response.json()), ai } });
+  });
+  await page.goto(invite(60));
+  await expect(
+    page.getByText(
+      "I agree to be interviewed by an AI. My answers may be sent to OpenAI and Google.",
+    ),
+  ).toBeVisible();
+});
+
 test("a slow test of an AI never speaks for another one", async ({ page }) => {
   await employer(page);
   await pretendSettings(page, { model: "openai:saved", backup: "openai:spare" });

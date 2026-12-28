@@ -9,7 +9,10 @@ const COMPANIES: Record<string, string> = {
 };
 
 const PART = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
-/** Addresses that only work inside a building or on one computer. Anything unclear is outside. */
+/**
+ * Addresses that only work inside a building or on one computer. Anything unclear is outside.
+ * `providers/chat.py` decides which address is Pevok's own computer, and sends that as "ollama".
+ */
 const INSIDE = [
   new RegExp(`^(10|127)(\\.${PART}){3}$`),
   new RegExp(`^(192\\.168|172\\.(1[6-9]|2\\d|3[01]))(\\.${PART}){2}$`),
@@ -26,15 +29,18 @@ function outside(ai: string): string | null {
   return INSIDE.some((kind) => kind.test(host)) ? null : `an AI server at ${host}`;
 }
 
-/** What a candidate agrees to: the AI that reads their answers, and the one that may take over. */
+/**
+ * What a candidate agrees to: every AI that may read their answers. The employer may later change
+ * which one is asked first, so it promises no order.
+ */
 export function whoReads(ai: string[]): string {
-  const [first, second] = [...new Set(ai.map(outside))];
-  const main = first
-    ? `My answers are sent to ${first}.`
-    : "An AI model run by the company reads my answers.";
-  if (second === undefined) return main;
-  const then = second
-    ? `they are sent to ${second} instead.`
-    : "an AI model run by the company reads them instead.";
-  return `${main} If it is not working, ${then}`;
+  const all = [...new Set(ai.map(outside))];
+  const companies = all.filter((name) => name !== null).join(" and ");
+  if (all.length === 1)
+    return companies
+      ? `My answers are sent to ${companies}.`
+      : "An AI model run by the company reads my answers.";
+  return all.includes(null)
+    ? `An AI model run by the company may read my answers. They may also be sent to ${companies}.`
+    : `My answers may be sent to ${companies}.`;
 }
