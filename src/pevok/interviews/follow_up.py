@@ -40,7 +40,11 @@ class Suggestion(BaseModel):
 
 
 class FollowUps(Protocol):
-    async def suggest(self, question: PlanQuestion, exchange: list[Exchange]) -> str | None: ...
+    async def suggest(
+        self, question: PlanQuestion, exchange: list[Exchange], agreed: str | None
+    ) -> str | None:
+        """`agreed` is the company whose AI the candidate agreed to."""
+        ...
 
 
 def build_messages(question: PlanQuestion, exchange: list[Exchange]) -> list[BaseMessage]:

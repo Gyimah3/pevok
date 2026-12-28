@@ -26,7 +26,9 @@ class Always:
         self.fails = fails
         self.seen: list[list[Exchange]] = []
 
-    async def suggest(self, question: PlanQuestion, exchange: list[Exchange]) -> str | None:
+    async def suggest(
+        self, question: PlanQuestion, exchange: list[Exchange], agreed: str | None
+    ) -> str | None:
         self.seen.append(exchange)
         if self.fails:
             raise ConnectionError("private words")

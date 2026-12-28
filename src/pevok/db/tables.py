@@ -71,6 +71,11 @@ class Interview(Base):
                 " OR link_asked_at IS NOT NULL"
             ),
         ),
+        Index(
+            "ix_interview_finished_at",
+            "finished_at",
+            postgresql_where=text("finished_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -85,6 +90,8 @@ class Interview(Base):
     """Where the interview is now. Only `interviews/run.py` changes it."""
     agreed_at: Mapped[datetime | None]
     """When the candidate agreed to an AI interview. It cannot start before that."""
+    agreed_ai: Mapped[str | None]
+    """The company whose AI they agreed to. Their answers go to no other."""
     extra_time: Mapped[bool] = mapped_column(default=False, server_default=false())
     person_asked_at: Mapped[datetime | None]
     """When the candidate asked for a person instead of the AI."""
@@ -156,9 +163,12 @@ class Account(Base):
     side: Mapped[str]
     """The same email can have an account on each side. Neither opens the other side."""
     email: Mapped[str]
+    name: Mapped[str] = mapped_column(default="", server_default="")
     password_hash: Mapped[str]
     authenticator_salt: Mapped[str]
     """Makes the authenticator secret together with the server's key. Useless on its own."""
+    next_salt: Mapped[str | None]
+    """For a new phone. It takes over once the new app shows a right code."""
     authenticator_at: Mapped[datetime | None]
     """When the first code from the app was right."""
     last_code_step: Mapped[int] = mapped_column(default=0)
@@ -188,6 +198,9 @@ class Session(Base):
     account_id: Mapped[UUID] = mapped_column(
         ForeignKey("account.id", ondelete="CASCADE"), index=True
     )
+    device: Mapped[str] = mapped_column(default="", server_default="")
+    """Such as "Chrome on Mac", so people can spot a sign-in that is not theirs."""
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime]
 
 
@@ -215,6 +228,16 @@ class EmployerInvite(Base):
     email: Mapped[str] = mapped_column(primary_key=True)
     key_fingerprint: Mapped[str] = mapped_column(unique=True)
     expires_at: Mapped[datetime]
+
+
+class CompanySetting(Base):
+    """The one row with what the company chose on the settings page."""
+
+    __tablename__ = "company_setting"
+    __table_args__ = (CheckConstraint("id = 1", name="only_one"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    chosen: Mapped[dict[str, Any]]
 
 
 class Job(Base):

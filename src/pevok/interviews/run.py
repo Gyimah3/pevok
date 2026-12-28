@@ -146,6 +146,7 @@ def handlers(
             if row is None:
                 return  # It was deleted.
             plan, progress = _read(row)
+            agreed = row.agreed_ai
             exchange = await _exchange(db, interview_id, plan.questions[progress.question].id)
         if progress.status != "thinking" or progress.turn != turn:
             return
@@ -154,7 +155,8 @@ def handlers(
         words, failed = None, False
         if follow_ups is not None:
             try:
-                words = await follow_ups.suggest(plan.questions[progress.question], exchange)
+                question = plan.questions[progress.question]
+                words = await follow_ups.suggest(question, exchange, agreed)
             except Exception as error:
                 # The candidate must never be stuck because of the AI, so go on without it.
                 log.warning("No follow-up for %s: %s", interview_id, type(error).__name__)

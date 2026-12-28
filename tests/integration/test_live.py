@@ -160,7 +160,7 @@ async def test_a_refused_answer_says_why(start_server: StartServer, sessions: Se
 
 async def test_a_server_without_its_tables_is_not_ready(settings: Settings) -> None:
     empty = settings.model_copy(
-        update={"database_url": settings.database_url.replace("/pevok_test", "/postgres")}
+        update={"database_url": settings.database_url.rsplit("/", 1)[0] + "/postgres"}
     )
     transport = httpx.ASGITransport(create_app(empty))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:

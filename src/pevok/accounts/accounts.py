@@ -5,12 +5,12 @@ Every refusal is raised after the transaction ends, so a wrong guess is always c
 
 import asyncio
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Literal, NamedTuple
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ FREE_GUESSES = 5
 FIRST_LOCK = timedelta(seconds=30)
 LONGEST_LOCK = timedelta(minutes=15)
 HASHES_AT_ONCE = 4
+MOST_DEVICES = 20
 
 Stage = Literal["none", "authenticator", "codes", "ready"]
 """What the person still has to do. `none` means there is no account."""
@@ -115,6 +116,53 @@ async def signed_in_as(db: AsyncSession, side: Side, token: str | None) -> tuple
     return (account.email, _stage(account)) if account else None
 
 
+class Device(NamedTuple):
+    device: str
+    since: datetime
+    here: bool
+
+
+async def name_of(db: AsyncSession, side: Side, email: str) -> str:
+    found = select(Account.name).where(Account.side == side, Account.email == email)
+    return await db.scalar(found) or ""
+
+
+async def rename(db: AsyncSession, side: Side, email: str, name: str) -> None:
+    account = Account.side == side, Account.email == email
+    await db.execute(update(Account).where(*account).values(name=name))
+
+
+async def devices(db: AsyncSession, side: Side, email: str, token: str) -> list[Device]:
+    """Every signed-in browser, newest first."""
+    rows = await db.scalars(
+        select(Session)
+        .join(Account, Account.id == Session.account_id)
+        .where(Account.side == side, Account.email == email, Session.expires_at > datetime.now(UTC))
+        .order_by(Session.created_at.desc())
+        .limit(MOST_DEVICES)
+    )
+    here = fingerprint(token)
+    return [Device(s.device, s.created_at, s.token_fingerprint == here) for s in rows]
+
+
+async def codes_left(db: AsyncSession, side: Side, email: str) -> int:
+    query = (
+        select(func.count())
+        .select_from(BackupCode)
+        .join(Account, Account.id == BackupCode.account_id)
+        .where(Account.side == side, Account.email == email)
+    )
+    return (await db.execute(query)).scalar_one()
+
+
+class Proof(NamedTuple):
+    """What someone types to show it is really them, even when they are signed in."""
+
+    password: str
+    code: str
+    backup_code: str
+
+
 class Accounts:
     def __init__(self, sessions: Sessions, server_key: str, side: Side) -> None:
         self._sessions = sessions
@@ -123,7 +171,7 @@ class Accounts:
         # Taken before a database connection, so a flood of guesses cannot use up either.
         self._hashing = asyncio.Semaphore(HASHES_AT_ONCE)
 
-    async def create(self, email: str, password: str) -> str:
+    async def create(self, email: str, password: str, device: str = "") -> str:
         """Returns the token of a new session."""
         if not passwords.is_strong(password, email):
             raise Refused("weak_password")
@@ -146,10 +194,12 @@ class Accounts:
                     await db.execute(delete(EmployerInvite).where(EmployerInvite.email == email))
                     db.add(Change(by=email, action="employer_joined", about=email))
                 account = await db.get_one(Account, account_id)
-                return self._new_session(db, account)
+                return self._new_session(db, account, device)
         raise Refused("account_exists")
 
-    async def sign_in(self, email: str, password: str, code: str, backup_code: str) -> str:
+    async def sign_in(
+        self, email: str, password: str, code: str, backup_code: str, device: str = ""
+    ) -> str:
         """Needs the password and, once the app is set up, one kind of code."""
         token = None
         async with self._hashing, self._sessions.begin() as db:
@@ -160,13 +210,7 @@ class Accounts:
                 raise Refused("wrong_sign_in")
             wait = _wait(account)
             if not wait:
-                right = await asyncio.to_thread(passwords.is_right, password, account.password_hash)
-                if right and account.authenticator_at is not None:
-                    if backup_code:
-                        right = await self._use_backup_code(db, account, backup_code)
-                    else:
-                        right = self._use_code(account, code)
-                _count(account, right)
+                right = await self._is_them(db, account, Proof(password, code, backup_code))
                 if right:
                     now = datetime.now(UTC)
                     await db.execute(
@@ -174,12 +218,94 @@ class Accounts:
                             Session.account_id == account.id, Session.expires_at <= now
                         )
                     )
-                    token = self._new_session(db, account)
+                    token = self._new_session(db, account, device)
         if wait:
             raise Refused("locked", wait)
         if token is None:
             raise Refused("wrong_sign_in")
         return token
+
+    async def _is_them(self, db: AsyncSession, account: Account, proof: Proof) -> bool:
+        """Counts a wrong guess, so ask only when the account is not locked."""
+        right = await asyncio.to_thread(passwords.is_right, proof.password, account.password_hash)
+        if right and account.authenticator_at is not None:
+            if proof.backup_code:
+                right = await self._use_backup_code(db, account, proof.backup_code)
+            else:
+                right = self._use_code(account, proof.code)
+        _count(account, right)
+        return right
+
+    async def _proven[T](
+        self,
+        email: str,
+        token: str | None,
+        proof: Proof,
+        change: Callable[[AsyncSession, Account], Awaitable[T]],
+    ) -> T:
+        """Makes one change to a finished account, after the person proves who they are."""
+        done: list[T] = []
+        async with self._hashing, self._at(email, token, "ready") as (db, account):
+            wait = _wait(account)
+            if not wait and await self._is_them(db, account, proof):
+                done.append(await change(db, account))
+        if wait:
+            raise Refused("locked", wait)
+        if not done:
+            raise Refused("wrong_sign_in")
+        return done[0]
+
+    async def change_password(
+        self, email: str, token: str | None, proof: Proof, password: str
+    ) -> None:
+        """Signs out every other browser too, in case someone else knew the old one."""
+        if not passwords.is_strong(password, email):
+            raise Refused("weak_password")
+
+        async def change(db: AsyncSession, account: Account) -> None:
+            account.password_hash = await asyncio.to_thread(passwords.hash_password, password)
+            await _end_others(db, account, token)
+
+        await self._proven(email, token, proof, change)
+
+    async def replace_codes(self, email: str, token: str | None, proof: Proof) -> list[str]:
+        """The old backup codes stop working."""
+        return await self._proven(email, token, proof, self._new_codes)
+
+    async def new_phone(self, email: str, token: str | None, proof: Proof, company: str) -> Setup:
+        """The old app keeps working until the new one shows a right code."""
+
+        async def change(_: AsyncSession, account: Account) -> str:
+            account.next_salt = secrets.token_hex(16)
+            return account.next_salt
+
+        return self._setup(await self._proven(email, token, proof, change), company, email)
+
+    async def confirm_phone(self, email: str, token: str | None, code: str) -> list[str]:
+        """Returns new backup codes and signs out every other browser."""
+        codes: list[str] = []
+        async with self._at(email, token, "ready") as (db, account):
+            if account.next_salt is None:
+                raise Refused("not_this_step")
+            wait = _wait(account)
+            if not wait:
+                secret = authenticator.secret_for(self._key, account.next_salt)
+                step = _step(secret, code, 0)
+                _count(account, step is not None)
+                if step is not None:
+                    account.authenticator_salt, account.next_salt = account.next_salt, None
+                    account.last_code_step = step
+                    codes = await self._new_codes(db, account)
+                    await _end_others(db, account, token)
+        if wait:
+            raise Refused("locked", wait)
+        if not codes:
+            raise Refused("wrong_code")
+        return codes
+
+    async def sign_out_others(self, email: str, token: str | None) -> None:
+        async with self._at(email, token, "ready") as (db, account):
+            await _end_others(db, account, token)
 
     async def sign_out(self, token: str) -> None:
         async with self._sessions.begin() as db:
@@ -187,7 +313,11 @@ class Accounts:
 
     async def authenticator(self, email: str, token: str | None, company: str) -> Setup:
         async with self._at(email, token, "authenticator") as (_, account):
-            secret = authenticator.secret_for(self._key, account.authenticator_salt)
+            salt = account.authenticator_salt
+        return self._setup(salt, company, email)
+
+    def _setup(self, salt: str, company: str, email: str) -> Setup:
+        secret = authenticator.secret_for(self._key, salt)
         link = authenticator.link_for(secret, company, email)
         return Setup(authenticator.typed_key(secret), link, authenticator.picture_of(link))
 
@@ -240,12 +370,13 @@ class Accounts:
         found = select(Account).where(Account.side == self._side, Account.email == email)
         return await db.scalar(found.with_for_update())
 
-    def _new_session(self, db: AsyncSession, account: Account) -> str:
+    def _new_session(self, db: AsyncSession, account: Account, device: str) -> str:
         token = new_key()
         db.add(
             Session(
                 token_fingerprint=fingerprint(token),
                 account_id=account.id,
+                device=device,
                 expires_at=datetime.now(UTC) + SIGNED_IN_FOR,
             )
         )
@@ -253,9 +384,7 @@ class Accounts:
 
     def _use_code(self, account: Account, code: str) -> bool:
         secret = authenticator.secret_for(self._key, account.authenticator_salt)
-        typed = "".join(code.split())
-        now = datetime.now(UTC).timestamp()
-        step = authenticator.matching_step(secret, typed, now, account.last_code_step)
+        step = _step(secret, code, account.last_code_step)
         if step is None:
             return False
         account.last_code_step = step
@@ -277,6 +406,17 @@ class Accounts:
             made = authenticator.backup_fingerprint(self._key, str(account.id), code)
             db.add(BackupCode(account_id=account.id, fingerprint=made))
         return codes
+
+
+def _step(secret: bytes, code: str, last: int) -> int | None:
+    now = datetime.now(UTC).timestamp()
+    return authenticator.matching_step(secret, "".join(code.split()), now, last)
+
+
+async def _end_others(db: AsyncSession, account: Account, token: str | None) -> None:
+    here = fingerprint(token or "")
+    others = Session.account_id == account.id, Session.token_fingerprint != here
+    await db.execute(delete(Session).where(*others))
 
 
 def _stage(account: Account) -> Stage:

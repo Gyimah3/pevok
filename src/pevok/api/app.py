@@ -15,16 +15,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.middleware.base import RequestResponseEndpoint
 
+from pevok.api.ai import ChosenAI
 from pevok.api.candidate import candidate_routes
 from pevok.api.employer import employer_routes
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
-from pevok.interviews.follow_up import FollowUps, ModelFollowUps
+from pevok.interviews.follow_up import FollowUps
 from pevok.interviews.privacy import delete_old
 from pevok.interviews.run import handlers
 from pevok.jobs.worker import Worker
-from pevok.providers.chat import open_model
 from pevok.realtime.connection import Connection
 from pevok.realtime.wake import Wake
 
@@ -44,10 +44,6 @@ LEASE = timedelta(seconds=15)
 """The longest a candidate waits for another worker if one dies while the AI is thinking."""
 
 
-def open_follow_ups(settings: Settings) -> FollowUps | None:
-    return ModelFollowUps(open_model(settings.model)) if settings.model else None
-
-
 async def clean_up(sessions: Sessions) -> None:
     """Deletes interviews on their last day, until cancelled."""
     while True:
@@ -58,7 +54,7 @@ async def clean_up(sessions: Sessions) -> None:
         await asyncio.sleep(CLEAN_UP_EVERY)
 
 
-async def run_jobs(sessions: Sessions, follow_ups: FollowUps | None, tasks: int) -> None:
+async def run_jobs(sessions: Sessions, follow_ups: FollowUps, tasks: int) -> None:
     """Runs saved jobs until cancelled. A slow AI call holds up only one of the tasks."""
     worker = Worker(sessions, handlers(sessions, follow_ups), lease=LEASE)
     async with asyncio.TaskGroup() as group:
@@ -70,6 +66,7 @@ async def run_jobs(sessions: Sessions, follow_ups: FollowUps | None, tasks: int)
 def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastAPI:
     engine = make_engine(settings.database_url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
+    follow_ups = follow_ups or ChosenAI(sessions, settings)
     wake = Wake()
 
     @asynccontextmanager

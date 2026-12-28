@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts.accounts import SESSION, Accounts, Refused, Stage, state
@@ -27,6 +27,7 @@ from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
 from pevok.events.changes import CANDIDATE
 from pevok.interviews.access import agree, ask_for_person, ask_new_link, find_open_interview
+from pevok.interviews.company import choices
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.hiring import record_of
 from pevok.interviews.privacy import copy_for_candidate, delete_interview
@@ -63,6 +64,8 @@ class Info(BaseModel):
 
 class Agreement(BaseModel):
     extra_time: bool = False
+    ai: str | None = Field(default=None, max_length=50)
+    """The AI company the page named when they agreed. Answers go to no other."""
 
 
 def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
@@ -84,6 +87,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     async def info(candidate: UUID, token: str | None) -> Info:
         async with sessions() as db:
             row = await db.get_one(Interview, candidate)
+            now = (await choices(db, settings)).ai
             stage, signed_in = await state(db, "candidate", row.email, token)
         plan, status = Plan.model_validate(row.plan), Progress.model_validate(row.progress).status
         decision = None
@@ -95,7 +99,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             minutes=round(plan.seconds / 60),
             questions=len(plan.questions),
             checks=[q.looking_for for q in plan.questions],
-            ai=settings.model.partition(":")[0] if settings.model else None,
+            ai=now if row.agreed_at is None else row.agreed_ai,
             status=status if status in ("ready", "finished") else "started",
             agreed=row.agreed_at is not None,
             extra_time=row.extra_time,
@@ -114,7 +118,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     @routes.post("/agree")
     async def accept(candidate: Candidate, agreement: Agreement, token: Token = None) -> Info:
         async with sessions.begin() as db:
-            await agree(db, candidate, extra_time=agreement.extra_time)
+            await agree(db, candidate, extra_time=agreement.extra_time, ai=agreement.ai)
         return await info(candidate, token)
 
     @routes.post("/new-link", status_code=204)

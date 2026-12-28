@@ -21,6 +21,10 @@ class SignIn(NewAccount):
     backup_code: str = Field(default="", max_length=40, repr=False)
 
 
+class NewPassword(SignIn):
+    new_password: str = Field(max_length=1000, repr=False)
+
+
 class Code(BaseModel):
     code: str = Field(max_length=20, repr=False)
 
@@ -38,6 +42,30 @@ class BackupCodes(BaseModel):
 def refusal(refused: Refused) -> HTTPException:
     headers = {"Retry-After": str(refused.wait)} if refused.wait else None
     return HTTPException(STATUS.get(refused.code, 409), refused.code, headers)
+
+
+BROWSERS = ("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("Chrome", "Chrome")
+SYSTEMS = (
+    ("iPhone", "iPhone"),
+    ("iPad", "iPad"),
+    ("Android", "Android"),
+    ("Mac OS", "Mac"),
+    ("Windows", "Windows"),
+    ("Linux", "Linux"),
+)
+
+
+def device_name(agent: str | None) -> str:
+    """A few plain words, such as "Chrome on Mac". The full text is never kept."""
+
+    def first(known: tuple[tuple[str, str], ...]) -> str | None:
+        return next((name for sign, name in known if sign in (agent or "")), None)
+
+    # Every Chrome also calls itself Safari, so Safari comes last.
+    browser, system = first((*BROWSERS, ("Safari", "Safari"))), first(SYSTEMS)
+    if browser is None:
+        return "Unknown browser"
+    return f"{browser} on {system}" if system else browser
 
 
 class SignInCookie:

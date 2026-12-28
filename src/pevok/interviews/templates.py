@@ -1,11 +1,11 @@
 """The questions an employer prepares before inviting anyone."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import exists, select
+from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.core.text import Storable
@@ -18,6 +18,22 @@ from pevok.interviews.run import Refused
 ONE_SITTING = timedelta(minutes=30)
 Short = Annotated[Storable, Field(max_length=200)]
 Long = Annotated[Storable, Field(max_length=2_000)]
+
+
+Show = Literal["all", "open", "draft"]
+USED = exists().where(Interview.template_id == Template.id)
+"""Someone was invited with it."""
+
+
+def matching(find: str, show: Show) -> list[ColumnElement[bool]]:
+    """Titles that contain these words. One company has few enough interviews to look through."""
+    title = Template.draft["title"].astext
+    wanted: list[ColumnElement[bool]] = []
+    if find.strip():
+        wanted.append(title.icontains(find.strip(), autoescape=True))
+    if show != "all":
+        wanted.append(USED if show == "open" else ~USED)
+    return wanted
 
 
 class DraftQuestion(BaseModel):
@@ -41,6 +57,8 @@ class Draft(BaseModel):
     minutes: int = Field(default=30, ge=5, le=240)
     follow_ups: int = Field(default=1, ge=0, le=3)
     """The most follow-ups for each question."""
+    level: int = Field(default=1, ge=0, le=2)
+    """Years of experience: 0 to 1, 2 to 4, or 5 and more."""
     questions: list[DraftQuestion] = Field(default=[], max_length=50)
 
     @model_validator(mode="after")
@@ -76,10 +94,12 @@ def plan_of(draft: Draft) -> Plan:
     )
 
 
-async def new_template(db: AsyncSession, by: str) -> Template:
+async def new_template(db: AsyncSession, by: str, start: Draft) -> Template:
+    """`start` has the company's usual values."""
     latest = await Query(Template).order_by("-created_at").first(db)
-    company = latest.draft["company"] if latest else ""
-    row = Template(id=uuid4(), draft=Draft(company=company).model_dump(), version=1)
+    company = start.company or (latest.draft["company"] if latest else "")
+    draft = start.model_copy(update={"company": company})
+    row = Template(id=uuid4(), draft=draft.model_dump(), version=1)
     db.add(row)
     note(db, by, "interview_made", row.id)
     await db.flush()

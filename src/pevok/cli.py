@@ -11,7 +11,8 @@ import uvicorn
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from pevok.accounts.accounts import Refused, Side, invite_employer, remove_account
-from pevok.api.app import create_app, open_follow_ups, run_jobs
+from pevok.api.ai import ChosenAI
+from pevok.api.app import create_app, run_jobs
 from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
 from pevok.benchmark.run import Verdict, benchmark, calls_needed
@@ -34,7 +35,7 @@ async def _work(settings: Settings, tasks: int) -> None:
     engine = make_engine(settings.database_url)
     try:
         sessions = async_sessionmaker(engine, expire_on_commit=False)
-        await run_jobs(sessions, open_follow_ups(settings), tasks)
+        await run_jobs(sessions, ChosenAI(sessions, settings), tasks)
     finally:
         await engine.dispose()
 
@@ -151,9 +152,11 @@ def main() -> int:
         return NOT_RUN
 
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
+    if args.command in ("serve", "worker") and settings.model:
+        open_model(settings.model)  # Say now if it cannot work, not during an interview.
     if args.command == "serve":
         uvicorn.run(
-            create_app(settings, open_follow_ups(settings)),
+            create_app(settings),
             host=args.host,
             port=args.port,
             ws_max_size=MAX_MESSAGE_BYTES,

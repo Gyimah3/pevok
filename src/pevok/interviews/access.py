@@ -58,7 +58,9 @@ async def ask_new_link(db: AsyncSession, key: str) -> None:
     )
 
 
-async def agree(db: AsyncSession, interview_id: UUID, *, extra_time: bool = False) -> None:
+async def agree(
+    db: AsyncSession, interview_id: UUID, *, extra_time: bool = False, ai: str | None = None
+) -> None:
     """Records that the candidate agrees to an AI interview. Only possible before it starts."""
     row = await db.get_one(Interview, interview_id, with_for_update=True)
     if Progress.model_validate(row.progress).status != "ready":
@@ -66,6 +68,7 @@ async def agree(db: AsyncSession, interview_id: UUID, *, extra_time: bool = Fals
     if row.agreed_at is None:
         await append(db, interview_id, "agreed", {"extra_time": extra_time}, "employer")
         row.agreed_at = datetime.now(UTC)
+        row.agreed_ai = ai
     row.extra_time = extra_time
 
 

@@ -32,7 +32,7 @@ db: ## Start the development database and bring its tables up to date
 	uv run alembic upgrade head
 
 serve: db web ## Start Pevok on http://127.0.0.1:8700
-	uv run pevok serve
+	uv run --env-file .env pevok serve
 
 migration: db ## Write a table change: make migration name="add invites"
 	uv run alembic revision --autogenerate -m "$(name)"

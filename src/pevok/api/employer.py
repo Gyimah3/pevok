@@ -6,24 +6,29 @@ session cookie cannot be used from there. Everything about candidates needs a fu
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
+from fastapi import Query as Query_
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
+from pevok.api.ai import Provider, can_use, providers
 from pevok.api.sign_in import (
     Authenticator,
     BackupCodes,
     Code,
     NewAccount,
+    NewPassword,
     SignIn,
     SignInCookie,
+    device_name,
     refusal,
 )
 from pevok.core.config import Settings
@@ -33,7 +38,9 @@ from pevok.db.engine import Sessions
 from pevok.db.query import BadQuery, Page, Query
 from pevok.db.tables import Base, Change, Interview, Template
 from pevok.events.changes import note
+from pevok.interviews import dashboard as numbers
 from pevok.interviews import hiring, privacy, templates
+from pevok.interviews.company import Choices, choices, choose
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.report import QuestionReport, conversation
 from pevok.interviews.run import Refused
@@ -45,15 +52,70 @@ bearer = HTTPBearer(auto_error=False)
 Given = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 Token = Annotated[str | None, Cookie(alias=EMPLOYER_SESSION)]
 Days = Annotated[int, Field(ge=1, le=30)]
+Agent = Annotated[str | None, Header(alias="User-Agent")]
 
 
 class Me(BaseModel):
     email: str | None
     """Who is signed in, or whose setup link this is."""
+    name: str = ""
     account: people.Stage
     signed_in: bool
     ai: str | None
     """The AI that writes follow-ups. None when there is none."""
+
+
+class NewName(BaseModel):
+    name: Annotated[Storable, Field(max_length=100)]
+
+
+class DeviceView(BaseModel):
+    device: str
+    since: datetime
+    here: bool
+
+
+class Security(BaseModel):
+    codes_left: int
+    devices: list[DeviceView]
+
+
+class CompanyView(Choices):
+    providers: list[Provider]
+
+
+class DayView(BaseModel):
+    day: date
+    invited: int
+    finished: int
+
+
+class PeopleNow(BaseModel):
+    finished: int
+    answering: int
+    waiting: int
+
+
+class Decisions(BaseModel):
+    forward: int
+    not_now: int
+    review: int
+
+
+class Busy(BaseModel):
+    id: UUID
+    title: str
+    finished: int
+    invited: int
+
+
+class DashboardView(BaseModel):
+    days: list[DayView]
+    people: PeopleNow
+    decisions: Decisions
+    usual_minutes: int | None
+    open_interviews: int
+    interviews: list[Busy]
 
 
 class EmployerSignIn(SignIn):
@@ -73,6 +135,8 @@ class TemplateRow(BaseModel):
     title: str
     questions: int
     minutes: int
+    level: int
+    made_at: datetime
     invited: int = 0
     review: int = 0
     done: int = 0
@@ -175,7 +239,6 @@ class ChangePage(BaseModel):
 def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     accounts = Accounts(sessions, settings.secret_key, "employer")
     cookie = SignInCookie(EMPLOYER_SESSION, settings)
-    ai = settings.model.partition(":")[0] if settings.model else None
 
     async def our_page(x_pevok: Annotated[str | None, Header()] = None) -> None:
         if x_pevok is None:
@@ -213,9 +276,11 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     async def me(token: str | None) -> Me:
         async with sessions() as db:
             found = await people.signed_in_as(db, "employer", token)
-        if found is None:
-            return Me(email=None, account="none", signed_in=False, ai=ai)
-        return Me(email=found[0], account=found[1], signed_in=True, ai=ai)
+            if found is None:
+                return Me(email=None, account="none", signed_in=False, ai=None)
+            name = await people.name_of(db, "employer", found[0])
+            ai = (await choices(db, settings)).ai
+        return Me(email=found[0], name=name, account=found[1], signed_in=True, ai=ai)
 
     async def email_of(token: str | None) -> str:
         async with sessions() as db:
@@ -230,24 +295,28 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             return await me(token)
         async with sessions() as db:
             email = await people.invited_employer(db, given.credentials)
-        return Me(email=email, account="none", signed_in=False, ai=ai)
+        return Me(email=email, account="none", signed_in=False, ai=None)
 
     @routes.post("/account")
-    async def create(given: Given, new: NewAccount, response: Response) -> Me:
+    async def create(given: Given, new: NewAccount, response: Response, agent: Agent = None) -> Me:
         async with sessions() as db:
             email = await people.invited_employer(db, given.credentials) if given else None
         if email is None:
             raise HTTPException(401, "link_ended")
         with account_step():
-            token = await accounts.create(email, new.password)
+            token = await accounts.create(email, new.password, device_name(agent))
         cookie.set(response, token)
         return await me(token)
 
     @routes.post("/account/sign-in")
-    async def sign_in(given: EmployerSignIn, response: Response) -> Me:
+    async def sign_in(given: EmployerSignIn, response: Response, agent: Agent = None) -> Me:
         with account_step():
             token = await accounts.sign_in(
-                given.email.strip().lower(), given.password, given.code, given.backup_code
+                given.email.strip().lower(),
+                given.password,
+                given.code,
+                given.backup_code,
+                device_name(agent),
             )
         cookie.set(response, token)
         return await me(token)
@@ -286,6 +355,94 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             await accounts.codes_saved(email, token)
         return await me(token)
 
+    # Changing a finished account
+
+    def proof(given: SignIn) -> people.Proof:
+        return people.Proof(given.password, given.code, given.backup_code)
+
+    @routes.put("/account/name")
+    async def rename(by: Employer, given: NewName, token: Token = None) -> Me:
+        async with sessions.begin() as db:
+            await people.rename(db, "employer", by, given.name.strip())
+        return await me(token)
+
+    @routes.get("/account/security")
+    async def security(by: Employer, token: Token = None) -> Security:
+        async with sessions() as db:
+            left = await people.codes_left(db, "employer", by)
+            found = await people.devices(db, "employer", by, token or "")
+        rows = [DeviceView(device=d.device, since=d.since, here=d.here) for d in found]
+        return Security(codes_left=left, devices=rows)
+
+    @routes.post("/account/password")
+    async def change_password(by: Employer, given: NewPassword, token: Token = None) -> None:
+        with account_step():
+            await accounts.change_password(by, token, proof(given), given.new_password)
+
+    @routes.post("/account/codes/new")
+    async def replace_codes(by: Employer, given: SignIn, token: Token = None) -> BackupCodes:
+        with account_step():
+            return BackupCodes(codes=await accounts.replace_codes(by, token, proof(given)))
+
+    @routes.post("/account/phone")
+    async def new_phone(by: Employer, given: SignIn, token: Token = None) -> Authenticator:
+        with account_step():
+            setup = await accounts.new_phone(by, token, proof(given), "Pevok")
+        return Authenticator(key=setup.key, link=setup.link, picture=setup.picture)
+
+    @routes.post("/account/phone/confirm")
+    async def confirm_phone(by: Employer, given: Code, token: Token = None) -> BackupCodes:
+        with account_step():
+            return BackupCodes(codes=await accounts.confirm_phone(by, token, given.code))
+
+    @routes.post("/account/sign-out-others")
+    async def sign_out_others(by: Employer, token: Token = None) -> None:
+        with account_step():
+            await accounts.sign_out_others(by, token)
+
+    # What the company chose
+
+    @routes.get("/settings")
+    async def read_settings(_: Employer) -> CompanyView:
+        async with sessions() as db:
+            now = await choices(db, settings)
+        return CompanyView(**now.model_dump(), providers=providers())
+
+    @routes.put("/settings")
+    async def save_settings(by: Employer, given: Choices) -> CompanyView:
+        if given.model and not can_use(given.model):
+            raise HTTPException(409, "no_ai_key")
+        async with sessions.begin() as db:
+            await choose(db, given, by)
+        return await read_settings(by)
+
+    @routes.get("/dashboard")
+    async def dashboard(
+        _: Employer,
+        days: Annotated[int, Query_(ge=1, le=91)] = 30,
+        zone: str = "UTC",
+    ) -> DashboardView:
+        try:
+            where = ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError, OSError):
+            raise HTTPException(422, "bad_request") from None
+        async with sessions() as db:
+            per_day = await numbers.per_day(db, days, where)
+            total = await numbers.totals(db)
+            busy = await numbers.busiest(db)
+            used = await Query(Template).filter(templates.USED).count(db)
+        usual = total.usual_seconds
+        return DashboardView(
+            days=[DayView(**d._asdict()) for d in per_day],
+            people=PeopleNow(
+                finished=total.finished, answering=total.answering, waiting=total.waiting
+            ),
+            decisions=Decisions(forward=total.forward, not_now=total.not_now, review=total.review),
+            usual_minutes=None if usual is None else max(1, round(usual / 60)),
+            open_interviews=used,
+            interviews=[Busy(**row._asdict()) for row in busy],
+        )
+
     # Preparing questions
 
     async def shown(db: AsyncSession, row: Template) -> TemplateView:
@@ -299,17 +456,25 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         )
 
     @routes.get("/templates")
-    async def list_templates(_: Employer, after: str | None = None) -> TemplatePage:
+    async def list_templates(
+        _: Employer,
+        find: Annotated[str, Query_(max_length=200)] = "",
+        show: templates.Show = "all",
+        after: str | None = None,
+    ) -> TemplatePage:
+        query = Query(Template).filter(*templates.matching(find, show)).order_by("-created_at")
         async with sessions() as db:
-            page = await _page(Query(Template).order_by("-created_at"), db, after)
-            numbers = await hiring.counts_by_template(db, [row.id for row in page.rows])
+            page = await _page(query, db, after)
+            counted = await hiring.counts_by_template(db, [row.id for row in page.rows])
         rows = [
             TemplateRow(
                 id=row.id,
                 title=row.draft["title"],
                 questions=len(row.draft["questions"]),
                 minutes=row.draft["minutes"],
-                **numbers.get(row.id, {}),
+                level=row.draft.get("level", 1),
+                made_at=row.created_at,
+                **counted.get(row.id, {}),
             )
             for row in page.rows
         ]
@@ -318,7 +483,11 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     @routes.post("/templates")
     async def new_template(by: Employer) -> TemplateView:
         async with database() as db:
-            return await shown(db, await templates.new_template(db, by))
+            now = await choices(db, settings)
+            start = templates.Draft(
+                company=now.company, minutes=now.minutes, follow_ups=now.follow_ups, level=now.level
+            )
+            return await shown(db, await templates.new_template(db, by, start))
 
     @routes.get("/templates/{template_id}")
     async def read_template(_: Employer, template_id: UUID) -> TemplateView:
@@ -358,13 +527,14 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     async def invite(by: Employer, template_id: UUID, given: Invitation) -> Invited:
         open_for = timedelta(days=given.days)
         async with database() as db:
+            keep_days = (await choices(db, settings)).keep_days
             interview_id, key = await hiring.invite(
                 db,
                 template_id,
                 given.name.strip(),
                 given.email,
                 open_for,
-                settings.keep_days,
+                keep_days,
                 by,
             )
         return Invited(id=interview_id, link=link_of(key))
@@ -372,7 +542,7 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     @routes.get("/overview")
     async def overview(_: Employer) -> Overview:
         async with sessions() as db:
-            numbers = await hiring.counts(db)
+            counted = await hiring.counts(db)
             rows = await hiring.waiting_requests(db, limit=MOST_REQUESTS)
         requests = []
         for row in rows:
@@ -388,7 +558,7 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
                 )
                 for want in wants
             ]
-        return Overview(counts=numbers, requests=requests)
+        return Overview(counts=counted, requests=requests)
 
     @routes.get("/interviews")
     async def list_interviews(
