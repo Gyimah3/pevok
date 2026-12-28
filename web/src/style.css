@@ -80,15 +80,21 @@ ol {
 }
 h1,
 h2 {
+  font-weight: 500;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+h2 {
   font-size: 16px;
   line-height: 1.4;
   font-weight: 600;
 }
-h2 {
-  font-size: 18px;
-}
 b {
   font-weight: 600;
+}
+::placeholder {
+  color: var(--ink3);
+  opacity: 1;
 }
 a {
   color: inherit;

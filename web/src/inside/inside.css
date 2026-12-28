@@ -539,10 +539,6 @@ code {
   padding-left: 40px;
   field-sizing: fixed;
 }
-.find input::placeholder {
-  color: var(--ink3);
-  opacity: 1;
-}
 .pickr {
   flex: 0 0 150px;
 }
