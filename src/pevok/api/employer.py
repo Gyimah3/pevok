@@ -19,8 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
+from pevok.ai.chosen import Check, ChosenAI, LimitReached, ProviderView
+from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
-from pevok.api.ai import Provider, can_use, providers
 from pevok.api.logo import address, sent_picture
 from pevok.api.sign_in import NewAccount, SignInCookie, device_name, refusal
 from pevok.core.config import Settings
@@ -32,7 +33,7 @@ from pevok.db.tables import Base, Change, Interview, Template
 from pevok.events.changes import note
 from pevok.interviews import dashboard as numbers
 from pevok.interviews import hiring, privacy, templates
-from pevok.interviews.company import Choices, choices, choose, logo, set_logo
+from pevok.interviews.company import Choices, Model, choices, choose, logo, set_logo
 from pevok.interviews.conductor import Plan, Progress
 from pevok.interviews.report import QuestionReport, conversation
 from pevok.interviews.run import Refused
@@ -53,14 +54,26 @@ class Me(BaseModel):
     name: str = ""
     account: people.Stage
     signed_in: bool
-    ai: str | None
-    """The AI that writes follow-ups. None when there is none."""
+    ai: bool
+    """Whether an AI writes follow-ups."""
     company: str = ""
     logo: str | None = None
 
 
+class UsedView(BaseModel):
+    """How much AI was used this month."""
+
+    requests: int
+    tokens: int
+
+
+class Try(BaseModel):
+    model: Model
+
+
 class CompanyView(Choices):
-    providers: list[Provider]
+    providers: list[ProviderView]
+    used: UsedView
     logo: str | None
 
 
@@ -212,7 +225,7 @@ class ChangePage(BaseModel):
     next: str | None
 
 
-def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
+def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> APIRouter:
     accounts = Accounts(sessions, settings.secret_key, "employer")
     cookie = SignInCookie(EMPLOYER_SESSION, settings)
 
@@ -242,7 +255,7 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         async with sessions() as db:
             found = await people.signed_in_as(db, "employer", token)
             if found is None:
-                return Me(email=None, account="none", signed_in=False, ai=None)
+                return Me(email=None, account="none", signed_in=False, ai=False)
             name = await people.name_of(db, "employer", found[0])
             chosen, picture = await choices(db, settings), await logo(db)
         return Me(
@@ -250,7 +263,7 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             name=name,
             account=found[1],
             signed_in=True,
-            ai=chosen.ai,
+            ai=chosen.model is not None,
             company=chosen.company,
             logo=address(picture),
         )
@@ -261,7 +274,7 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             return await me(token)
         async with sessions() as db:
             email = await people.invited_employer(db, given.credentials)
-        return Me(email=email, account="none", signed_in=False, ai=None)
+        return Me(email=email, account="none", signed_in=False, ai=False)
 
     @routes.post("/account")
     async def create(given: Given, new: NewAccount, response: Response, agent: Agent = None) -> Me:
@@ -281,16 +294,31 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     @routes.get("/settings")
     async def read_settings(_: Employer) -> CompanyView:
         async with sessions() as db:
-            now, picture = await choices(db, settings), await logo(db)
-        return CompanyView(**now.model_dump(), providers=providers(), logo=address(picture))
+            now, picture, use = await choices(db, settings), await logo(db), await used(db)
+        return CompanyView(
+            **now.model_dump(),
+            providers=ai.providers(),
+            used=UsedView(requests=use.requests, tokens=use.tokens),
+            logo=address(picture),
+        )
 
     @routes.put("/settings")
     async def save_settings(by: Employer, given: Choices) -> CompanyView:
-        if given.model and not can_use(given.model):
+        if not all(ai.can_use(model) for model in (given.model, given.backup) if model):
             raise HTTPException(409, "no_ai_key")
         async with sessions.begin() as db:
             await choose(db, given, by)
         return await read_settings(by)
+
+    @routes.post("/settings/ai-test")
+    async def test_ai(_: Employer, given: Try) -> Check:
+        """Sends a made-up answer. It can cost a little, so it counts towards the limit."""
+        if not ai.can_use(given.model):
+            raise HTTPException(409, "no_ai_key")
+        try:
+            return await ai.check(given.model)
+        except LimitReached:
+            raise HTTPException(409, "ai_limit") from None
 
     @routes.put("/logo")
     async def new_logo(by: Employer, request: Request) -> CompanyView:

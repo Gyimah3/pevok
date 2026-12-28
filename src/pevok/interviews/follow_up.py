@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+from collections.abc import Sequence
 from typing import Any, NamedTuple, Protocol
 
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
@@ -13,7 +15,6 @@ from pevok.interviews.conductor import PlanQuestion
 
 MAX_LENGTH = 400
 SECONDS = 20
-TRIES = 2
 
 SYSTEM = f"""You help run a job interview. Decide whether one follow-up question would help the
 candidate show what the employer is looking for.
@@ -41,9 +42,9 @@ class Suggestion(BaseModel):
 
 class FollowUps(Protocol):
     async def suggest(
-        self, question: PlanQuestion, exchange: list[Exchange], agreed: str | None
+        self, question: PlanQuestion, exchange: list[Exchange], agreed: Sequence[str]
     ) -> str | None:
-        """`agreed` is the company whose AI the candidate agreed to."""
+        """`agreed` are the companies whose AI the candidate agreed to."""
         ...
 
 
@@ -61,17 +62,18 @@ class ModelFollowUps:
         self._model: Any = model.with_structured_output(Suggestion)
         self._seconds = seconds
 
-    async def suggest(self, question: PlanQuestion, exchange: list[Exchange]) -> str | None:
-        messages = build_messages(question, exchange)
-        for attempt in range(1, TRIES + 1):
-            try:
-                async with asyncio.timeout(self._seconds):
-                    reply = await self._model.ainvoke(messages)
-                return _usable(reply)
-            except Exception:
-                if attempt == TRIES:
-                    raise
-        return None
+    async def suggest(
+        self,
+        question: PlanQuestion,
+        exchange: list[Exchange],
+        callbacks: Sequence[BaseCallbackHandler] = (),
+    ) -> str | None:
+        """Asks once. Whoever calls it decides about trying again."""
+        async with asyncio.timeout(self._seconds):
+            reply = await self._model.ainvoke(
+                build_messages(question, exchange), {"callbacks": list(callbacks)}
+            )
+        return _usable(reply)
 
 
 def _usable(reply: object) -> str | None:

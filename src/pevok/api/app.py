@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.middleware.base import RequestResponseEndpoint
 
-from pevok.api.ai import ChosenAI
+from pevok.ai.chosen import ChosenAI
 from pevok.api.candidate import candidate_routes
 from pevok.api.employer import employer_routes
 from pevok.api.logo import logo_routes
@@ -68,7 +68,8 @@ async def run_jobs(sessions: Sessions, follow_ups: FollowUps, tasks: int) -> Non
 def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastAPI:
     engine = make_engine(settings.database_url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
-    follow_ups = follow_ups or ChosenAI(sessions, settings)
+    ai = ChosenAI(sessions, settings)
+    follow_ups = follow_ups or ai
     wake = Wake()
 
     @asynccontextmanager
@@ -81,8 +82,8 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
 
     app = FastAPI(title="Pevok", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-    app.include_router(candidate_routes(sessions, settings))
-    app.include_router(employer_routes(sessions, settings))
+    app.include_router(candidate_routes(sessions, settings, ai))
+    app.include_router(employer_routes(sessions, settings, ai))
     app.include_router(logo_routes(sessions))
     if settings.practice:
         app.include_router(practice_routes(sessions, settings))

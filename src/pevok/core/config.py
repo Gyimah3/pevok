@@ -1,14 +1,19 @@
 """All settings, read from PEVOK_* variables or a .env file."""
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="PEVOK_", env_file=".env", env_ignore_empty=True, extra="ignore"
+        env_prefix="PEVOK_",
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     database_url: str = Field(repr=False)
@@ -24,6 +29,10 @@ class Settings(BaseSettings):
     """Delete new interviews this many days after they end. None keeps them until someone does."""
     model: str | None = None
     """The AI that suggests follow-up questions, as provider:model. None means no follow-ups."""
+    own_ai_url: str | None = None
+    """Your own AI server, if it speaks the OpenAI format. Then choose it under Settings, AI."""
+    own_ai_key: SecretStr | None = None
+    """The key for that server, if it needs one."""
     practice: bool = False
     """Lets anyone who can open this server make an account and practise."""
     worker_tasks: int = Field(default=8, ge=0)
@@ -32,3 +41,14 @@ class Settings(BaseSettings):
     """How long a new connection has to say who it is."""
     poll_seconds: float = Field(default=1, gt=0)
     """How often to look for events that another process saved."""
+
+    @field_validator("own_ai_url")
+    @classmethod
+    def _web_address(cls, url: str | None) -> str | None:
+        if url is not None:
+            parts = urlsplit(url)
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                raise ValueError("Write the full address, such as https://ai.example.com/v1")
+            if parts.username or parts.password:
+                raise ValueError("Put the key in PEVOK_OWN_AI_KEY, not in the address")
+        return url

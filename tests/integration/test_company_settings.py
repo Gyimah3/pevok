@@ -6,8 +6,6 @@ import pytest
 
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions
-from pevok.interviews.conductor import PlanQuestion
-from pevok.interviews.follow_up import Exchange
 from tests.integration.conftest import StartServer
 from tests.integration.test_accounts_api import browser
 from tests.integration.test_employer_api import employer
@@ -35,7 +33,13 @@ async def test_new_interviews_start_with_the_chosen_values(
         assert (draft["company"], draft["minutes"]) == ("Northwind", 45)
         assert (draft["follow_ups"], draft["level"]) == (2, 2)
         assert "settings_changed" in await actions(boss)
-        for wrong in ({"minutes": 1}, {"keep_days": 0}, {"model": "no-provider"}, {"other": 1}):
+        for wrong in (
+            {"minutes": 1},
+            {"keep_days": 0},
+            {"model": "no-provider"},
+            {"month_tokens": 5},
+            {"other": 1},
+        ):
             reply = await boss.http.put("/api/employer/settings", json=wrong)
             assert reply.status_code == 422, wrong
 
@@ -73,39 +77,11 @@ async def test_choosing_an_ai(
         assert (no_key.status_code, no_key.json()["detail"]) == (409, "no_ai_key")
         _, key = await boss.invite(await boss.template())
         async with browser(host, key) as sam:
-            assert (await sam.info())["ai"] is None
+            assert (await sam.info())["ai"] == []
             await put(boss, model="openai:some-model")
-            assert (await sam.info())["ai"] == "openai"
-            await sam.post("/agree", ai="openai")
+            assert (await sam.info())["ai"] == ["openai"]
+            await sam.post("/agree", ai=["openai"])
             await put(boss, model="ollama:other")
             # They agreed to the first one, so that is still what they see.
-            assert (await sam.info())["ai"] == "openai"
-        assert (await boss.get(""))["ai"] == "ollama"
-
-
-async def test_answers_only_go_to_the_ai_a_candidate_agreed_to(
-    sessions: Sessions, settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from pevok.api import ai
-
-    asked: list[str] = []
-
-    class Fake:
-        def __init__(self, model: str) -> None:
-            self.model = model
-
-        async def suggest(self, *_: Any) -> str:
-            asked.append(self.model)
-            return "And then?"
-
-    monkeypatch.setattr(ai, "_open", Fake)
-    settings.model = "ollama:one"
-    chosen = ai.ChosenAI(sessions, settings)
-    question = PlanQuestion(id="a", text="?", looking_for="x", seconds=60)
-    said = [Exchange("?", "words")]
-    assert await chosen.suggest(question, said, "ollama") == "And then?"
-    assert await chosen.suggest(question, said, "openai") is None
-    assert await chosen.suggest(question, said, None) is None
-    settings.model = None
-    assert await chosen.suggest(question, said, "ollama") is None
-    assert asked == ["ollama:one"]
+            assert (await sam.info())["ai"] == ["openai"]
+        assert (await boss.get(""))["ai"] is True

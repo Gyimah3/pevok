@@ -14,6 +14,7 @@ from pevok.db.tables import CompanyLogo, CompanySetting
 from pevok.events.changes import note
 
 ONLY_ROW = 1
+Model = Annotated[Storable, Field(max_length=200, pattern=r"^\w+:\S+$")]
 
 
 class Choices(BaseModel):
@@ -25,13 +26,19 @@ class Choices(BaseModel):
     level: int = Field(default=1, ge=0, le=2)
     keep_days: int | None = Field(default=None, ge=1, le=3650)
     """New invitations only. People already invited keep what they were told."""
-    model: Annotated[Storable, Field(max_length=200, pattern=r"^\w+:\S+$")] | None = None
+    model: Model | None = None
     """The AI for follow-ups, as provider:model. None means no AI."""
+    backup: Model | None = None
+    """Takes over when that one fails."""
+    month_tokens: int | None = Field(default=None, ge=1_000, le=1_000_000_000_000)
+    """The AI stops for the rest of the month after this many. None means no limit."""
 
     @property
-    def ai(self) -> str | None:
-        """The provider, which is what candidates are told."""
-        return self.model.partition(":")[0] if self.model else None
+    def models(self) -> list[str]:
+        """The AI, then its backup. Without an AI there is no backup either."""
+        if self.model is None:
+            return []
+        return list(dict.fromkeys(m for m in (self.model, self.backup) if m))
 
 
 async def choices(db: AsyncSession, settings: Settings) -> Choices:

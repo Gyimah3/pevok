@@ -18,7 +18,7 @@ from pevok.accounts.accounts import (
     remove_account,
     reset_practice,
 )
-from pevok.api.ai import ChosenAI
+from pevok.ai.chosen import ChosenAI, own_ai
 from pevok.api.app import create_app, run_jobs
 from pevok.benchmark.data import load_items, save_items
 from pevok.benchmark.report import describe
@@ -176,7 +176,8 @@ def main() -> int:
     load_dotenv(".env")  # The AI libraries read their keys from the environment, not from Settings.
     settings = Settings()  # type: ignore[call-arg]  # Read from the environment.
     if args.command in ("serve", "worker") and settings.model:
-        open_model(settings.model)  # Say now if it cannot work, not during an interview.
+        # Say now if it cannot work, not during an interview.
+        open_model(settings.model, own_ai(settings))
     if args.command == "serve":
         uvicorn.run(
             create_app(settings),

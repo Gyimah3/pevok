@@ -1,5 +1,6 @@
 """Who may enter an interview."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -59,7 +60,7 @@ async def ask_new_link(db: AsyncSession, key: str) -> None:
 
 
 async def agree(
-    db: AsyncSession, interview_id: UUID, *, extra_time: bool = False, ai: str | None = None
+    db: AsyncSession, interview_id: UUID, *, extra_time: bool = False, ai: Sequence[str] = ()
 ) -> None:
     """Records that the candidate agrees to an AI interview. Only possible before it starts."""
     row = await db.get_one(Interview, interview_id, with_for_update=True)
@@ -68,7 +69,7 @@ async def agree(
     if row.agreed_at is None:
         await append(db, interview_id, "agreed", {"extra_time": extra_time}, "employer")
         row.agreed_at = datetime.now(UTC)
-        row.agreed_ai = ai
+        row.agreed_ai = list(ai)
     row.extra_time = extra_time
 
 

@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -27,7 +28,7 @@ class Always:
         self.seen: list[list[Exchange]] = []
 
     async def suggest(
-        self, question: PlanQuestion, exchange: list[Exchange], agreed: str | None
+        self, question: PlanQuestion, exchange: list[Exchange], agreed: Sequence[str]
     ) -> str | None:
         self.seen.append(exchange)
         if self.fails:

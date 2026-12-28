@@ -1,6 +1,6 @@
 """Every table. After a change, run: make migration name="what changed"."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,12 +12,13 @@ from sqlalchemy import (
     Identity,
     Index,
     MetaData,
+    String,
     UniqueConstraint,
     false,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -34,6 +35,7 @@ class Base(DeclarativeBase):
     type_annotation_map = {  # noqa: RUF012
         datetime: DateTime(timezone=True),
         dict[str, Any]: JSONB,
+        list[str]: ARRAY(String),
     }
 
 
@@ -90,8 +92,8 @@ class Interview(Base):
     """Where the interview is now. Only `interviews/run.py` changes it."""
     agreed_at: Mapped[datetime | None]
     """When the candidate agreed to an AI interview. It cannot start before that."""
-    agreed_ai: Mapped[str | None]
-    """The company whose AI they agreed to. Their answers go to no other."""
+    agreed_ai: Mapped[list[str]] = mapped_column(default=list, server_default="{}")
+    """The companies whose AI they agreed to. Their answers go to no other."""
     extra_time: Mapped[bool] = mapped_column(default=False, server_default=false())
     person_asked_at: Mapped[datetime | None]
     """When the candidate asked for a person instead of the AI."""
@@ -305,6 +307,20 @@ class CompanySetting(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     chosen: Mapped[dict[str, Any]]
+
+
+class AiUse(Base):
+    """What each AI model was used for in a month. It holds no candidate's words."""
+
+    __tablename__ = "ai_use"
+
+    month: Mapped[date] = mapped_column(primary_key=True)
+    """Its first day."""
+    job: Mapped[str] = mapped_column(primary_key=True)
+    model: Mapped[str] = mapped_column(primary_key=True)
+    requests: Mapped[int] = mapped_column(BigInteger)
+    tokens_in: Mapped[int] = mapped_column(BigInteger)
+    tokens_out: Mapped[int] = mapped_column(BigInteger)
 
 
 class CompanyLogo(Base):

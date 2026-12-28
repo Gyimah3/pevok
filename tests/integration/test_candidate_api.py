@@ -32,7 +32,7 @@ async def test_only_the_key_opens_the_page(start_server: StartServer, sessions: 
         "minutes": 10,
         "questions": 3,
         "checks": ["secret aim 1", "secret aim 2", "secret aim 3"],
-        "ai": None,
+        "ai": [],
         "status": "ready",
         "agreed": False,
         "extra_time": False,

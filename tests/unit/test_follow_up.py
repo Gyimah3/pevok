@@ -16,7 +16,7 @@ class Model:
     def with_structured_output(self, schema: object) -> "Model":
         return self
 
-    async def ainvoke(self, messages: object) -> object:
+    async def ainvoke(self, messages: object, config: object = None) -> object:
         reply = self.replies.pop(0)
         if reply == "hang":
             await asyncio.sleep(60)
@@ -44,10 +44,9 @@ async def test_no_follow_up_when_none_is_needed(no: tuple[bool, str]) -> None:
 @pytest.mark.parametrize(
     "bad", [ConnectionError(), "hang", None, Suggestion(ask=True, question="x" * 401)]
 )
-async def test_one_bad_reply_is_tried_again_and_two_give_up(bad: object) -> None:
-    assert await ai(bad, GOOD).suggest(Q, []) == "Why that way?"
+async def test_a_bad_reply_is_an_error(bad: object) -> None:
     with pytest.raises((ConnectionError, TimeoutError, ValueError)):
-        await ai(bad, bad).suggest(Q, [])
+        await ai(bad).suggest(Q, [])
 
 
 def test_the_candidates_words_are_only_data() -> None:

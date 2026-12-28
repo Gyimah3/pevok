@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts.accounts import SESSION, Accounts, Refused, Stage, state
+from pevok.ai.chosen import ChosenAI
 from pevok.api.logo import address
 from pevok.api.sign_in import (
     Authenticator,
@@ -24,6 +25,7 @@ from pevok.api.sign_in import (
     refusal,
 )
 from pevok.core.config import Settings
+from pevok.core.text import Storable
 from pevok.db.engine import Sessions
 from pevok.db.tables import Interview
 from pevok.events.changes import CANDIDATE
@@ -48,8 +50,8 @@ class Info(BaseModel):
     minutes: int
     questions: int
     checks: list[str]
-    ai: str | None
-    """Who receives the answers to word follow-ups. None when no AI does."""
+    ai: list[str]
+    """Who may receive the answers to word follow-ups. Empty when no AI does."""
     status: Literal["ready", "started", "finished"]
     agreed: bool
     extra_time: bool
@@ -67,11 +69,11 @@ class Info(BaseModel):
 
 class Agreement(BaseModel):
     extra_time: bool = False
-    ai: str | None = Field(default=None, max_length=50)
-    """The AI company the page named when they agreed. Answers go to no other."""
+    ai: list[Annotated[Storable, Field(max_length=300)]] = Field(default=[], max_length=2)
+    """The AI companies the page named when they agreed. Answers go to no other."""
 
 
-def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
+def candidate_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> APIRouter:
     routes = APIRouter(prefix="/api/candidate")
     accounts = Accounts(sessions, settings.secret_key, "candidate")
     cookie = SignInCookie(SESSION, settings)
@@ -104,7 +106,7 @@ def candidate_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             minutes=round(plan.seconds / 60),
             questions=len(plan.questions),
             checks=[q.looking_for for q in plan.questions],
-            ai=chosen.ai if row.agreed_at is None else row.agreed_ai,
+            ai=ai.companies(chosen) if row.agreed_at is None else row.agreed_ai,
             status=status if status in ("ready", "finished") else "started",
             agreed=row.agreed_at is not None,
             extra_time=row.extra_time,
