@@ -2,7 +2,7 @@
 
 An open source AI interviewer that shows its proof: every score comes with the candidate's exact words, and a person makes the decision.
 
-**Status: early foundation.** A candidate can take a whole text interview in the browser. Employers can write questions, invite people, read the answers and decide. Scoring is not proven yet, so do not use it for real hiring. See [the phases](docs/phases.md).
+**Status: early foundation.** A candidate can take a whole text interview in the browser. Employers can write questions, invite people, read the answers and decide. Students can practise, if the server allows it. Scoring is not proven yet, so do not use it for real hiring. See [the phases](docs/phases.md).
 
 ## Install
 
@@ -32,6 +32,7 @@ make e2e      # take real interviews in a real browser
 - [Testing an AI model against people](docs/benchmark.md)
 - [The live connection](docs/live-connection.md)
 - [The employer's side](docs/employers.md)
+- [The practice side](docs/practice.md)
 - [Accounts](docs/accounts.md)
 - [Installing and sharing](docs/install.md)
 - [Asking the database](docs/queries.md)

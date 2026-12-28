@@ -122,6 +122,12 @@ export function explain(error: unknown): string {
       return "This person has already started, so the link stays open.";
     case "no_ai_key":
       return "This server has no key for that AI yet. Add it, restart Pevok, then try again.";
+    case "account_exists":
+      return "This email already has an account. Sign in instead.";
+    case "time_up":
+      return "The time was up, so this answer was not saved.";
+    case "too_many":
+      return "You have reached the most this server keeps. Delete something first.";
     case "not_a_picture":
       return "We cannot use that file. Choose a PNG, JPEG or WebP picture.";
     case "not_finished":
@@ -131,4 +137,10 @@ export function explain(error: unknown): string {
     default:
       return "Something changed. Reload this page and try again.";
   }
+}
+
+/** Names a message, so sending it twice saves it once. `randomUUID` is missing without https. */
+export function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }

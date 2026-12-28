@@ -12,9 +12,9 @@ import {
   type Report,
   type Show,
 } from "./client";
-import { Pages, Requests } from "./Interviews";
+import { Requests } from "./Interviews";
 import { NewLink } from "./NewLink";
-import { Choices, Dialog, Do, go, Link, Page as Frame, Problem, useRun } from "./parts";
+import { Choices, Dialog, Do, go, Link, Page as Frame, Problem, useRun, Pages } from "./parts";
 
 const TABS: [Show, string][] = [
   ["all", "All"],

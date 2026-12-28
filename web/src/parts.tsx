@@ -24,6 +24,11 @@ const PATHS = {
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.6-4.200 3.600-6.500 7.500-6.500s6.900 2.300 7.500 6.500",
   out: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   chevron: "M6 9l6 6 6-6",
+  mark: "M7 4h10v16l-5-4-5 4z",
+  rise: "M4 19h16M6 15v-3M11 15V9M16 15V5",
+  save: "M12 4v11M7 11l5 5 5-5M5 20h14",
+  bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+  again: "M19 12a7 7 0 1 1-2-5M19 4v4h-4",
   aim: "M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
 };
 export type IconName = keyof typeof PATHS;

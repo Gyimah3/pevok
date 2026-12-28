@@ -1,0 +1,471 @@
+{
+  "checks": {
+    "own": {
+      "name": "What you did yourself",
+      "advice": "Start one sentence with “I” and a doing word: I counted, I called, I rewrote."
+    },
+    "end": {
+      "name": "How it ended",
+      "advice": "Add one last sentence: what was different afterwards? A number helps."
+    },
+    "real": {
+      "name": "One real example",
+      "advice": "Pick one day, class or job, and say where you were."
+    },
+    "why": {
+      "name": "Your reason",
+      "advice": "Add one “because” to your main choice."
+    },
+    "learn": {
+      "name": "What changed after",
+      "advice": "Finish with “Now I…” and one habit you kept."
+    },
+    "first": {
+      "name": "A clear first step",
+      "advice": "Open with “First I would” and one single step."
+    },
+    "check": {
+      "name": "How you would know it worked",
+      "advice": "Name one thing you would count or compare."
+    },
+    "hear": {
+      "name": "That you listened",
+      "advice": "Say what you asked, or what you heard, before what you did."
+    },
+    "next": {
+      "name": "A next step for them",
+      "advice": "End with what you will do for them, and by when."
+    },
+    "match": {
+      "name": "A link to this job",
+      "advice": "Name one thing this job needs and join it to something you did."
+    }
+  },
+  "questions": [
+    {
+      "id": "s1",
+      "kind": "screen",
+      "skill": "Interest",
+      "texts": [
+        "What about this job made you apply?",
+        "Which part of this job is closest to what you do now?",
+        "What would you need to see here to leave your current job?"
+      ],
+      "checks": [
+        "match",
+        "real",
+        "why"
+      ],
+      "opening": "The part of the advert I kept reading twice was…",
+      "example": "The advert says the team answers questions from shops every day, and I enjoy that part most. In my course project I turned a messy sales table into one page for a café owner. I want to do more of it because people use the answer the same week."
+    },
+    {
+      "id": "s2",
+      "kind": "screen",
+      "skill": "Experience",
+      "texts": [
+        "Which class, job or project prepared you most for this?",
+        "What did you own in your last job, from start to finish?",
+        "What is the largest thing you have been responsible for?"
+      ],
+      "checks": [
+        "real",
+        "own",
+        "match"
+      ],
+      "opening": "The one that helped most was my…",
+      "example": "My statistics course prepared me most. I cleaned a survey of 800 answers and found that 60 people had answered twice. This job asks for careful checking, and that was the part I liked."
+    },
+    {
+      "id": "s3",
+      "kind": "screen",
+      "skill": "Being clear",
+      "texts": [
+        "Tell me about yourself in one minute.",
+        "Tell me about your work in one minute.",
+        "What should I know about you in one minute?"
+      ],
+      "checks": [
+        "real",
+        "own",
+        "match"
+      ],
+      "opening": "Right now I spend most of my week on…",
+      "example": "I am in my last year of economics, and I work Saturdays in a bookshop. I started a small sheet there that shows which books run out, so we order them earlier. That is why this job caught my eye: the same question, with more data."
+    },
+    {
+      "id": "s4",
+      "kind": "screen",
+      "skill": "Strengths",
+      "texts": [
+        "What are you good at? Please give me proof.",
+        "What do people come to you for at work?",
+        "What do you do better than most people at your level?"
+      ],
+      "checks": [
+        "real",
+        "own",
+        "end"
+      ],
+      "opening": "People at my… come to me when…",
+      "example": "I am good at making things simple. At my bookshop I rewrote the returns page from two pages to five lines. After that, new staff stopped asking how it works."
+    },
+    {
+      "id": "s5",
+      "kind": "screen",
+      "skill": "Your questions",
+      "texts": [
+        "What would you like to ask us?",
+        "What would you ask the team before saying yes?",
+        "What would worry you about joining us?"
+      ],
+      "checks": [
+        "match",
+        "why",
+        "first"
+      ],
+      "opening": "What would someone in this job…",
+      "example": "What would someone in this job finish in the first month? I ask because I learn fastest with one clear task."
+    },
+    {
+      "id": "p1",
+      "kind": "past",
+      "skill": "Teamwork",
+      "texts": [
+        "Tell me about a group project where someone did not do their part.",
+        "Tell me about a disagreement with a teammate. What happened next?",
+        "Tell me about two people on your team who could not work together."
+      ],
+      "checks": [
+        "hear",
+        "own",
+        "end"
+      ],
+      "opening": "In my… one person…",
+      "example": "In my marketing course one person stopped coming to meetings. I called him and asked what was going on, and he was working nights. I moved his part to the weekend. In the end all four of us presented."
+    },
+    {
+      "id": "p2",
+      "kind": "past",
+      "skill": "Learning",
+      "texts": [
+        "Tell me about feedback that was hard to hear.",
+        "Tell me about feedback that changed how you work.",
+        "Tell me about feedback you disagreed with at first."
+      ],
+      "checks": [
+        "real",
+        "own",
+        "learn"
+      ],
+      "opening": "The comment that stung was…",
+      "example": "Last term my teacher said my report was too long to read. I cut it from twelve pages to four and put the answer on top. Now I write the last line first, every time."
+    },
+    {
+      "id": "p3",
+      "kind": "past",
+      "skill": "Under pressure",
+      "texts": [
+        "Tell me about a time you had too much to do.",
+        "Tell me about two deadlines that clashed. What did you drop?",
+        "Tell me about saying no to something important."
+      ],
+      "checks": [
+        "real",
+        "why",
+        "end"
+      ],
+      "opening": "The busiest week I remember was…",
+      "example": "In my exam month I also had three shifts at the bookshop. I swapped two of them, because the exams came once and the shifts came every week. I passed all four exams and kept the job."
+    },
+    {
+      "id": "p4",
+      "kind": "past",
+      "skill": "Owning mistakes",
+      "texts": [
+        "Tell me about a mistake you made and what you did next.",
+        "Tell me about a mistake at work that changed how you do things.",
+        "Tell me about a big decision you got wrong. What did it cost?"
+      ],
+      "checks": [
+        "own",
+        "end",
+        "learn"
+      ],
+      "opening": "I noticed it when…",
+      "example": "I sent last month's price list to forty shops. I called the ten biggest the same morning and sent the right one with a short apology. After that nobody ordered at the old price. Now I open every file once more before I send it."
+    },
+    {
+      "id": "p5",
+      "kind": "past",
+      "skill": "Starting something",
+      "texts": [
+        "Tell me about something you started without being asked.",
+        "Tell me about something at work you fixed without being asked.",
+        "Tell me about a change you began that others kept going."
+      ],
+      "checks": [
+        "real",
+        "own",
+        "end"
+      ],
+      "opening": "Nobody had asked for it, but…",
+      "example": "At my running club new people often left after one visit. I walked the first lap with them every Tuesday. By spring nine of them were still coming, and two now lead the group."
+    },
+    {
+      "id": "t1",
+      "kind": "tech",
+      "skill": "Problem solving",
+      "texts": [
+        "Tell me about something that broke, and how you found out why.",
+        "Describe a problem at work that took you days to solve.",
+        "Describe an outage or failure you led the team through."
+      ],
+      "checks": [
+        "real",
+        "own",
+        "end"
+      ],
+      "opening": "The first sign was…",
+      "example": "In my second-year project the app crashed when people uploaded photos. I tried smaller and smaller photos until only files over 5 MB broke it. After that we set a size limit, and nobody lost a photo again."
+    },
+    {
+      "id": "t2",
+      "kind": "tech",
+      "skill": "Building things well",
+      "texts": [
+        "Walk me through something you built, from the idea to people using it.",
+        "Tell me about a part of a system you owned. What would you change now?",
+        "Tell me about a design others disagreed with. How did it turn out?"
+      ],
+      "checks": [
+        "own",
+        "why",
+        "end"
+      ],
+      "opening": "It started because…",
+      "example": "I made a budget sheet for our student club. I kept it to one page, because the treasurer opened it on her phone. The club finished the year with money left, for the first time in three years."
+    },
+    {
+      "id": "t3",
+      "kind": "tech",
+      "skill": "Careful work",
+      "texts": [
+        "How do you check your work before someone else sees it?",
+        "How do you change something many people depend on?",
+        "How did you make work safer for a whole team?"
+      ],
+      "checks": [
+        "first",
+        "check",
+        "real"
+      ],
+      "opening": "Before I send anything, I…",
+      "example": "First I leave it for an hour, since I miss my own mistakes when I am tired. Then I check three totals by hand. In my statistics course that caught a column I had added twice."
+    },
+    {
+      "id": "t4",
+      "kind": "tech",
+      "skill": "Learning tools",
+      "texts": [
+        "Tell me about a tool you taught yourself.",
+        "Tell me about a tool you brought into your team.",
+        "Tell me about a tool you decided to stop using."
+      ],
+      "checks": [
+        "real",
+        "own",
+        "end"
+      ],
+      "opening": "I needed it for…",
+      "example": "Last summer I learned SQL to sort my aunt's shop orders. I wrote one question at a time and checked each answer against her paper list. Now she sees late orders in a minute, not an afternoon."
+    },
+    {
+      "id": "t5",
+      "kind": "tech",
+      "skill": "Explaining",
+      "texts": [
+        "Explain something technical to someone who has never seen it.",
+        "Explain your last project to someone outside your field.",
+        "Explain a hard technical choice to the people who pay for it."
+      ],
+      "checks": [
+        "first",
+        "why",
+        "check"
+      ],
+      "opening": "Imagine a shelf where…",
+      "example": "First I would say a database is a shelf where every box has a label. That matters because you can find one box without opening the rest. To check it landed, I would ask them to find a box for me."
+    },
+    {
+      "id": "c1",
+      "kind": "case",
+      "skill": "Breaking it down",
+      "texts": [
+        "A shop sells less this month than last. What would you look at first?",
+        "Sales fell 15% in three months. How would you find out why?",
+        "Sales fell 15% and two managers blame each other. How do you find the truth?"
+      ],
+      "checks": [
+        "first",
+        "why",
+        "check"
+      ],
+      "opening": "First I would find out if…",
+      "example": "First I would ask if the shop was open the same number of days. I start there because it is quick to rule out. Then I would compare the number of customers with what each one spent, to see which of the two fell."
+    },
+    {
+      "id": "c2",
+      "kind": "case",
+      "skill": "Choosing",
+      "texts": [
+        "You can fix one of three problems this week. How do you pick?",
+        "You have half the budget you asked for. What goes first?",
+        "Which profitable thing would you stop doing, and why?"
+      ],
+      "checks": [
+        "first",
+        "why",
+        "check"
+      ],
+      "opening": "First I would write down who…",
+      "example": "First I would write down who is hurt by each problem, and how often. I would take the one that stops people from paying, because the others only annoy them. On Friday I would count how many people still got stuck."
+    },
+    {
+      "id": "c3",
+      "kind": "case",
+      "skill": "Checking it worked",
+      "texts": [
+        "How would you know your idea helped?",
+        "What would you measure, and when would you stop?",
+        "What result would prove you wrong?"
+      ],
+      "checks": [
+        "check",
+        "first",
+        "why"
+      ],
+      "opening": "Before I change anything I would count…",
+      "example": "Before I change anything I would count how many people finish the form today. I would compare it with the same weekdays after the change, because weekends look different. If it has not moved in two weeks, I would undo it."
+    },
+    {
+      "id": "c4",
+      "kind": "case",
+      "skill": "Careful guesses",
+      "texts": [
+        "About how many cups of coffee does a train station sell in a day?",
+        "About how many support messages does a city bus company get in a month?",
+        "About how much would it cost to feed a school for a week?"
+      ],
+      "checks": [
+        "first",
+        "why",
+        "check"
+      ],
+      "opening": "First I would count the people who…",
+      "example": "First I would take the people: say 20,000 on a weekday. I would guess one in ten buys coffee, because most are in a hurry. That gives 2,000 cups, and I would check it by watching one stall for ten minutes."
+    },
+    {
+      "id": "c5",
+      "kind": "case",
+      "skill": "Saying no",
+      "texts": [
+        "Someone wants in one week what takes two. What do you do?",
+        "Your biggest customer wants something you do not make. What do you say?",
+        "The owner wants to launch and you think it is too early. What do you do?"
+      ],
+      "checks": [
+        "hear",
+        "first",
+        "next"
+      ],
+      "opening": "First I would ask what the date is for…",
+      "example": "First I would ask what the date is for. If it is a meeting, they may only need one part of it. I would offer that part in a week and send the date for the rest."
+    },
+    {
+      "id": "k1",
+      "kind": "customer",
+      "skill": "Calming people",
+      "texts": [
+        "Someone is angry about something you did not do. What do you say?",
+        "Tell me about the angriest customer you helped. What did you do first?",
+        "Tell me about a customer you nearly lost. How did you keep them?"
+      ],
+      "checks": [
+        "hear",
+        "first",
+        "next"
+      ],
+      "opening": "First I would let them finish, then…",
+      "example": "First I would let them finish. I would say sorry that it happened and ask for the order number. Then I would offer a new one today, or call them by the end of the day."
+    },
+    {
+      "id": "k2",
+      "kind": "customer",
+      "skill": "Being honest",
+      "texts": [
+        "A customer asks something you do not know. What do you do?",
+        "Tell me about giving a customer bad news.",
+        "Tell me about a customer you had to say no to."
+      ],
+      "checks": [
+        "why",
+        "hear",
+        "next"
+      ],
+      "opening": "I would tell them I do not know yet, and…",
+      "example": "I would tell them I do not know yet, because a wrong answer costs them more time. I would ask what they need it for. Then I would find out and call them by the end of the day."
+    },
+    {
+      "id": "k3",
+      "kind": "customer",
+      "skill": "What comes first",
+      "texts": [
+        "Three people need you at once. Who comes first?",
+        "How do you order a full queue of requests?",
+        "How did you make a slow support team faster?"
+      ],
+      "checks": [
+        "first",
+        "why",
+        "hear"
+      ],
+      "opening": "First I would look at all three and…",
+      "example": "First I would look at all three and say hello, so nobody feels forgotten. Then I would ask who has a train to catch. I would take the quickest one next, because that frees me for the long one."
+    },
+    {
+      "id": "k4",
+      "kind": "customer",
+      "skill": "Going further",
+      "texts": [
+        "Tell me about a time you helped someone find what they needed.",
+        "Tell me about a customer who came back because of you.",
+        "Tell me about a promise to a customer that was hard to keep."
+      ],
+      "checks": [
+        "real",
+        "hear",
+        "end"
+      ],
+      "opening": "One evening someone came in and…",
+      "example": "One evening at my bookshop a man wanted a book but only knew that the cover was blue. I asked what he remembered of the story, and it was about a lighthouse. We found it, and he still comes in every month."
+    },
+    {
+      "id": "k5",
+      "kind": "customer",
+      "skill": "Late orders",
+      "texts": [
+        "How would you tell a customer that their order is late?",
+        "How do you tell many customers about the same problem?",
+        "Who tells customers about a bad week, and how?"
+      ],
+      "checks": [
+        "first",
+        "hear",
+        "next"
+      ],
+      "opening": "I would call before they have to ask, and…",
+      "example": "First I would call, before they have to ask. I would say sorry, tell them what went wrong in one line, and ask if the new day works. Then I would send the new date in writing."
+    }
+  ]
+}

@@ -12,6 +12,8 @@ interface Props<W extends Who> {
   why: string;
   /** What to do after losing the password or the phone. */
   lost: string;
+  /** Another way in, below the sign-in. */
+  other?: ReactNode;
   onChange: (who: W) => void;
 }
 
@@ -25,7 +27,7 @@ export function Account<W extends Who>(props: Props<W>) {
 
 const STAGES = ["Password", "Phone app", "Backup codes"];
 
-function Step({
+export function Step({
   above,
   title,
   why,
@@ -83,7 +85,16 @@ function Step({
 
 const SHORTEST = 12;
 
-function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
+export function Password({
+  email,
+  isNew,
+  first = true,
+}: {
+  email: string | null;
+  isNew: boolean;
+  /** Whether nothing stands above it, so typing starts here. */
+  first?: boolean;
+}) {
   const [shown, setShown] = useState(false);
   const [length, setLength] = useState(0);
   const [refused, setRefused] = useState(false);
@@ -93,7 +104,14 @@ function Password({ email, isNew }: { email: string | null; isNew: boolean }) {
       {email === null ? (
         <div className="field">
           <label htmlFor="email">Email</label>
-          <input id="email" type="email" name="email" autoComplete="username" autoFocus required />
+          <input
+            id="email"
+            type="email"
+            name="email"
+            autoComplete="username"
+            autoFocus={first}
+            required
+          />
         </div>
       ) : (
         // Still a real field, so password managers save the right name.
@@ -193,7 +211,7 @@ export function SixDigits({
   );
 }
 
-const typed = (name: string) =>
+export const typed = (name: string) =>
   document.querySelector<HTMLInputElement>(`input[name=${name}]`)?.value ?? "";
 
 function Create<W extends Who>({ api, who, above, why, onChange }: Props<W>) {
@@ -219,7 +237,7 @@ function Create<W extends Who>({ api, who, above, why, onChange }: Props<W>) {
   );
 }
 
-function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
+function SignIn<W extends Who>({ api, who, above, lost, other, onChange }: Props<W>) {
   const { busy, problem, run } = useAction();
   const [backup, setBackup] = useState(false);
   // Someone who left before adding the app has only a password so far.
@@ -244,13 +262,16 @@ function SignIn<W extends Who>({ api, who, above, lost, onChange }: Props<W>) {
       problem={problem}
       onSubmit={() => void signIn()}
       after={
-        <details>
-          <summary>Cannot sign in?</summary>
-          <p>
-            Lost your phone? Use one of your backup codes. Lost your password, or the codes too?{" "}
-            {lost}
-          </p>
-        </details>
+        <>
+          {other}
+          <details>
+            <summary>Cannot sign in?</summary>
+            <p>
+              Lost your phone? Use one of your backup codes. Lost your password, or the codes too?{" "}
+              {lost}
+            </p>
+          </details>
+        </>
       }
     >
       <Password email={who.email} isNew={false} />

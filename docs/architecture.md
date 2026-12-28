@@ -24,9 +24,10 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 | `events` | the ordered record of an interview, and the change log | db |
 | `jobs` | slow work that survives a crash | db |
 | `interviews` | questions, invitations, who may enter, what happens next, and the decision | core, db, events, jobs |
-| `accounts` | how candidates and employers sign in | core, db |
+| `practice` | practice interviews, their questions and saved answers | core, db |
+| `accounts` | how candidates, employers and people who practise sign in | core, db |
 | `realtime` | the live connection | accounts, core, db, events, interviews |
-| `api` | puts the web server and worker together | accounts, core, db, events, interviews, jobs, providers, realtime |
+| `api` | puts the web server and worker together | accounts, core, db, events, interviews, jobs, practice, providers, realtime |
 | `cli` | the `pevok` command | accounts, core, db, api, interviews, jobs, benchmark, scoring, providers |
 
 ## How one answer moves
@@ -38,7 +39,7 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 
 ## The pages
 
-`web` holds the pages, in TypeScript and React. Candidates use `/interview` and never download the employer's pages, which are in `src/hire` and open at `/hire`. `make web` builds them and the same server serves them, so one address is enough. The private link carries the key after `#`, which browsers never send to a server. The page then removes it from the address bar.
+`web` holds the pages, in TypeScript and React. Candidates use `/interview` and never download the employer's pages, which are in `src/hire` and open at `/hire`. The practice pages are in `src/practice` and open at `/practice`. What both share is in `src/inside`. `make web` builds them and the same server serves them, so one address is enough. The private link carries the key after `#`, which browsers never send to a server. The page then removes it from the address bar.
 
 - `state.ts` works out what to show from the server's messages alone.
 - `connection.ts` keeps the line open and sends an answer again until it is saved.
@@ -66,7 +67,8 @@ The live connection leaves a sign of life every 4 seconds. A candidate counts as
 12. Deleting a candidate removes every answer. The change log stays, so it never holds a candidate's name, email or words.
 13. A candidate's copy exists only after they finish, because it shows every question.
 14. Answers go only to the AI company the candidate agreed to. If the employer picks another one later, that candidate gets no follow-up questions.
+15. Practice is kept in its own tables. No employer page or request can reach it.
 
 ## Not built yet
 
-`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account.
+`scoring` is not connected to an interview, so employers see answers without scores. Pevok sends no email: employers send each link themselves. Everyone with an employer account sees everything; roles do not exist yet. Neither do connection limits, or a way to delete an employer account. Practice has no AI, so it gives no marks.

@@ -20,7 +20,9 @@ def queries() -> Iterator[list[str]]:
     seen: list[str] = []
 
     def note(_c: Any, _cur: Any, statement: str, *_: Any) -> None:
-        seen.append(statement)
+        # The server's own worker looks for jobs all the time, whatever a test does.
+        if not statement.startswith("SELECT job."):
+            seen.append(statement)
 
     event.listen(Engine, "before_cursor_execute", note)
     try:

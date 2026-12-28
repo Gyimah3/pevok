@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     """Delete new interviews this many days after they end. None keeps them until someone does."""
     model: str | None = None
     """The AI that suggests follow-up questions, as provider:model. None means no follow-ups."""
+    practice: bool = False
+    """Lets anyone who can open this server make an account and practise."""
     worker_tasks: int = Field(default=8, ge=0)
     """How many saved jobs this server runs at once. 0 leaves them to `pevok worker`."""
     hello_seconds: float = Field(default=10, gt=0)

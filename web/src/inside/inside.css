@@ -1,4 +1,4 @@
-.hire {
+.inside {
   --s1: light-dark(#5546b8, #8f80ee);
   --s2: light-dark(#d0713f, #cf7445);
   --s0: light-dark(#cfcdda, #494554);
@@ -6,7 +6,7 @@
   grid-template-columns: 236px minmax(0, 1fr);
   min-height: 100dvh;
 }
-.hire :is(.nav, .tile, .stat, .per, .setn a, .menu a, .crumbs a) {
+.inside :is(.nav, .tile, .stat, .per, .setn a, .menu a, .crumbs a) {
   text-decoration: none;
 }
 .side {
@@ -197,7 +197,7 @@
   line-height: 1.15;
   letter-spacing: -0.025em;
 }
-:is(.page, .stack, .swr, form) > [role="alert"]:not(:has(*)) {
+:is(.page, .stack, .swr, form) > [role="alert"]:empty {
   display: none;
 }
 .old {
@@ -1188,12 +1188,12 @@ code {
   .read > .stick {
     position: static;
   }
-  .read:has(.a) > .stick {
+  .read:has(.a:not(.said)) > .stick {
     order: -1;
   }
 }
 @media (max-width: 860px) {
-  .hire {
+  .inside {
     display: block;
   }
   .side {

@@ -4,8 +4,8 @@ Every request needs the X-Pevok header. Browsers do not let another website send
 session cookie cannot be used from there. Everything about candidates needs a full sign-in.
 """
 
-from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -19,19 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
+from pevok.api.account import account_step, add_account_routes, our_page
 from pevok.api.ai import Provider, can_use, providers
 from pevok.api.logo import address, sent_picture
-from pevok.api.sign_in import (
-    Authenticator,
-    BackupCodes,
-    Code,
-    NewAccount,
-    NewPassword,
-    SignIn,
-    SignInCookie,
-    device_name,
-    refusal,
-)
+from pevok.api.sign_in import NewAccount, SignInCookie, device_name, refusal
 from pevok.core.config import Settings
 from pevok.core.email import clean_email
 from pevok.core.text import Storable
@@ -66,21 +57,6 @@ class Me(BaseModel):
     """The AI that writes follow-ups. None when there is none."""
     company: str = ""
     logo: str | None = None
-
-
-class NewName(BaseModel):
-    name: Annotated[Storable, Field(max_length=100)]
-
-
-class DeviceView(BaseModel):
-    device: str
-    since: datetime
-    here: bool
-
-
-class Security(BaseModel):
-    codes_left: int
-    devices: list[DeviceView]
 
 
 class CompanyView(Choices):
@@ -120,10 +96,6 @@ class DashboardView(BaseModel):
     usual_minutes: int | None
     open_interviews: int
     interviews: list[Busy]
-
-
-class EmployerSignIn(SignIn):
-    email: Storable = Field(max_length=300)
 
 
 class TemplateView(BaseModel):
@@ -244,10 +216,6 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
     accounts = Accounts(sessions, settings.secret_key, "employer")
     cookie = SignInCookie(EMPLOYER_SESSION, settings)
 
-    async def our_page(x_pevok: Annotated[str | None, Header()] = None) -> None:
-        if x_pevok is None:
-            raise HTTPException(403, "wrong_page")
-
     routes = APIRouter(prefix="/api/employer", dependencies=[Depends(our_page)])
 
     async def signed_in(token: Token = None) -> str:
@@ -258,13 +226,6 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         return found[0]
 
     Employer = Annotated[str, Depends(signed_in)]
-
-    @contextmanager
-    def account_step() -> Iterator[None]:
-        try:
-            yield
-        except people.Refused as refused:
-            raise refusal(refused) from None
 
     @asynccontextmanager
     async def database() -> AsyncIterator[AsyncSession]:
@@ -294,13 +255,6 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
             logo=address(picture),
         )
 
-    async def email_of(token: str | None) -> str:
-        async with sessions() as db:
-            found = await people.signed_in_as(db, "employer", token)
-        if found is None:
-            raise refusal(people.Refused("sign_in_first"))
-        return found[0]
-
     @routes.get("")
     async def read(given: Given, token: Token = None) -> Me:
         if given is None:
@@ -320,97 +274,7 @@ def employer_routes(sessions: Sessions, settings: Settings) -> APIRouter:
         cookie.set(response, token)
         return await me(token)
 
-    @routes.post("/account/sign-in")
-    async def sign_in(given: EmployerSignIn, response: Response, agent: Agent = None) -> Me:
-        with account_step():
-            token = await accounts.sign_in(
-                given.email.strip().lower(),
-                given.password,
-                given.code,
-                given.backup_code,
-                device_name(agent),
-            )
-        cookie.set(response, token)
-        return await me(token)
-
-    @routes.post("/account/sign-out")
-    async def sign_out(response: Response, token: Token = None) -> Me:
-        if token:
-            await accounts.sign_out(token)
-        cookie.remove(response)
-        return await me(None)
-
-    @routes.get("/account/authenticator")
-    async def show_authenticator(token: Token = None) -> Authenticator:
-        email = await email_of(token)
-        with account_step():
-            setup = await accounts.authenticator(email, token, "Pevok")
-        return Authenticator(key=setup.key, link=setup.link, picture=setup.picture)
-
-    @routes.post("/account/authenticator")
-    async def confirm(given: Code, token: Token = None) -> BackupCodes:
-        email = await email_of(token)
-        with account_step():
-            codes = await accounts.confirm_authenticator(email, token, given.code)
-        return BackupCodes(codes=codes)
-
-    @routes.post("/account/codes")
-    async def new_codes(token: Token = None) -> BackupCodes:
-        email = await email_of(token)
-        with account_step():
-            return BackupCodes(codes=await accounts.new_codes(email, token))
-
-    @routes.post("/account/codes/saved")
-    async def codes_saved(token: Token = None) -> Me:
-        email = await email_of(token)
-        with account_step():
-            await accounts.codes_saved(email, token)
-        return await me(token)
-
-    # Changing a finished account
-
-    def proof(given: SignIn) -> people.Proof:
-        return people.Proof(given.password, given.code, given.backup_code)
-
-    @routes.put("/account/name")
-    async def rename(by: Employer, given: NewName, token: Token = None) -> Me:
-        async with sessions.begin() as db:
-            await people.rename(db, "employer", by, given.name.strip())
-        return await me(token)
-
-    @routes.get("/account/security")
-    async def security(by: Employer, token: Token = None) -> Security:
-        async with sessions() as db:
-            left = await people.codes_left(db, "employer", by)
-            found = await people.devices(db, "employer", by, token or "")
-        rows = [DeviceView(device=d.device, since=d.since, here=d.here) for d in found]
-        return Security(codes_left=left, devices=rows)
-
-    @routes.post("/account/password")
-    async def change_password(by: Employer, given: NewPassword, token: Token = None) -> None:
-        with account_step():
-            await accounts.change_password(by, token, proof(given), given.new_password)
-
-    @routes.post("/account/codes/new")
-    async def replace_codes(by: Employer, given: SignIn, token: Token = None) -> BackupCodes:
-        with account_step():
-            return BackupCodes(codes=await accounts.replace_codes(by, token, proof(given)))
-
-    @routes.post("/account/phone")
-    async def new_phone(by: Employer, given: SignIn, token: Token = None) -> Authenticator:
-        with account_step():
-            setup = await accounts.new_phone(by, token, proof(given), "Pevok")
-        return Authenticator(key=setup.key, link=setup.link, picture=setup.picture)
-
-    @routes.post("/account/phone/confirm")
-    async def confirm_phone(by: Employer, given: Code, token: Token = None) -> BackupCodes:
-        with account_step():
-            return BackupCodes(codes=await accounts.confirm_phone(by, token, given.code))
-
-    @routes.post("/account/sign-out-others")
-    async def sign_out_others(by: Employer, token: Token = None) -> None:
-        with account_step():
-            await accounts.sign_out_others(by, token)
+    add_account_routes(routes, sessions, accounts, cookie, "employer", EMPLOYER_SESSION, me, Me)
 
     # What the company chose
 

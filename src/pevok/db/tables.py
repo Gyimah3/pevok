@@ -156,7 +156,7 @@ class Account(Base):
     __tablename__ = "account"
     __table_args__ = (
         UniqueConstraint("side", "email"),
-        CheckConstraint("side IN ('candidate', 'employer')", name="side"),
+        CheckConstraint("side IN ('candidate', 'employer', 'practice')", name="side"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -228,6 +228,73 @@ class EmployerInvite(Base):
     email: Mapped[str] = mapped_column(primary_key=True)
     key_fingerprint: Mapped[str] = mapped_column(unique=True)
     expires_at: Mapped[datetime]
+
+
+class Practice(Base):
+    """One practice interview. Only the person who takes it can read it."""
+
+    __tablename__ = "practice"
+    __table_args__ = (
+        Index("ix_practice_account_id_created_at_id", "account_id", "created_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"))
+    title: Mapped[str]
+    level: Mapped[int]
+    real: Mapped[bool]
+    """Like the real one: one try for each question, no pauses, and the clock ends it."""
+    questions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    """As they were at the start, so a later version of Pevok cannot change them."""
+    at: Mapped[int] = mapped_column(default=0)
+    """The open question, counted from 0."""
+    draft: Mapped[str] = mapped_column(default="")
+    seconds: Mapped[int]
+    used: Mapped[float] = mapped_column(default=0)
+    seen_at: Mapped[datetime | None]
+    """The clock last counted then. Empty while it stands still."""
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
+
+    answers: Mapped[list["PracticeAnswer"]] = relationship(
+        lazy="raise", order_by="PracticeAnswer.at", passive_deletes=True
+    )
+
+
+class PracticeAnswer(Base):
+    """One try at one question. Its id stops a resend from being saved twice."""
+
+    __tablename__ = "practice_answer"
+
+    practice_id: Mapped[UUID] = mapped_column(
+        ForeignKey("practice.id", ondelete="CASCADE"), primary_key=True
+    )
+    message_id: Mapped[str] = mapped_column(primary_key=True)
+    number: Mapped[int]
+    question_id: Mapped[str]
+    text: Mapped[str]
+    at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class SavedAnswer(Base):
+    """An answer someone keeps to learn from. It outlives the practice it came from."""
+
+    __tablename__ = "saved_answer"
+    __table_args__ = (
+        UniqueConstraint("account_id", "message_id"),
+        Index("ix_saved_answer_account_id_created_at_id", "account_id", "created_at", "id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"))
+    message_id: Mapped[str]
+    question_id: Mapped[str]
+    question: Mapped[str]
+    kind: Mapped[str]
+    skill: Mapped[str]
+    text: Mapped[str]
+    note: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class CompanySetting(Base):

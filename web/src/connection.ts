@@ -1,5 +1,6 @@
 /** Keeps one live connection open, and makes sure an answer arrives exactly once. */
 
+import { newId } from "./api";
 import { EMPTY, reduce, type ServerMessage, type State } from "./state";
 
 export type Status = "connecting" | "live" | "offline" | "refused" | "signed_out";
@@ -93,7 +94,7 @@ export class Connection {
     if (this.snapshot.pending) return;
     // The server refuses null characters and broken emoji halves, so they go before sending.
     const clean = text.replaceAll("\0", "").toWellFormed();
-    const pending = { id: crypto.randomUUID(), turn, text: clean };
+    const pending = { id: newId(), turn, text: clean };
     // Kept before it is sent, so a reload or a dropped line cannot lose it.
     this.store.setItem(PENDING, JSON.stringify(pending));
     this.change({ pending, problem: null });

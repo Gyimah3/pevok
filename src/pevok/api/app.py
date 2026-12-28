@@ -19,6 +19,7 @@ from pevok.api.ai import ChosenAI
 from pevok.api.candidate import candidate_routes
 from pevok.api.employer import employer_routes
 from pevok.api.logo import logo_routes
+from pevok.api.practice import practice_routes
 from pevok.core.config import Settings
 from pevok.db.engine import Sessions, make_engine
 from pevok.db.tables import Interview
@@ -83,6 +84,8 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     app.include_router(candidate_routes(sessions, settings))
     app.include_router(employer_routes(sessions, settings))
     app.include_router(logo_routes(sessions))
+    if settings.practice:
+        app.include_router(practice_routes(sessions, settings))
 
     @app.exception_handler(RequestValidationError)
     async def not_understood(_: Request, __: Exception) -> JSONResponse:
@@ -118,9 +121,18 @@ def create_app(settings: Settings, follow_ups: FollowUps | None = None) -> FastA
     if settings.web_dir.is_dir():
         page = settings.web_dir / "index.html"
 
-        @app.get("/")
-        async def home() -> RedirectResponse:
-            return RedirectResponse("/hire")
+        if settings.practice:
+
+            @app.get("/")
+            @app.get("/practice")
+            @app.get("/practice/{rest:path}")
+            async def practice_pages() -> FileResponse:
+                return FileResponse(page, headers={"Cache-Control": "no-cache"})
+        else:
+
+            @app.get("/")
+            async def home() -> RedirectResponse:
+                return RedirectResponse("/hire")
 
         @app.get("/interview")
         @app.get("/hire")

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loading } from "../feedback";
 import { Icon, plural } from "../parts";
 import {
@@ -12,7 +12,7 @@ import {
   type TemplateRow,
 } from "./client";
 import { NewLink } from "./NewLink";
-import { Choices, Do, go, Link, Page, Problem } from "./parts";
+import { Choices, Do, Find, go, Link, Page, Pages, Pickr, Problem, useSettled } from "./parts";
 
 const VIEW = "pevok.view";
 type View = "grid" | "list";
@@ -27,16 +27,6 @@ export const NewInterview = ({ className = "b p" }: { className?: string }) => (
     <span>New Interview</span>
   </Do>
 );
-
-/** What someone typed, once they pause, so every letter is not a request. */
-function useSettled(words: string): string {
-  const [settled, setSettled] = useState(words);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(words), 250);
-    return () => clearTimeout(timer);
-  }, [words]);
-  return settled;
-}
 
 export function Interviews(props: { overview: Overview | null; onChange: () => void }) {
   const [after, setAfter] = useState("");
@@ -77,36 +67,27 @@ export function Interviews(props: { overview: Overview | null; onChange: () => v
       </div>
       <Requests {...props} />
       <div className="bar2">
-        <div className="find">
-          <Icon name="find" />
-          <input
-            type="search"
-            aria-label="Search interviews"
-            placeholder="Search interviews"
-            value={find}
-            maxLength={200}
-            onChange={(e) => {
-              setFind(e.target.value);
-              setAfter("");
-            }}
-          />
-        </div>
-        <div className="pickr">
-          <select
-            aria-label="Status"
-            className={show === "all" ? undefined : "set"}
-            value={show}
-            onChange={(e) => {
-              setShow(e.target.value);
-              setAfter("");
-            }}
-          >
-            <option value="all">Any status</option>
-            <option value="open">Open</option>
-            <option value="draft">Draft</option>
-          </select>
-          <Icon name="chevron" />
-        </div>
+        <Find
+          label="Search interviews"
+          value={find}
+          onChange={(words) => {
+            setFind(words);
+            setAfter("");
+          }}
+        />
+        <Pickr
+          label="Status"
+          value={show}
+          options={[
+            ["all", "Any status"],
+            ["open", "Open"],
+            ["draft", "Draft"],
+          ]}
+          onChange={(next) => {
+            setShow(next);
+            setAfter("");
+          }}
+        />
       </div>
       <Problem text={problem} />
       {!data && !problem && (
@@ -206,33 +187,6 @@ const Table = ({ rows }: { rows: TemplateRow[] }) => (
     </table>
   </div>
 );
-
-/** Older rows, one page at a time. */
-export function Pages({
-  after,
-  next,
-  onMove,
-}: {
-  after: string;
-  next: string | null;
-  onMove: (after: string) => void;
-}) {
-  if (!after && !next) return null;
-  return (
-    <div className="row">
-      {after && (
-        <button className="b" onClick={() => onMove("")}>
-          Back to Newest
-        </button>
-      )}
-      {next && (
-        <button className="b" onClick={() => onMove(`?after=${encodeURIComponent(next)}`)}>
-          Show Older
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** Candidates waiting for an answer from a person. */
 export function Requests({

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useLoad, when, type Change, type Page } from "./client";
-import { Pages } from "./Interviews";
 import { Loading } from "../feedback";
-import { Link, Page as Frame, Problem } from "./parts";
+import { Link, Page as Frame, Problem, Pages } from "./parts";
 
 const SAID: Record<string, string> = {
   interview_made: "made an interview",

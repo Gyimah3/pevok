@@ -16,6 +16,7 @@ services:
       PEVOK_PUBLIC_URL: ${PEVOK_PUBLIC_URL:-http://127.0.0.1:${PEVOK_PORT:-8700}}
       PEVOK_ALLOWED_ORIGINS: "[]"
       PEVOK_KEEP_DAYS: ${PEVOK_KEEP_DAYS:-}
+      PEVOK_PRACTICE: ${PEVOK_PRACTICE:-false}
     ports: ["127.0.0.1:${PEVOK_PORT:-8700}:8700"]
     read_only: true
     tmpfs: ["/tmp"]

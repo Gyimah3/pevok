@@ -1,0 +1,376 @@
+/* The first page: two ways in */
+.start {
+  width: min(1080px, 100%);
+  margin: auto;
+  display: grid;
+  gap: 36px;
+}
+.start h1 {
+  font-size: clamp(34px, 4.6vw, 56px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.way {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 28px;
+  padding: clamp(18px, 2.6vw, 28px);
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+.way:hover {
+  border-color: var(--edge);
+}
+.way.dawn {
+  background: var(--dawn);
+  background-origin: border-box;
+}
+.way .top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.way strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.way .to {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--card);
+  transition: 0.2s;
+}
+.way:hover .to {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--on);
+}
+.way .look {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  font-size: 15px;
+}
+.mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.bub {
+  width: fit-content;
+  max-width: 82%;
+  padding: 12px 16px;
+  border-radius: 4px 14px 14px;
+  background: var(--glass);
+}
+.bub.mine {
+  justify-self: end;
+  border-radius: 14px 4px 14px 14px;
+  background: var(--card);
+}
+
+.alt {
+  text-align: center;
+  font-size: 15px;
+  color: var(--ink2);
+}
+.alt a {
+  display: inline-block;
+  padding: 10px 2px;
+  color: var(--vio);
+  font-weight: 500;
+}
+
+/* Home */
+.quick {
+  display: grid;
+  gap: 16px;
+  padding: clamp(18px, 2.6vw, 30px);
+  background: var(--dawn);
+  background-origin: border-box;
+  border-color: transparent;
+}
+.quick label {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.quick .go {
+  display: flex;
+  gap: 10px;
+}
+.quick input {
+  flex: 1;
+  min-height: 58px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 20px;
+}
+.quick input:focus {
+  outline: 2px solid var(--vio);
+}
+.quick .go .b {
+  min-height: 58px;
+  padding: 0 26px;
+  font-size: 17px;
+}
+.quick .chip {
+  border-color: transparent;
+  background: var(--glass);
+}
+.quick .chip[aria-pressed="true"] {
+  background: var(--act);
+  color: var(--on);
+}
+.quick .b.g {
+  color: var(--ink);
+}
+.carry .big {
+  font-size: 22px;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+}
+.carry .words {
+  max-height: 4.6em;
+  overflow: hidden;
+}
+.inside button.per {
+  width: 100%;
+  justify-content: flex-start;
+  white-space: normal;
+}
+
+/* The room */
+.hint {
+  display: grid;
+  gap: 4px;
+  padding: 14px 18px;
+}
+.hint b {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink3);
+}
+.checks {
+  display: grid;
+  gap: 14px;
+}
+.checks li {
+  display: flex;
+  gap: 12px;
+}
+.checks svg {
+  margin-top: 3px;
+  color: var(--vio);
+}
+.checks b {
+  display: block;
+  font-weight: 500;
+}
+.checks .m {
+  font-size: 15px;
+}
+.talk h1:focus {
+  outline: 0;
+}
+.cmp {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 20px 28px;
+  padding: clamp(18px, 2.4vw, 24px);
+}
+.cmp .mine {
+  align-self: stretch;
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--soft);
+}
+.cmp .mine small {
+  margin-bottom: 6px;
+}
+.cmp .eg {
+  grid-column: 1 / -1;
+}
+.eg {
+  max-width: none;
+  margin: 0;
+  border: 0;
+}
+.eg summary {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--ink2);
+}
+.eg p {
+  max-width: 70ch;
+}
+
+/* What was said */
+.said .look {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.said h2 {
+  font-size: 18px;
+  color: var(--ink);
+}
+.setup {
+  gap: 24px;
+}
+.setup .bad {
+  margin-top: 8px;
+}
+.chip:disabled {
+  cursor: default;
+}
+
+/* Questions */
+.basket {
+  position: sticky;
+  z-index: 2;
+  top: 76px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 20px;
+  font-weight: 500;
+}
+.bq + .bq {
+  border-top: 1px solid var(--line);
+}
+.bq .line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 16px;
+}
+.bq .line > :not(.opens) {
+  flex: none;
+}
+.opens {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 15px 0 15px 18px;
+  font-weight: 500;
+}
+.opens svg {
+  margin-top: 3px;
+  color: var(--ink3);
+  transition: rotate 0.2s;
+}
+.opens[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.opens .small {
+  display: none;
+}
+.bq [aria-pressed="true"] {
+  border-color: var(--vio);
+  background: var(--lilac);
+  color: var(--deep);
+}
+.bq .more {
+  display: grid;
+  gap: 14px;
+  padding: 2px 18px 20px 51px;
+}
+
+/* Saved */
+.sv h2 {
+  flex: 1;
+}
+.sv .over {
+  align-items: flex-start;
+}
+.nt {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 15px;
+}
+.acts {
+  gap: 2px;
+  margin: 0 0 -8px -12px;
+}
+.acts .b {
+  padding: 0 12px;
+}
+.over.all .find {
+  flex: 0 1 300px;
+}
+
+@media (max-width: 860px) {
+  .ways,
+  .cmp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .start {
+    margin-top: 8px;
+    gap: 24px;
+  }
+  .basket {
+    top: 8px;
+  }
+}
+@media (max-width: 560px) {
+  .quick .go,
+  .over.all {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .over.all .find {
+    flex-basis: auto;
+  }
+  .way .mini ~ .mini {
+    display: none;
+  }
+  .opens svg {
+    display: none;
+  }
+  .opens {
+    padding-left: 16px;
+  }
+  .bq .line > .tag {
+    display: none;
+  }
+  .opens .small {
+    display: inline;
+  }
+  .bq .more {
+    padding-left: 16px;
+  }
+  .ends .sp {
+    display: none;
+  }
+  .ends .b {
+    flex: 1 0 auto;
+  }
+}

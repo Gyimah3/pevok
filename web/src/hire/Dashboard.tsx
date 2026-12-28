@@ -1,5 +1,6 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Loading } from "../feedback";
+import { Chart } from "../inside/Chart";
 import { Icon, plural, type IconName } from "../parts";
 import { People } from "./Candidates";
 import { dayOf, useLoad, type Candidate, type Dashboard as Numbers, type Overview } from "./client";
@@ -215,44 +216,16 @@ function Bars({ days, of }: { days: Numbers["days"]; of: "finished" | "invited" 
     if (!weekly || i % 7 === 0) bars.push({ from: day.day, count: day[of] });
     else bars.at(-1)!.count += day[of];
   });
-  const most = Math.max(1, ...bars.map((b) => b.count));
-  let step = 1;
-  for (let n = 0; most / step > 4; n++) step *= n % 3 === 1 ? 2.5 : 2;
-  const top = Math.ceil(most / step) * step;
-  const every = Math.ceil(bars.length / 7);
   return (
-    <div className="plot">
-      {Array.from({ length: top / step + 1 }, (_, i) => (
-        <div
-          key={i}
-          className="y"
-          data-n={i * step}
-          style={{ bottom: `${((i * step) / top) * 100}%` }}
-          aria-hidden="true"
-        />
-      ))}
-      <ol className={`cols ${of}`} aria-label={`People ${of}`}>
-        {bars.map(({ from, count }, i) => {
-          // The day has no time, so noon keeps it the same day everywhere.
-          const day = dayOf(`${from}T12:00`);
-          const words = `${count} ${of}, ${weekly ? `week of ${day}` : day}`;
-          const edge = i < 2 ? " l" : i > bars.length - 3 ? " r" : "";
-          return (
-            <li
-              key={from}
-              className={`col${edge}`}
-              tabIndex={count ? 0 : -1}
-              aria-label={words}
-              data-tip={words}
-              style={{ "--h": `${(count / top) * 100}%` } as CSSProperties}
-            >
-              {count > 0 && <i />}
-              {i % every === 0 && <span aria-hidden="true">{day}</span>}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <Chart
+      name={`People ${of}`}
+      look={of}
+      bars={bars.map(({ from, count }) => {
+        // The day has no time, so noon keeps it the same day everywhere.
+        const day = dayOf(`${from}T12:00`);
+        return { count, below: day, words: `${count} ${of}, ${weekly ? `week of ${day}` : day}` };
+      })}
+    />
   );
 }
 

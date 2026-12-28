@@ -1,4 +1,6 @@
-"""Accounts for candidates and employers: a password, then an authenticator app, then backup codes.
+"""Accounts for all sides: a password, then an authenticator app, then backup codes.
+
+People who only practise may leave out the app.
 
 Every refusal is raised after the transaction ends, so a wrong guess is always counted.
 """
@@ -19,10 +21,11 @@ from pevok.core.keys import fingerprint, new_key
 from pevok.db.engine import Sessions
 from pevok.db.tables import Account, BackupCode, Change, EmployerInvite, Session
 
-Side = Literal["candidate", "employer"]
+Side = Literal["candidate", "employer", "practice"]
 SESSION = "pevok_session"
 """The name of the cookie that holds a candidate's session token."""
 EMPLOYER_SESSION = "pevok_employer"
+PRACTICE_SESSION = "pevok_practice"
 SETUP_LINK_FOR = timedelta(hours=24)
 HOST = "command line"
 """Whoever runs Pevok's commands, in the change log."""
@@ -75,6 +78,27 @@ async def remove_account(db: AsyncSession, side: Side, email: str) -> bool:
     return gone is not None
 
 
+async def reset_practice(db: AsyncSession, email: str) -> str | None:
+    """Gives someone who practises a new password and ends their phone app and sign-ins.
+
+    Their account stays, because their answers belong to it.
+    """
+    account = await db.scalar(
+        select(Account).where(Account.side == "practice", Account.email == email).with_for_update()
+    )
+    if account is None:
+        return None
+    password = new_key()
+    account.password_hash = await asyncio.to_thread(passwords.hash_password, password)
+    account.authenticator_at = account.codes_saved_at = account.next_salt = None
+    account.failures, account.locked_until = 0, None
+    await db.execute(delete(BackupCode).where(BackupCode.account_id == account.id))
+    await db.execute(delete(Session).where(Session.account_id == account.id))
+    # An email of someone who practises must not stay in the log.
+    db.add(Change(by=HOST, action="sign_in_reset", about=""))
+    return password
+
+
 async def invite_employer(db: AsyncSession, email: str) -> str:
     """Returns the key of a link that creates one employer account. An older link stops working."""
     if (await state(db, "employer", email, None)).stage != "none":
@@ -114,6 +138,22 @@ async def signed_in_as(db: AsyncSession, side: Side, token: str | None) -> tuple
         )
     )
     return (account.email, _stage(account)) if account else None
+
+
+async def account_of(db: AsyncSession, side: Side, token: str | None) -> Account | None:
+    """The finished account that holds this session token."""
+    if not token:
+        return None
+    account = await db.scalar(
+        select(Account)
+        .join(Session, Session.account_id == Account.id)
+        .where(
+            Account.side == side,
+            Session.token_fingerprint == fingerprint(token),
+            Session.expires_at > datetime.now(UTC),
+        )
+    )
+    return account if account and _stage(account) == "ready" else None
 
 
 class Device(NamedTuple):
@@ -171,7 +211,7 @@ class Accounts:
         # Taken before a database connection, so a flood of guesses cannot use up either.
         self._hashing = asyncio.Semaphore(HASHES_AT_ONCE)
 
-    async def create(self, email: str, password: str, device: str = "") -> str:
+    async def create(self, email: str, password: str, device: str = "", name: str = "") -> str:
         """Returns the token of a new session."""
         if not passwords.is_strong(password, email):
             raise Refused("weak_password")
@@ -183,6 +223,7 @@ class Accounts:
                 .values(
                     side=self._side,
                     email=email,
+                    name=name,
                     password_hash=hashed,
                     authenticator_salt=secrets.token_hex(16),
                 )
@@ -295,6 +336,8 @@ class Accounts:
                 if step is not None:
                     account.authenticator_salt, account.next_salt = account.next_salt, None
                     account.last_code_step = step
+                    if account.authenticator_at is None:  # Their first app, added later.
+                        account.authenticator_at = account.codes_saved_at = datetime.now(UTC)
                     codes = await self._new_codes(db, account)
                     await _end_others(db, account, token)
         if wait:
@@ -302,6 +345,14 @@ class Accounts:
         if not codes:
             raise Refused("wrong_code")
         return codes
+
+    async def delete(self, email: str, token: str | None, proof: Proof) -> None:
+        """Deletes the account and everything that belongs to it, for good."""
+
+        async def change(db: AsyncSession, account: Account) -> None:
+            await db.delete(account)
+
+        await self._proven(email, token, proof, change)
 
     async def sign_out_others(self, email: str, token: str | None) -> None:
         async with self._at(email, token, "ready") as (db, account):
@@ -421,7 +472,8 @@ async def _end_others(db: AsyncSession, account: Account, token: str | None) -> 
 
 def _stage(account: Account) -> Stage:
     if account.authenticator_at is None:
-        return "authenticator"
+        # Practice holds only a person's own words, so the app is their choice.
+        return "ready" if account.side == "practice" else "authenticator"
     return "codes" if account.codes_saved_at is None else "ready"
 
 

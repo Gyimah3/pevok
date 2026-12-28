@@ -11,7 +11,13 @@ import uvicorn
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from pevok.accounts.accounts import Refused, Side, invite_employer, remove_account
+from pevok.accounts.accounts import (
+    Refused,
+    Side,
+    invite_employer,
+    remove_account,
+    reset_practice,
+)
 from pevok.api.ai import ChosenAI
 from pevok.api.app import create_app, run_jobs
 from pevok.benchmark.data import load_items, save_items
@@ -57,6 +63,19 @@ async def _reset_sign_in(settings: Settings, side: Side, email: str) -> bool:
         found = await remove_account(db, side, email)
     await engine.dispose()
     return found
+
+
+async def _reset_practice(settings: Settings, email: str) -> int:
+    engine = make_engine(settings.database_url)
+    async with async_sessionmaker(engine).begin() as db:
+        password = await reset_practice(db, email)
+    await engine.dispose()
+    if password is None:
+        print("There is no such account.")
+        return 1
+    print("Their answers are safe. They can sign in with this password, then change it:")
+    print(password)
+    return 0
 
 
 async def _add_employer(settings: Settings, email: str) -> int:
@@ -119,7 +138,9 @@ def main() -> int:
     reset = commands.add_parser(
         "reset-sign-in", help="let someone who lost their password or phone sign up again"
     )
-    reset.add_argument("--employer", action="store_true", help="an employer, not a candidate")
+    whose = reset.add_mutually_exclusive_group()
+    whose.add_argument("--employer", action="store_true", help="an employer, not a candidate")
+    whose.add_argument("--practice", action="store_true", help="someone who practises")
     reset.add_argument("email", type=clean_email)
     work = commands.add_parser("worker", help="run only the saved jobs, on another machine")
     work.add_argument("--tasks", type=int, default=8)
@@ -170,6 +191,8 @@ def main() -> int:
         asyncio.run(_work(settings, args.tasks))
     elif args.command == "add-employer":
         return asyncio.run(_add_employer(settings, args.email))
+    elif args.command == "reset-sign-in" and args.practice:
+        return asyncio.run(_reset_practice(settings, args.email))
     elif args.command == "reset-sign-in":
         side: Side = "employer" if args.employer else "candidate"
         found = asyncio.run(_reset_sign_in(settings, side, args.email))

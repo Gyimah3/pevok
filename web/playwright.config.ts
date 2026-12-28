@@ -8,6 +8,7 @@ export const SERVER = `http://127.0.0.1:${PORT}`;
 export const SERVER_ENV = {
   PEVOK_DATABASE_URL: url,
   PEVOK_SECRET_KEY: "only-for-tests-only-for-tests-only",
+  PEVOK_PRACTICE: "true",
 };
 const chrome = process.env.CI ? {} : { channel: "chrome" };
 

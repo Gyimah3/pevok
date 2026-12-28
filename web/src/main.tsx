@@ -8,6 +8,9 @@ import { readTheme, setTheme } from "./theme";
 
 // Candidates never download the employer's pages.
 const Hire = lazy(() => import("./hire/Hire"));
+const Practice = lazy(() => import("./practice/Practice"));
+const Start = lazy(() => import("./practice/Start"));
+const practising = location.pathname.startsWith("/practice");
 const hiring = location.pathname.startsWith("/hire");
 const KEY = hiring ? "pevok.setup" : "pevok.key";
 
@@ -33,6 +36,10 @@ createRoot(document.getElementById("root")!).render(
     {hiring ? (
       <Suspense fallback={<Notice title="Opening Pevok" />}>
         <Hire setupKey={location.pathname === "/hire/setup" ? key : null} />
+      </Suspense>
+    ) : practising || location.pathname === "/" ? (
+      <Suspense fallback={<Notice title="Opening Pevok" />}>
+        {practising ? <Practice /> : <Start />}
       </Suspense>
     ) : (
       <App interviewKey={key} />

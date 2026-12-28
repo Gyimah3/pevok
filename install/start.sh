@@ -24,6 +24,9 @@ PEVOK_PORT=8700
 # Delete each candidate this many days after their interview. Empty keeps them until you do.
 PEVOK_KEEP_DAYS=
 
+# "true" lets anyone who can open this address make an account and practise.
+PEVOK_PRACTICE=false
+
 # To invite people elsewhere, fill in both from https://dashboard.ngrok.com and run this again.
 # PEVOK_PUBLIC_URL=https://your-name.ngrok-free.app
 # NGROK_AUTHTOKEN=

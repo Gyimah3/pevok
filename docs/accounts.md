@@ -1,6 +1,6 @@
 # Accounts
 
-Employers sign in the same way as candidates, but the two are kept apart. See [employers](employers.md).
+Candidates, employers and people who practise have separate accounts, even with the same email. See [employers](employers.md) and [practice](practice.md).
 
 ## Candidates
 

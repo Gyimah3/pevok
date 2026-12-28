@@ -18,6 +18,7 @@ The first run makes `install/.env`. Keep a safe copy: without its secret key, no
 |---|---|
 | `PEVOK_PORT` | where Pevok opens on this computer |
 | `PEVOK_KEEP_DAYS` | deletes each new candidate this many days after their interview |
+| `PEVOK_PRACTICE` | `true` turns on the [practice side](practice.md) for anyone who can open the address |
 | `PEVOK_PUBLIC_URL` | the address in the links you send |
 | `NGROK_AUTHTOKEN` | turns on sharing |
 
