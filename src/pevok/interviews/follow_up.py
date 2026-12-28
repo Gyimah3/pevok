@@ -49,6 +49,12 @@ class Exchange(NamedTuple):
     said: str
 
 
+class Focus(PlanQuestion):
+    """Turn-local guidance. Never saved in an invitation or sent to a candidate."""
+
+    private_hints: tuple[str, ...] = ()
+
+
 class Suggestion(BaseModel):
     ask: bool = Field(description="Whether a follow-up question would help.")
     question: str = Field(description="The follow-up question, or empty.")
@@ -68,6 +74,8 @@ def build_messages(question: PlanQuestion, exchange: list[Exchange]) -> list[Bas
         "ask_about": question.follow_up_about,
         "so_far": [{"asked": e.asked, "said": visible(e.said)} for e in exchange],
     }
+    if isinstance(question, Focus) and question.private_hints:
+        payload["private_hints"] = list(question.private_hints)
     return [SystemMessage(SYSTEM), HumanMessage(json.dumps(payload, ensure_ascii=False))]
 
 

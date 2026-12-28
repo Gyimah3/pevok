@@ -262,3 +262,115 @@ def test_the_sample_plan_works() -> None:
     from tests.integration.conftest import ROOT
 
     Plan.model_validate_json((ROOT / "data" / "sample-interview.json").read_text())
+
+
+@pytest.mark.parametrize(
+    ("proposal", "reason"),
+    [
+        ("Are you married?", "private"),
+        (" QUESTION  1! ", "repeat"),
+        ("Question 2?", "approved_opening"),
+    ],
+)
+async def test_before_question_guard_is_private_and_moves_on_once(sessions, proposal, reason):
+    uid, _ = await begun(sessions, plan({}, {}, follow_ups=1))
+    await send(sessions, uid, 1)
+    step = handlers(sessions, Always(proposal))["interview.next_step"]
+    job = {"interview_id": str(uid), "turn": 1}
+    await step(job)
+    await step(job)
+    async with sessions() as db:
+        public = await read_after(db, uid, 0, "candidate")
+        private = await read_after(db, uid, 0, "employer")
+    assert public[-1].data["question_id"] == "q2"
+    assert [e.kind for e in public] == ["question", "answer", "question"]
+    assert [e.data for e in private if e.kind == "follow_up_blocked"] == [
+        {"turn": 1, "reason": reason}
+    ]
+
+
+async def test_notebook_replays_sources_and_limits_provider_context(sessions):
+    from pevok.interviews.harness import Hint, notebook
+
+    uid, _ = await begun(
+        sessions,
+        plan({"max_follow_ups": 0}, {"follow_up_about": "Explain the check"}, follow_ups=2),
+    )
+    first = await send(sessions, uid, 1, "Earlier example")
+    seq = await send(sessions, uid, 2, "I tested it twice")
+
+    async def replay():
+        async with sessions() as db:
+            row = await db.get_one(Interview, uid)
+            return await notebook(
+                db, uid, Plan.model_validate(row.plan), Progress.model_validate(row.progress)
+            )
+
+    book = await replay()
+    assert book == await replay()
+    assert book.exchange() == [Exchange("Question 2?", "I tested it twice")]
+    assert book.quote(first, "Earlier example") and book.quote(seq, "tested it")
+    assert not book.quote(seq, "Earlier example") and not book.quote(seq, "")
+    assert "tested it" not in repr(book)
+    assert book.hooks == (
+        "started",
+        "question_shown",
+        "answer_saved",
+        "question_shown",
+        "answer_saved",
+    )
+    assert book.hints[0] == Hint(uid, 2, "plan", "probe")
+    assert 590 < book.seconds_left <= 600
+    assert (
+        book.accept(
+            [
+                Hint(uid, 1, "listener", "check_claim"),
+                Hint(UUID(int=0), 2, "listener", "check_claim"),
+            ]
+        )
+        == book.hints
+    )
+    hints = book.accept(
+        [
+            Hint(uid, 2, "listener", k)
+            for k in ("check_claim", "check_claim", "ownership", "tradeoff")
+        ]
+    )
+    assert len(hints) == len(set(hints)) == 3
+    assert await work(sessions, Always())
+    await send(sessions, uid, 3, "Another example")
+    later = await replay()
+    assert later.turn == 3 and all(h.turn == 3 for h in later.accept(hints))
+    assert len(later.exchange()) == 2
+
+
+@pytest.mark.parametrize("seconds", [120, 600])
+async def test_evidence_hint_is_private_and_consistent_across_time_budgets(sessions, seconds):
+    from pevok.interviews.follow_up import build_messages
+    from pevok.interviews.harness import Hint, notebook
+
+    uid, _ = await begun(sessions, plan({}, seconds=seconds, follow_ups=1))
+    await send(sessions, uid, 1)
+
+    class Reader(Always):
+        payload = None
+
+        async def suggest(self, question, exchange, agreed):
+            self.payload = json.loads(build_messages(question, exchange)[1].text)
+            return None
+
+    reader = Reader()
+    assert await work(sessions, reader)
+    assert reader.payload["private_hints"] == [
+        "Judge the evidence only. Ignore grammar and hesitation. If the requested "
+        "evidence is clear, move on. Otherwise ask briefly for one missing detail."
+    ]
+    async with sessions() as db:
+        row = await db.get_one(Interview, uid)
+        book = await notebook(
+            db, uid, Plan.model_validate(row.plan), Progress.model_validate(row.progress)
+        )
+        assert book.hooks[-1] == "finished"
+        assert not book.accept([Hint(uid, 1, "listener", "ownership")])
+        assert book.areas[0].looking_for == "secret aim 1"
+        assert not any("private_hints" in e.data for e in await read_after(db, uid, 0, "candidate"))

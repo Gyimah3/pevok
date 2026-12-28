@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from pevok.core.text import Storable, visible
+from pevok.interviews.question_checks import normalized, private
 from pevok.interviews.run import Refused
 
 Short = Annotated[Storable, Field(max_length=200)]
@@ -46,20 +47,6 @@ def require_brief(title: str, brief: Preparation | None) -> Preparation:
     return brief
 
 
-# A narrow backstop for common English prompts. A person still reviews every plan.
-PRIVATE = re.compile(
-    r"\b(marital status|married|pregnan\w*|religion|religious beliefs|ethnicity|nationality|"
-    r"sexual orientation|political beliefs|date of birth|your age|how old are you|"
-    r"your (?:children|family|health|disability|medical history)|do you have (?:kids|children)|"
-    r"where were you born|your race|your gender)\b",
-    re.I,
-)
-SENSITIVE_REQUEST = re.compile(
-    r"\b(?:ask(?:s|ing|ed)? for|request(?:s|ing|ed)?|collect(?:s|ing|ed)?|send|upload|provide)"
-    r"\b[^.!?]{0,90}\b(?:government(?:-issued)? id|passport|bank statement|"
-    r"(?:credit|debit) card number|password|social security number)s?\b",
-    re.I,
-)
 PAST_JOB = re.compile(
     r"\b(previous|prior|last|current|former) (?:employer|job|workplace|company|role|manager)\b"
     r"|\bat (?:your )?work\b|\bprofessional experience\b",
@@ -68,7 +55,7 @@ PAST_JOB = re.compile(
 
 
 def opening(area: Area) -> str:
-    return " ".join(visible(area.question).casefold().split()).rstrip("?.!")
+    return normalized(area.question)
 
 
 def check_new(brief: Preparation, proposed: list[Area]) -> None:
@@ -85,7 +72,7 @@ def review(brief: Preparation, level: int) -> None:
         words = [visible(value).strip() for value in area.model_dump().values()]
         if not all(words):
             raise Refused("incomplete_area")
-        if any(PRIVATE.search(value) or SENSITIVE_REQUEST.search(value) for value in words):
+        if any(private(value) for value in words):
             raise Refused("private_question")
         if level == 0 and PAST_JOB.search(area.question + " " + area.probe):
             raise Refused("beginner_question")

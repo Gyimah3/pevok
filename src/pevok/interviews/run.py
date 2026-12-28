@@ -14,12 +14,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.db.engine import Sessions
-from pevok.db.query import Query
-from pevok.db.tables import AnswerMessage, Event, Interview
+from pevok.db.tables import AnswerMessage, Interview
 from pevok.events.log import append
 from pevok.interviews import conductor
 from pevok.interviews.conductor import GRACE_SECONDS, Action, Ask, Finish, Plan, Progress, Skip
-from pevok.interviews.follow_up import Exchange, FollowUps
+from pevok.interviews.follow_up import FollowUps
+from pevok.interviews.harness import notebook
 from pevok.jobs.queue import enqueue
 
 log = logging.getLogger(__name__)
@@ -147,16 +147,16 @@ def handlers(
                 return  # It was deleted.
             plan, progress = _read(row)
             agreed = row.agreed_ai
-            exchange = await _exchange(db, interview_id, plan.questions[progress.question].id)
-        if progress.status != "thinking" or progress.turn != turn:
-            return
+            if progress.status != "thinking" or progress.turn != turn:
+                return
+            book = await notebook(db, interview_id, plan, progress)
 
         # No database connection is held while the AI thinks.
         words, failed = None, False
         if follow_ups is not None:
             try:
-                question = plan.questions[progress.question]
-                words = await follow_ups.suggest(question, exchange, agreed)
+                question = book.before_model()
+                words = await follow_ups.suggest(question, book.exchange(), agreed)
             except Exception as error:
                 # The candidate must never be stuck because of the AI, so go on without it.
                 log.warning("No follow-up for %s: %s", interview_id, type(error).__name__)
@@ -168,6 +168,15 @@ def handlers(
             row, plan, progress, now = await _lock(db, interview_id)
             if progress.status != "thinking" or progress.turn != turn:
                 return
+            if words is not None and (reason := book.before_question(words)):
+                await append(
+                    db,
+                    interview_id,
+                    "follow_up_blocked",
+                    {"turn": turn, "reason": reason},
+                    "employer",
+                )
+                words = None
             if failed:
                 await append(db, interview_id, "follow_up_failed", {"turn": turn}, "employer")
             await _apply(db, row, *conductor.move_on(plan, progress, now, words))
@@ -208,23 +217,6 @@ async def _lock(db: AsyncSession, interview_id: UUID) -> tuple[Interview, Plan, 
         raise Refused("interview_closed")
     now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
     return row, *_read(row), now
-
-
-async def _exchange(db: AsyncSession, interview_id: UUID, question_id: str) -> list[Exchange]:
-    """What was asked and answered on this question, and nothing from any other one."""
-    events = await (
-        Query(Event)
-        .filter(interview_id=interview_id, kind__in=["question", "answer"])
-        .order_by("seq")
-        .list(db, limit=1_000)
-    )
-    mine = [e for e in events if e.data["question_id"] == question_id]
-    said = {e.data["turn"]: e.data["text"] for e in mine if e.kind == "answer"}
-    return [
-        Exchange(asked=e.data["text"], said=said[e.data["turn"]])
-        for e in mine
-        if e.kind == "question" and e.data["turn"] in said
-    ]
 
 
 async def _apply(
