@@ -48,6 +48,8 @@ test("watching an interview while it goes on", async ({ page, browser }, info) =
   const card = page.getByRole("article").filter({ hasText: name });
   await expect(card).toContainText("Tell me about a time you made something faster.");
   await expect(card).toContainText("Question 1 of 2");
+  // Only cards on the screen are watched, and other interviews may come before this one.
+  await card.scrollIntoViewIfNeeded();
   // The card shows their words as they type, and they can see that someone watches.
   await expect(card).toContainText("Our search page took nine");
   await expect(ama.getByText("Someone from Northwind is watching")).toBeVisible();
@@ -86,6 +88,7 @@ test("watching an interview while it goes on", async ({ page, browser }, info) =
   await page.reload();
   await expect(theirs).toContainText("Who helped you?");
   await page.getByRole("link", { name: "All Interviews" }).click();
+  await card.scrollIntoViewIfNeeded();
   await expect(card).toContainText("Nothing written yet");
   await page
     .getByRole("navigation", { name: "Main" })
