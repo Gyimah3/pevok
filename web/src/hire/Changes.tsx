@@ -12,7 +12,7 @@ const SAID: Record<string, string> = {
   link_ended: "Ended a link",
   person_arranged: "Arranged a person",
   moved_forward: "Decided to move forward",
-  not_now: "Decided not now",
+  not_now: "Turned down",
   exported: "Downloaded a copy",
   candidate_deleted: "Deleted a candidate",
   employer_invited: "Made an employer link",

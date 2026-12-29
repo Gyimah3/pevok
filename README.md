@@ -51,6 +51,14 @@ Runs on your own server, with the AI you choose. A person always decides.
 
 Saying "um", or using simple words, should change nothing. Only the facts count. Read [the rules](docs/decisions/0007-lead-review.md), or [run our test](docs/ai.md#what-was-tried) on your own AI.
 
+## See the proof, then decide
+
+Before you invite anyone, choose up to five things that matter most. Pevok suggests them. Every result starts with those five, and the candidate's own words for each:
+
+- **Clear evidence**, **Not enough evidence** or **Not asked**. What Pevok never asked is not held against anyone.
+- Press one to read the full answer, with the evidence marked.
+- No score, and no "hire" or "reject". An AI marked the evidence, and it can be wrong. You decide.
+
 ## Watch every interview as it happens
 
 <img src="docs/pictures/live.png" alt="The Live page with four interviews going on, each showing the question, the progress and the time left" width="800">
@@ -82,7 +90,6 @@ It prints the link that creates your account. Then open **Company Settings → A
 None of this is built yet. We build it in this order.
 
 - [ ] **Deeper follow-ups.** Find out if someone really understands their own answer.
-- [ ] **A report with proof.** What held up, what did not, and the exact words for each. No "hire" or "reject".
 - [ ] **Speak your answer.** Pevok reads the question aloud. Talk, fix the text, then send.
 - [ ] **Voice to voice.** A live call where both sides talk, pause and interrupt, like a real interview. Free voices on your own computer first, then ElevenLabs and others with your own key.
 - [ ] **Camera and screen sharing.** The employer chooses, and the candidate is told before agreeing.

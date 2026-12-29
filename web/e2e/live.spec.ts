@@ -98,6 +98,7 @@ test("watching an interview while it goes on", async ({ page, browser }, info) =
   await reply(ama, "A colleague checked my numbers.");
   await expect(page.getByRole("heading", { name: `${name} has finished` })).toBeVisible();
   await page.getByRole("link", { name: "Read Answers" }).click();
+  await page.getByRole("button", { name: "Open All" }).click();
   await expect(page.getByText("A colleague checked my numbers.")).toBeVisible();
   await page
     .getByRole("navigation", { name: "Main" })

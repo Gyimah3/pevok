@@ -17,6 +17,7 @@ import {
 import { DeleteDraft, gapText, Invite } from "./Invite";
 import { Choices, Do, go, None, Page, Problem, Section, useRun } from "./parts";
 import { Assistant } from "./Assistant";
+import { follow, MostImportant } from "./Important";
 import { KINDS } from "./ready";
 import { Points } from "./Points";
 import { Saver, type SaveStatus } from "./saver";
@@ -61,6 +62,7 @@ function Editor({
 }: Props & { first: Template; approved: (t: Template) => void }) {
   const [draft, setDraft] = useState(first.draft);
   const [missing, setMissing] = useState(first.missing);
+  const [suggested, setSuggested] = useState(first.important);
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"questions" | "candidates">("questions");
   const [start, setStart] = useState<"manual" | "copy" | "help" | "run">(
@@ -79,6 +81,7 @@ function Editor({
           .put<Template>(`/templates/${first.id}`, { version, draft: words })
           .catch(noticeSignOut);
         setMissing(saved.missing);
+        setSuggested(saved.important);
         return saved.version;
       }, first.version),
   );
@@ -101,8 +104,13 @@ function Editor({
     saver.change(next);
   }
   const { questions } = draft;
-  const edit = (index: number, changes: Partial<DraftQuestion>) =>
-    change({ questions: questions.map((q, i) => (i === index ? { ...q, ...changes } : q)) });
+  const edit = (index: number, changes: Partial<DraftQuestion>) => {
+    const [before, after] = [questions[index]!, { ...questions[index]!, ...changes }];
+    change({
+      questions: questions.with(index, after),
+      ...(draft.important ? { important: follow(draft.important, before, after) } : {}),
+    });
+  };
   function move(index: number, by: number) {
     const next = [...questions];
     [next[index], next[index + by]] = [next[index + by]!, next[index]!];
@@ -239,6 +247,7 @@ function Editor({
             change({
               ...from,
               preparation: null,
+              important: null,
               questions: from.questions.map((q) => ({ ...q, id: newId() })),
             });
             setStart("manual");
@@ -401,6 +410,14 @@ function Editor({
                   : `${-over} min spare${ai && draft.follow_ups ? " for follow-ups" : ""}.`}
               </p>
             </section>
+            <MostImportant
+              questions={questions}
+              chosen={draft.important ?? suggested}
+              onChoose={(important) => {
+                change({ important });
+                say("Saved. Results show these first");
+              }}
+            />
             <section className="card pad">
               <h2>{missing.length ? "Before you invite" : "Ready to invite"}</h2>
               {missing.length ? (

@@ -39,7 +39,7 @@ Each part is a folder in `src/pevok`. It may only use the parts listed. `tests/u
 2. `interviews/conductor.py` checks whether there is time for a follow-up.
 3. If there is, a saved job asks the AI for its words: the main one, then the backup. Pevok asks twice at most, and the libraries never ask again by themselves. If both tries fail, the interview goes on without one. See [connecting an AI](ai.md).
 4. The conductor picks the next question, or ends the interview.
-5. An answer that can lead to no follow-up is read after the interview has moved on, so nobody waits for it. `interviews/findings.py` works out from the saved record what the report says about each thing the employer asked for.
+5. An answer that can lead to no follow-up is read after the interview has moved on, so nobody waits for it. `interviews/findings.py` works out from the saved record what the report says about each thing the employer asked for. `interviews/important.py` picks the five it shows first: the employer's choice, or the first thing of each question.
 
 ## The pages
 

@@ -103,7 +103,7 @@ export function Dashboard(props: { overview: Overview | null; onChange: () => vo
                 <Shares
                   rows={[
                     ["Moved forward", data.decisions.forward, data.people.finished],
-                    ["Not now", data.decisions.not_now, data.people.finished],
+                    ["Turned down", data.decisions.not_now, data.people.finished],
                     ["Waiting for you", data.decisions.review, data.people.finished],
                   ]}
                 />

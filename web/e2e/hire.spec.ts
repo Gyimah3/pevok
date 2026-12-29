@@ -94,6 +94,8 @@ test("from the first question to the decision", async ({ page, browser }, info) 
   await shot("h2-candidates");
   await noSidewaysScroll(page);
   await page.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { name: "Pevok could not check" })).toBeVisible();
+  await page.getByRole("button", { name: "Open All" }).click();
   await expect(page.getByText("A booking tool <b>for clinics</b>")).toBeVisible();
   await expect(page.getByText("The candidate skipped this question.")).toBeVisible();
   await shot("h3-answers");
@@ -101,7 +103,7 @@ test("from the first question to the decision", async ({ page, browser }, info) 
   await page.getByRole("button", { name: "Move Forward" }).click();
   await page.getByLabel("Message").fill("Come and meet us on Tuesday.");
   await shot("h4-decide");
-  await page.getByRole("button", { name: "Show and Move Forward" }).click();
+  await page.getByRole("button", { name: "Save Decision" }).click();
   await expect(page.getByText("Moved forward", { exact: true })).toBeVisible();
   await expect(page.getByText("Come and meet us on Tuesday.")).toBeVisible();
 
@@ -114,6 +116,26 @@ test("from the first question to the decision", async ({ page, browser }, info) 
   await expect(sam.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
   await expect(sam.getByText("Come and meet us")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("the employer chooses what results show first", async ({ page }) => {
+  await employer(page);
+  await prepare(page, unique("Engineer"));
+  const card = page.locator("section.card").filter({
+    has: page.getByRole("heading", { name: "Shown first in results" }),
+  });
+  await expect(card.locator("li")).toHaveText(["Who used it", "How they found the cause"]);
+  await card.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("checkbox", { name: "Who used it" }).uncheck();
+  await expect(page.getByText("1 of 5 chosen")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(card.locator("li")).toHaveText(["How they found the cause"]);
+  // It keeps its place while its words change, also after a reload.
+  await page.getByLabel("Point 1", { exact: true }).fill("How they found the real cause");
+  await expect(card.locator("li")).toHaveText(["How they found the real cause"]);
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  await page.reload();
+  await expect(card.locator("li")).toHaveText(["How they found the real cause"]);
 });
 
 /** Picks something from the three dots of a page or a row. */
@@ -782,7 +804,8 @@ test("the first employer names the company, and candidates see its logo", async 
   const seen = async () => {
     const logo = sam.locator("img.badge").first();
     await expect(logo).toBeVisible();
-    expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(24);
+    // It takes its room before the picture arrives.
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(24);
   };
   await sam.goto(link);
   await seen();

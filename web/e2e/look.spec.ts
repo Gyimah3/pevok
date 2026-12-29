@@ -53,6 +53,17 @@ const PEOPLE = [
   candidate("c5", "Kwame Boateng", { state: "decided", forward: true, finished_at }),
   candidate("c6", "Tom Baker", { link_ended: true, title: "Superlongtitle".repeat(12) }),
 ];
+const finding = (question: string, point: string, more: object) => ({
+  question,
+  point,
+  state: "not_checked",
+  important: false,
+  words: "",
+  part: null,
+  start: 0,
+  end: 0,
+  ...more,
+});
 const REPORT = {
   ...PEOPLE[2],
   minutes: 18,
@@ -68,6 +79,22 @@ const REPORT = {
       { asked: "Why?", answer: "To save time.", follow_up: true },
     ],
   })),
+  findings: Array.from({ length: 8 }, (_, i) => [
+    finding(`q${i}`, "Real choices", {
+      state: "evidence",
+      important: i < 3,
+      words: "A booking tool",
+      part: 0,
+      end: 14,
+    }),
+    finding(`q${i}`, "What each one cost", {
+      state: "not_enough",
+      important: i === 1,
+      words: "To save time.",
+      part: 1,
+    }),
+    finding(`q${i}`, "Who disagreed", { state: "not_asked", important: i === 7 }),
+  ]).flat(),
   decision: null,
   delete_at: null,
 };
@@ -431,7 +458,8 @@ test("a decision stays in sight however long the answers are", async ({ page }) 
   await employer(page);
   await lists(page);
   await page.goto("/hire/candidates/c3");
-  const buttons = ["Not Now", "Move Forward"].map((name) => page.getByRole("button", { name }));
+  await page.getByRole("button", { name: "Open All" }).click();
+  const buttons = ["Turn Down", "Move Forward"].map((name) => page.getByRole("button", { name }));
   for (const one of buttons) await expect(one).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
@@ -442,6 +470,82 @@ test("a decision stays in sight however long the answers are", async ({ page }) 
   await buttons[0]!.click();
   await expect(page.getByRole("dialog", { name: "Tell Ama Mensah" })).toBeVisible();
   await expect(page.getByLabel("Message")).toHaveValue(/not move forward/);
+});
+
+test("the evidence comes first, and leads to the words and back", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  await page.goto("/hire/candidates/c3");
+  const evidence = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Evidence in Ama’s answers" }),
+  });
+  await expect(evidence.locator("li")).toHaveCount(5);
+  await expect(evidence.getByText("Do not count it against them")).toBeVisible();
+  const row = evidence.getByRole("button", { name: /What each one cost/ });
+  await row.focus();
+  await page.keyboard.press("Enter");
+  const question = page.locator("[data-question=q1]");
+  await expect(question.getByRole("button", { expanded: true })).toBeFocused();
+  await expect(question.locator(".here")).toHaveText("What each one cost: not enough evidence");
+  await expect(question.locator(".here")).toBeInViewport();
+  await expect(question.locator("mark")).toHaveText("A booking tool");
+  await question.getByRole("button", { name: "Back to the summary" }).click();
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport();
+});
+
+test("each decision keeps its own message while someone chooses", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  let sent: unknown;
+  await page.route("**/interviews/c3/decision", (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ json: null });
+  });
+  await page.goto("/hire/candidates/c3");
+  await page.getByRole("button", { name: "Move Forward", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const message = page.getByLabel("Message");
+  await message.fill("See you on Tuesday.");
+  await dialog.getByRole("button", { name: "Turn down" }).click();
+  await expect(message).toHaveValue(/not move forward/);
+  await dialog.getByRole("button", { name: "Move forward" }).click();
+  await expect(message).toHaveValue("See you on Tuesday.");
+  await dialog.getByRole("button", { name: "Save Decision" }).click();
+  await expect(page.locator(".toast")).toContainText("Decision saved");
+  expect(sent).toEqual({ forward: true, message: "See you on Tuesday." });
+});
+
+test("results stay readable with fifty questions and with nothing read", async ({ page }) => {
+  await employer(page);
+  await lists(page);
+  const words = "Superlongword".repeat(20);
+  const many = Array.from({ length: 50 }, (_, i) => ({
+    ...REPORT.questions[0]!,
+    id: `q${i}`,
+    text: i ? `${"Why did you choose that? ".repeat(6)}` : words,
+  }));
+  const show = async (state: string) => {
+    const findings = many.map((q, i) =>
+      finding(q.id, i ? "Why" : words, { state, important: i < 5 }),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/employer/interviews/c3",
+      (route) => route.fulfill({ json: { ...REPORT, questions: many, findings } }),
+    );
+    await page.goto("/hire/candidates/c3");
+  };
+  await show("not_enough");
+  await expect(page.locator(".pt")).toHaveCount(5);
+  await noSidewaysScroll(page);
+  await page.getByRole("button", { name: "Open All" }).click();
+  await noSidewaysScroll(page);
+  await show("checking");
+  await expect(page.getByRole("heading", { name: "Pevok is still reading" })).toBeVisible();
+  await page.getByRole("button", { name: "Turn Down" }).click();
+  await expect(page.getByText("has not finished reading")).toBeVisible();
+  await show("not_checked");
+  await expect(page.getByRole("heading", { name: "could not check" })).toBeVisible();
 });
 
 test("old settings addresses lead to the two new pages", async ({ page }) => {
@@ -466,7 +570,7 @@ const oddities = () => {
   const odd: string[] = [];
   for (const at of document.querySelectorAll<HTMLElement>("body *")) {
     const box = at.getBoundingClientRect();
-    if (!box.width || at.closest("svg, .toast, .hide, .plot, .key, .track")) continue;
+    if (!box.width || at.closest("svg, mark, .toast, .hide, .plot, .key, .track")) continue;
     const look = getComputedStyle(at);
     const name = `${at.tagName.toLowerCase()}.${at.className}`;
     const inFront = at.matches("dialog, [popover]");

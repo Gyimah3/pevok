@@ -26,9 +26,14 @@ The first person to sign in is asked for both, and can do it later under **Compa
 ## From questions to a decision
 
 1. **Write the questions.** List what a good answer shows, one thing on each line. The AI checks them one by one, and can ask about one that is missing. Two things on one line count as one, so half an answer can pass. They are saved while typing. **Save and Close** goes back to the list. If two people edit at once, the second is told instead of overwriting the first.
+   **Shown first in results** lists the things every result starts with, five at most. Pevok suggests the first thing of each question, must-ask questions first. Press **Change** to choose others. People already invited keep the choice from when you invited them.
 2. **Invite someone.** Pevok makes a private link and shows it once. Send it yourself: Pevok does not send emails yet.
-3. **Read the answers.** There are no scores yet. Each question says why it has no answer, if it has none.
-4. **Decide.** The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.
+3. **Read the results.** They start with the things you chose. Press one to go to the full answer, where the evidence is purple. Everything else you asked for is inside each question. There is no score.
+   - **Clear evidence**: the AI found words that show it. It can be wrong, so read them.
+   - **Not enough evidence**: we asked, and found no words that show it. The person may still be able to do it.
+   - **Not asked**: we never got to it. Do not count it against them.
+   - **Still reading** and **Not checked**: the AI has not finished, or could not read the answer. Read it yourself.
+4. **Decide.** Press **Move Forward** or **Turn Down**. The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.
 
 A candidate can ask for a person, or for a new link when theirs has ended. Both appear on **Candidates** and on the **Dashboard** until someone deals with them, and the number beside **Candidates** counts them. A new link ends the old one at once and keeps every answer.
 
@@ -57,7 +62,7 @@ Press the three dots beside a candidate, in a list or on their page.
 - **Download Copy** saves one candidate as a JSON file: the questions, the answers, the decision and the full record.
 - Candidates cannot delete their answers. They are told to ask you, and in many countries you must then do it.
 - **Delete Candidate** removes all of that at once. Their account goes too, unless they have another interview. It cannot be undone.
-- Candidates can do both themselves once they finish. Their copy leaves out who decided.
+- Candidates can download their own copy once they finish. It leaves out who decided.
 - With `PEVOK_KEEP_DAYS=30`, Pevok deletes each new candidate 30 days after they finish, or after their link ends if they never did. Candidates see this before they start. Changing the setting, here or under **Company Settings, Candidate Data**, does not change what earlier candidates were told.
 - **Changes** lists who did what. It stays after a candidate is deleted, without their name.
 

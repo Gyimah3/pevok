@@ -45,6 +45,8 @@ export interface Draft {
   /** Whether colleagues may watch while it goes on. */
   watch: boolean;
   questions: DraftQuestion[];
+  /** What results show first. Null until someone changes what we suggest. */
+  important?: Important[] | null;
 }
 
 export interface Template {
@@ -52,6 +54,8 @@ export interface Template {
   version: number;
   draft: Draft;
   missing: string[];
+  /** Their choice, or what we suggest. */
+  important: Important[];
   used: boolean;
 }
 
@@ -82,17 +86,37 @@ export interface Candidate {
   finished_at: string | null;
 }
 
+/** One point of one question, by its exact words. */
+export interface Important {
+  question: string;
+  point: string;
+}
+
+export interface QuestionReport {
+  id: string;
+  text: string;
+  looking_for: string;
+  state: "answered" | "passed" | "time_up" | "skipped" | "not_asked" | "open" | "waiting";
+  said: { asked: string; answer: string | null; follow_up: boolean }[];
+}
+
+/** What the answers show about one thing the employer asked for. */
+export interface Finding extends Important {
+  state: "evidence" | "not_enough" | "not_asked" | "checking" | "not_checked";
+  important: boolean;
+  words: string;
+  /** Which of `said` has these words, and where. */
+  part: number | null;
+  start: number;
+  end: number;
+}
+
 export interface Report extends Candidate {
   minutes: number;
   extra_time: boolean;
   ended_early: boolean;
-  questions: {
-    id: string;
-    text: string;
-    looking_for: string;
-    state: "answered" | "passed" | "time_up" | "skipped" | "not_asked" | "open" | "waiting";
-    said: { asked: string; answer: string | null; follow_up: boolean }[];
-  }[];
+  questions: QuestionReport[];
+  findings: Finding[];
   decision: { forward: boolean; message: string; by: string; at: string } | null;
   delete_at: string | null;
 }

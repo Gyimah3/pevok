@@ -1,0 +1,266 @@
+/* One person's results */
+.report .intro {
+  display: grid;
+  gap: 2px;
+  padding: 20px 20px 16px;
+}
+.pt {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  text-align: start;
+}
+.pt > .sp {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pt :is(b, .m) {
+  overflow-wrap: anywhere;
+}
+.pt b {
+  font-weight: 600;
+}
+.pt > .tag {
+  flex: none;
+  margin-top: 1px;
+}
+.pt > svg {
+  flex: none;
+  margin-top: 2px;
+  rotate: -90deg;
+  color: var(--ink3);
+}
+/* No answer to open, so no arrow. The tags still line up. */
+div.pt {
+  padding-right: 54px;
+}
+:is(button.pt, .qh):hover {
+  background: light-dark(#f8f8fb, #211f29);
+}
+:is(button.pt, .qh):focus-visible {
+  outline-offset: -2px;
+}
+.report .under {
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.report .stack:first-child {
+  gap: 28px;
+}
+.report .sec > .s {
+  margin: -4px 0 4px;
+}
+.report mark {
+  padding: 0.06em 0.1em;
+  border-radius: 3px;
+  background: var(--lilac);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A question opens to its answers */
+.qh {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 15px 20px;
+  font-size: 15px;
+  text-align: start;
+}
+.qh h3 {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.qh .s {
+  flex: none;
+}
+.qh svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink3);
+  transition: rotate 0.15s;
+}
+.qh[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.qh[aria-expanded="true"] h3 {
+  font-weight: 600;
+}
+.qa {
+  display: grid;
+  gap: 4px;
+  padding: 0 20px 20px 52px;
+}
+.qa blockquote {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.qa .aside {
+  margin-top: 16px;
+}
+.qa .here {
+  margin-top: 20px;
+}
+.qa .here:first-child {
+  margin-top: 0;
+}
+.qa .here + .aside {
+  margin-top: 2px;
+}
+.qa .see {
+  justify-self: start;
+  margin-top: 12px;
+  padding: 3px 0;
+  font-size: 14.5px;
+  color: var(--vio);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor, transparent 60%);
+  text-underline-offset: 3px;
+}
+.qa .see:hover {
+  text-decoration-color: currentColor;
+}
+.wants {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14.5px;
+}
+.wants h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink3);
+}
+.wants li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink2);
+}
+.wants li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wants .tag {
+  flex: none;
+}
+
+@media (max-width: 1180px) {
+  .report.read {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The decision comes first, the details last. */
+  .report > .near {
+    display: contents;
+  }
+  .report .decided {
+    order: -1;
+  }
+}
+@media (min-width: 861px) and (max-width: 1180px) {
+  .acts .saved.never {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .head .later {
+    flex: none;
+  }
+}
+@media (max-width: 640px) {
+  .report .intro {
+    padding: 16px;
+  }
+  .report .under {
+    padding: 12px 16px;
+  }
+  .pt,
+  div.pt {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+    padding: 14px 16px;
+  }
+  .pt > svg {
+    grid-area: 1/2/3;
+    align-self: center;
+  }
+  .pt > .tag {
+    grid-column: 1;
+    justify-self: start;
+    margin: 0;
+  }
+  .qh {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 15px 16px;
+  }
+  .qh > .s {
+    grid-area: 2/2;
+  }
+  .qh > svg {
+    grid-area: 1/3;
+  }
+  .qa {
+    padding: 0 16px 18px;
+  }
+}
+@media (pointer: coarse) {
+  .qa .see {
+    padding: 11px 0;
+  }
+}
+
+/* Choosing what comes first, while preparing an interview */
+.first {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.choose {
+  display: grid;
+  gap: 16px;
+  max-height: min(56dvh, 520px);
+  overflow-y: auto;
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+.choose fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choose legend {
+  padding: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.choose .ck {
+  min-height: 40px;
+  align-items: center;
+}
+.choose .ck:has(:disabled) {
+  color: var(--ink3);
+}
