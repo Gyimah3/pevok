@@ -197,10 +197,13 @@ def shown_so_far(plan: Plan, events: Sequence[Event]) -> list[QuestionShown]:
         words: dict[int, str] = {}
         asked: set[int] = set()
         for event in events:
-            if event.kind != "lead_review" or question_of.get(event.data["turn"]) != q.id:
+            if (
+                event.kind not in ("lead_review", "prepared_asked")
+                or question_of.get(event.data["turn"]) != q.id
+            ):
                 continue
             asked.add(event.data["asked"])
-            for proof in event.data["covered"]:
+            for proof in event.data.get("covered", []):
                 answer = said.get(proof["answer_seq"], "")
                 words[proof["point"]] = answer[proof["start"] : proof["end"]]
         given = [

@@ -27,10 +27,12 @@ The first person to sign in is asked for both, and can do it later under **Compa
 
 1. **Write the questions.** List what a good answer shows, one thing on each line. The AI checks them one by one, and can ask about one that is missing. Two things on one line count as one, so half an answer can pass. They are saved while typing. **Save and Close** goes back to the list. If two people edit at once, the second is told instead of overwriting the first.
    **Shown first in results** lists the things every result starts with, five at most. Pevok suggests the first thing of each question, must-ask questions first. Press **Change** to choose others. People already invited keep the choice from when you invited them.
+   Everyone gets a follow-up on these when there is time, even after a good answer. The AI writes it from their words. Press **Follow-Ups** to keep one ready for each, in case the AI has no good one. Other questions get a follow-up only when something is missing. To have none at all, set **Follow-ups** to **None**.
 2. **Invite someone.** Pevok makes a private link and shows it once. Send it yourself: Pevok does not send emails yet.
 3. **Read the results.** They start with the things you chose. Press one to go to the full answer, where the evidence is purple. Everything else you asked for is inside each question. There is no score.
    - **Clear evidence**: the AI found words that show it. It can be wrong, so read them.
    - **Not enough evidence**: we asked, and found no words that show it. The person may still be able to do it.
+   - **They did not know, so Pevok asked something easier**: their words answer that easier question. They are not proof of the first one.
    - **Not asked**: we never got to it. Do not count it against them.
    - **Still reading** and **Not checked**: the AI has not finished, or could not read the answer. Read it yourself.
 4. **Decide.** Press **Move Forward** or **Turn Down**. The candidate sees the decision and your message on their link, after signing in, for at least 30 days. Changing a decision replaces what they see, and the record keeps both.

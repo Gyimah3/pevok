@@ -20,7 +20,8 @@ from pevok.ai.chosen import open_follow_ups, open_lead, own_ai
 from pevok.ai.use import Meter
 from pevok.core.config import OwnAISettings
 from pevok.db.tables import Event
-from pevok.interviews.conductor import Plan, PlanQuestion, Progress
+from pevok.interviews.conductor import Important, Plan, PlanQuestion, Progress
+from pevok.interviews.evidence import points
 from pevok.interviews.harness import Notebook, replay
 from pevok.providers.chat import company_of
 
@@ -30,7 +31,16 @@ CASES = Path(__file__).parent.parent / "data" / "follow-up-cases.json"
 
 def after_one_answer(question: PlanQuestion, said: str) -> Notebook:
     uid = uuid4()
-    plan = Plan(title="Example", company="Example", seconds=120, questions=[question])
+    # What matters most is elsewhere, so here a complete answer needs no follow-up.
+    # `compare_deeper.py` looks at the questions that hold what matters most.
+    other = question.model_copy(update={"id": "other", "required": False})
+    plan = Plan(
+        title="Example",
+        company="Example",
+        seconds=120,
+        questions=[question, other],
+        important=[Important(question="other", point=points(question.looking_for)[0])],
+    )
     events = [
         Event(interview_id=uid, seq=seq, kind=kind, data=dict(turn=1, question_id="q", text=text))
         for seq, (kind, text) in enumerate([("question", question.text), ("answer", said)], 1)

@@ -10,6 +10,8 @@ export function gapText(gap: string): string {
   if (gap === "company") return "Write the company name.";
   if (gap === "no_questions") return "Add at least one question.";
   if (gap === "too_long") return "The must-ask questions need more time than the interview has.";
+  if (gap.startsWith("follow_up_"))
+    return `The follow-up for question ${gap.split("_")[2]} must ask one thing, about the work only.`;
   return `Question ${gap.split("_")[1]} needs a question and what a good answer shows.`;
 }
 

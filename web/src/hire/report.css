@@ -21,6 +21,10 @@
 .pt :is(b, .m) {
   overflow-wrap: anywhere;
 }
+.pt .then {
+  display: block;
+  margin-top: 4px;
+}
 .pt b {
   font-weight: 600;
 }
@@ -263,4 +267,13 @@ div.pt {
 }
 .choose .ck:has(:disabled) {
   color: var(--ink3);
+}
+.choose .f {
+  padding-top: 6px;
+  font-weight: 400;
+}
+.choose textarea {
+  min-height: 44px;
+  field-sizing: content;
+  resize: none;
 }

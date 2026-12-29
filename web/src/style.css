@@ -1080,6 +1080,9 @@ details b {
   letter-spacing: -0.03em;
   text-wrap: pretty;
 }
+.talk h1 + .m {
+  margin-top: 10px;
+}
 .by {
   display: flex;
   align-items: center;

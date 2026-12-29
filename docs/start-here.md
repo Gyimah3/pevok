@@ -64,7 +64,7 @@ Open this private link within 24 hours. It works once.
 
 ## Step 4: connect an AI
 
-Pevok works without an AI, but then it only asks your own questions, with no follow-ups. Choose one:
+Pevok works without an AI, but then it only asks your own questions, and the follow-ups you write yourself. Choose one:
 
 **Free, on your own computer**
 

@@ -123,6 +123,22 @@ export const nothingOverlaps = async (page: Page) =>
         }
         return true;
       };
+      /** What is cut off, or scrolled out of a list, takes no room. */
+      const visible = (at: Element, box: DOMRect) => {
+        for (let up: Element | null = at; up && up !== root; up = up.parentElement) {
+          if (getComputedStyle(up).overflow === "visible") continue;
+          const edge = up.getBoundingClientRect();
+          const [left, top] = [Math.max(box.left, edge.left), Math.max(box.top, edge.top)];
+          const right = Math.min(box.right, edge.right);
+          box = new DOMRect(
+            left,
+            top,
+            Math.max(0, right - left),
+            Math.max(0, Math.min(box.bottom, edge.bottom) - top),
+          );
+        }
+        return box;
+      };
       const boxes: { at: Element; box: DOMRect; words: string }[] = [];
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
@@ -132,25 +148,14 @@ export const nothingOverlaps = async (page: Page) =>
         const range = document.createRange();
         range.selectNodeContents(walk.currentNode);
         for (let box of range.getClientRects()) {
-          // A long name that is cut off takes only the room one can see.
-          for (let up: Element | null = at; up && up !== root; up = up.parentElement) {
-            if (getComputedStyle(up).overflow === "visible") continue;
-            const edge = up.getBoundingClientRect();
-            const [left, top] = [Math.max(box.left, edge.left), Math.max(box.top, edge.top)];
-            const right = Math.min(box.right, edge.right);
-            box = new DOMRect(
-              left,
-              top,
-              Math.max(0, right - left),
-              Math.max(0, Math.min(box.bottom, edge.bottom) - top),
-            );
-          }
+          box = visible(at, box);
           if (box.width && box.height) boxes.push({ at, box, words });
         }
       }
       const words = boxes.length;
       for (const at of root.querySelectorAll("button, input, select, textarea"))
-        if (seen(at)) boxes.push({ at, box: at.getBoundingClientRect(), words: at.tagName });
+        if (seen(at))
+          boxes.push({ at, box: visible(at, at.getBoundingClientRect()), words: at.tagName });
       const wrong = new Set<string>();
       boxes.slice(0, words).forEach((one, n) => {
         for (const two of boxes.slice(n + 1))

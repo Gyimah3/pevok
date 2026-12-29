@@ -14,6 +14,8 @@ export interface DraftQuestion {
   text: string;
   looking_for: string;
   follow_up_about: string;
+  /** A follow-up kept ready for a point, by the point's exact words. */
+  deeper?: Record<string, string>;
   seconds: number;
   required: boolean;
 }
@@ -105,6 +107,10 @@ export interface Finding extends Important {
   state: "evidence" | "not_enough" | "not_asked" | "checking" | "not_checked";
   important: boolean;
   words: string;
+  /** What they said when Pevok went deeper, if anything. */
+  then: string;
+  /** They did not know, so these words answer an easier question. */
+  related: boolean;
   /** Which of `said` has these words, and where. */
   part: number | null;
   start: number;

@@ -4,12 +4,14 @@ import logging
 import time
 from collections.abc import Sequence
 from functools import lru_cache
+from typing import Any, Protocol
 
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pevok.ai.credentials import saved, server_key
+from pevok.ai.deeper import DeeperTask, Prepared
 from pevok.ai.planning import Planned, PlanningTask
 from pevok.ai.use import Meter, count, used
 from pevok.core.config import OwnAISettings, Settings
@@ -47,6 +49,15 @@ EXAMPLE = Focus(
 )
 EXAMPLE_ANSWER = [Exchange(EXAMPLE.text, "The app was slow. I looked around and fixed it.")]
 """Made up. The Test button never uses a real candidate's words."""
+
+
+class Task[Reply](Protocol):
+    """Something the AI writes for an employer to check."""
+
+    form: type[BaseModel]
+    budget: int
+
+    async def run(self, model: Any, meter: Meter) -> Reply: ...
 
 
 class LimitReached(Exception):
@@ -88,7 +99,7 @@ def open_follow_ups(model: str, own: OwnAI | None, key: str = "") -> ModelFollow
 
 
 def open_lead(model: str, own: OwnAI | None, key: str = "") -> ModelFollowUps:
-    return ModelFollowUps(open_for_short_replies(model, LeadDecision, own, key, budget=400))
+    return ModelFollowUps(open_for_short_replies(model, LeadDecision, own, key, budget=450))
 
 
 _lead = lru_cache(maxsize=8)(open_lead)
@@ -206,8 +217,15 @@ class ChosenAI:
         guidance: str | None = None,
         add: bool = False,
     ) -> Planned:
-        """Only the displayed Main receives the job. A rewrite costs one request."""
-        task = PlanningTask(draft, rewrite, guidance, add)
+        """A rewrite costs one request."""
+        return await self._write(PlanningTask(draft, rewrite, guidance, add), expected)
+
+    async def prepare(self, draft: Draft, expected: str) -> Prepared:
+        """A deeper question for each thing that matters most. One request."""
+        return await self._write(DeeperTask(draft), expected)
+
+    async def _write[Reply](self, task: Task[Reply], expected: str) -> Reply:
+        """Only the displayed Main receives the job."""
         async with self._sessions() as db:
             chosen = await choices(db, self._settings)
             if not chosen.model or chosen.model != expected:

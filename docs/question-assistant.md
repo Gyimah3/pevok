@@ -46,6 +46,10 @@ once approved. There is no autonomous hiring decision.
    opening times. The live clock still controls the total. Candidates see the
    evidence criteria before starting. The brief and rationale stay out of the
    invitation. Approval sends nothing.
+7. After approval the page asks the Main model once more, for one deeper question on each of the
+   five things the report shows first (`ai/deeper.py`, at most 600 output tokens). Unfair ones,
+   private ones and echoes of the point are left out. If it fails, the approval still counts.
+   The employer reads and changes them under Follow-Ups, and can have empty ones written there.
 
 ## Running the harness
 

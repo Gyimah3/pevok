@@ -48,6 +48,8 @@ Runs on your own server, with the AI you choose. A person always decides.
 1. You write the question and what a good answer shows.
 2. For each point, the AI copies the words that show it. Words nobody said count for nothing.
 3. A point with no proof can get a follow-up. Pevok's code decides that, not the AI.
+4. What matters most to you always gets a follow-up when there is time, even after a good answer: "What made you sure of that?"
+5. "I don't know" is fine. Pevok tries one easier question, then moves on.
 
 Saying "um", or using simple words, should change nothing. Only the facts count. Read [the rules](docs/decisions/0007-lead-review.md), or [run our test](docs/ai.md#what-was-tried) on your own AI.
 
@@ -89,7 +91,6 @@ It prints the link that creates your account. Then open **Company Settings → A
 
 None of this is built yet. We build it in this order.
 
-- [ ] **Deeper follow-ups.** Find out if someone really understands their own answer.
 - [ ] **Speak your answer.** Pevok reads the question aloud. Talk, fix the text, then send.
 - [ ] **Voice to voice.** A live call where both sides talk, pause and interrupt, like a real interview. Free voices on your own computer first, then ElevenLabs and others with your own key.
 - [ ] **Camera and screen sharing.** The employer chooses, and the candidate is told before agreeing.

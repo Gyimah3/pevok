@@ -27,6 +27,10 @@ class Finding(BaseModel):
     """Which part of the question's conversation has these words, counted from 0."""
     start: int = 0
     end: int = 0
+    then: str = ""
+    """What they said when we went deeper. It may weaken the evidence, so a person sees both."""
+    related: bool = False
+    """They did not know, so these words answer an easier question. Never proof."""
 
 
 def last_unread(plan: Plan, events: Sequence[Event]) -> set[int]:
@@ -59,6 +63,10 @@ def findings(plan: Plan, events: Sequence[Event], reading: Collection[int]) -> l
         answered = [t for t in turns if t in answers]
         proof: dict[int, dict[str, int]] = {}
         probe: dict[int, int] = {}
+        for e in events:
+            # Asked without an AI. It may not have been shown, like below.
+            if e.kind == "prepared_asked" and e.data["turn"] + 1 in turns:
+                probe[e.data["asked"]] = e.data["turn"] + 1
         for review in reviews[q.id]:
             proof |= {p["point"]: p for p in review["covered"]}
             # The interview may have ended before the follow-up was shown.
@@ -76,6 +84,9 @@ def findings(plan: Plan, events: Sequence[Event], reading: Collection[int]) -> l
                 )
                 finding.start, finding.end = proof[n]["start"], proof[n]["end"]
                 finding.words = text.get(seq, "")[finding.start : finding.end]
+                more = answers.get(probe.get(n, 0))
+                if more and more.seq > seq:
+                    finding.then = more.data["text"]
             elif q.id in unread:
                 finding.state = "checking" if unread[q.id] in reading else "not_checked"
             elif said.state in ("passed", "time_up"):
@@ -85,5 +96,6 @@ def findings(plan: Plan, events: Sequence[Event], reading: Collection[int]) -> l
                 closest = probe[n] if probe.get(n) in answers else answered[0]
                 finding.part, finding.words = turns.index(closest), answers[closest].data["text"]
                 finding.end = len(finding.words)
+                finding.related = question[closest].get("easier", False)
             found.append(finding)
     return found

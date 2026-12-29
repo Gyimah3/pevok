@@ -6,6 +6,8 @@ export interface Question {
   question_id: string;
   text: string;
   follow_up: boolean;
+  /** They did not know, so this is a related question, and leaving it is fine. */
+  easier?: boolean;
   seconds: number;
 }
 

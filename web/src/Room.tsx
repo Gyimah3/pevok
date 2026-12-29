@@ -203,6 +203,9 @@ export function Room({
             </p>
             <div aria-live="polite">
               <h1>{question?.text ?? (state.started ? "One moment" : "Getting ready")}</h1>
+              {question?.easier && (
+                <p className="m">Not knowing is fine. Try this related one, or skip it.</p>
+              )}
             </div>
             {!question && <Loading rows={2} />}
             {question && (

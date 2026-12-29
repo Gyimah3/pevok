@@ -413,7 +413,7 @@ async def test_the_lead_asks_once_for_each_point_and_keeps_its_reasons_private(s
     assert not any(e.kind == "lead_review" for e in public)
     covered = [{"point": 1, "answer_seq": seq, "start": 2, "end": 19}]
     assert [e.data for e in private if e.kind == "lead_review"] == [
-        {"turn": 1, "asked": 2, "covered": covered},
+        {"turn": 1, "asked": 2, "why": "missing", "covered": covered},
         {"turn": 2, "asked": None, "covered": covered},
     ]
 
@@ -543,3 +543,63 @@ async def test_without_an_ai_the_report_says_nobody_checked(sessions: Sessions) 
     assert await work(sessions, Always(None))
     async with sessions() as db:
         assert await still_reading(db, uid, {1}) == set()
+
+
+PREPARED = "How did you know it had worked?"
+READY = {"looking_for": "the fix\nthe check", "deeper": {"the fix": PREPARED}}
+
+
+async def shown(sessions: Sessions, uid: UUID) -> list[dict[str, Any]]:
+    async with sessions() as db:
+        found = await read_after(db, uid, 0, "candidate")
+        return [e.data for e in found if e.kind == "question"]
+
+
+@pytest.mark.parametrize("ai", [None, Always(None), Always(fails=True)])
+async def test_without_a_working_ai_the_prepared_question_is_asked(
+    sessions: Sessions, ai: Always | None
+) -> None:
+    uid, _ = await begun(sessions, plan(READY, {}, follow_ups=2))
+    await send(sessions, uid, 1, "I fixed it.")
+    assert await work(sessions, ai)
+    assert [q["text"] for q in await shown(sessions, uid)] == ["Question 1?", PREPARED]
+    assert ("prepared_asked", None) in await events(sessions, uid)
+    async with sessions() as db:
+        seen = await read_after(db, uid, 0, "candidate")
+        assert "prepared_asked" not in [e.kind for e in seen]
+
+
+async def test_no_time_means_no_follow_up_and_nothing_held_against_them(
+    sessions: Sessions,
+) -> None:
+    made = plan(READY, {}, seconds=125, follow_ups=1)
+    uid, _ = await begun(sessions, made)
+    await shift_clock(sessions, uid, 30)
+    await send(sessions, uid, 1, "I fixed it.")
+    assert [q["text"] for q in await shown(sessions, uid)] == ["Question 1?", "Question 2?"]
+    assert await work(sessions, Always(LeadDecision(points=[Covered(n=1, words="fixed it")])))
+    async with sessions() as db:
+        found = findings(made, await read_after(db, uid, 0, "employer"), set())
+    assert [f.state for f in found][:2] == ["evidence", "not_asked"]
+
+
+async def test_no_follow_ups_means_none(sessions: Sessions) -> None:
+    uid, _ = await begun(sessions, plan(READY, {}, follow_ups=0))
+    await send(sessions, uid, 1, "I fixed it.")
+    assert [q["text"] for q in await shown(sessions, uid)] == ["Question 1?", "Question 2?"]
+
+
+async def test_someone_who_does_not_know_is_told_it_is_an_easier_question(
+    sessions: Sessions,
+) -> None:
+    uid, _ = await begun(sessions, plan(READY, {}, follow_ups=3))
+    easier = Covered(n=1, words="", ask="What would you look at first?")
+    ai = Always(LeadDecision(points=[easier], stuck=True))
+    await send(sessions, uid, 1, "I don't know.")
+    await work(sessions, ai)
+    assert (await shown(sessions, uid))[-1]["easier"] is True
+    await send(sessions, uid, 2, "No idea.")
+    await work(sessions, ai)
+    asked = await shown(sessions, uid)
+    assert [q["text"] for q in asked] == ["Question 1?", easier.ask, "Question 2?"]
+    assert "easier" not in asked[0] and "easier" not in asked[2]

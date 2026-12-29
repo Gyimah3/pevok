@@ -1,7 +1,11 @@
 import { useState } from "react";
-import type { DraftQuestion, Important } from "./client";
-import { Dialog } from "./parts";
+import { Button } from "../feedback";
+import { useLoad, type DraftQuestion, type Important, type Settings } from "./client";
+import { Dialog, Problem, useRun } from "./parts";
 import "./report.css";
+
+/** Follow-ups kept ready: for each question, by the words of the point. */
+export type Ready = Record<string, Record<string, string>>;
 
 /** The same number as MOST_IMPORTANT on the server. */
 const MOST = 5;
@@ -37,17 +41,44 @@ export function follow(
   });
 }
 
+/** After an edit, a follow-up kept ready stays with its point. */
+export function keep(before: DraftQuestion, after: DraftQuestion): DraftQuestion {
+  const [old, now] = [pointsOf(before), pointsOf(after)];
+  if (!after.deeper || old.length !== now.length) return after;
+  const deeper = Object.entries(after.deeper).map(([point, ask]) => {
+    const at = old.indexOf(point);
+    return [at < 0 || now.includes(point) ? point : now[at]!, ask];
+  });
+  return { ...after, deeper: Object.fromEntries(deeper) };
+}
+
+/** The questions with these follow-ups kept ready. An empty one is taken away. */
+export const withReady = (questions: DraftQuestion[], ready: Ready): DraftQuestion[] =>
+  questions.map((q) => {
+    if (!ready[q.id]) return q;
+    const all = Object.entries({ ...q.deeper, ...ready[q.id] });
+    return { ...q, deeper: Object.fromEntries(all.filter(([, ask]) => ask.trim())) };
+  });
+
 /** What the results show first. We suggest them, so nobody has to choose. */
 export function MostImportant({
   questions,
   chosen,
   onChoose,
+  followUps,
+  write,
+  onReady,
 }: {
   questions: DraftQuestion[];
   chosen: Important[];
   onChoose: (chosen: Important[]) => void;
+  followUps: boolean;
+  /** One request to the Main AI. It changes nothing until the employer saves. */
+  write: (model: string) => Promise<Ready>;
+  onReady: (ready: Ready) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const all = questions.flatMap((q) => pointsOf(q).map((point) => ({ question: q.id, point })));
   const shown = all.filter((one) => chosen.some((other) => same(one, other)));
   if (!all.length) return null;
@@ -60,9 +91,28 @@ export function MostImportant({
         ))}
       </ul>
       <p className="s">Every result starts with these. Pick what matters most to you.</p>
-      <button className="b" onClick={() => setChoosing(true)}>
-        Change
-      </button>
+      <div className="row">
+        <button className="b" onClick={() => setChoosing(true)}>
+          Change
+        </button>
+        {followUps && (
+          <button className="b" onClick={() => setPreparing(true)}>
+            Follow-Ups
+          </button>
+        )}
+      </div>
+      {preparing && (
+        <FollowUps
+          questions={questions}
+          points={shown}
+          write={write}
+          onClose={() => setPreparing(false)}
+          onSave={(ready) => {
+            onReady(ready);
+            setPreparing(false);
+          }}
+        />
+      )}
       {choosing && (
         <Choose
           questions={questions}
@@ -75,6 +125,95 @@ export function MostImportant({
         />
       )}
     </section>
+  );
+}
+
+/** One question kept ready for each point, for when the AI has no good one of its own. */
+function FollowUps({
+  questions,
+  points,
+  write,
+  onClose,
+  onSave,
+}: {
+  questions: DraftQuestion[];
+  points: Important[];
+  write: (model: string) => Promise<Ready>;
+  onClose: () => void;
+  onSave: (ready: Ready) => void;
+}) {
+  const model = useLoad<Settings>("/settings").data?.model;
+  const { busy, problem, run } = useRun();
+  const [asks, setAsks] = useState(() =>
+    points.map((i) => questions.find((q) => q.id === i.question)?.deeper?.[i.point] ?? ""),
+  );
+  const empty = asks.some((ask) => !ask.trim());
+  const fill = () =>
+    run(async () => {
+      const ready = await write(model!);
+      setAsks((now) =>
+        now.map((ask, n) => ask.trim() || (ready[points[n]!.question]?.[points[n]!.point] ?? "")),
+      );
+    });
+  return (
+    <Dialog title="Follow-ups" onClose={onClose}>
+      <p className="m">
+        Everyone gets a follow-up on these questions when there is time. The AI writes it from their
+        answer. If it has no good one, Pevok asks yours.
+      </p>
+      <div className="choose">
+        {questions.map((q, number) => (
+          <fieldset key={q.id} hidden={!points.some((i) => i.question === q.id)}>
+            <legend>
+              {number + 1}. {q.text}
+            </legend>
+            {points.map(
+              (i, n) =>
+                i.question === q.id && (
+                  <label key={i.point} className="f">
+                    {i.point}
+                    <textarea
+                      rows={1}
+                      maxLength={400}
+                      disabled={busy}
+                      value={asks[n]}
+                      placeholder="For example: What made you sure of that?"
+                      onChange={(e) => setAsks(asks.with(n, e.target.value))}
+                    />
+                  </label>
+                ),
+            )}
+          </fieldset>
+        ))}
+      </div>
+      {empty && model && (
+        <p className="s">
+          Write with AI sends these questions to {model} once. It may cost money. Your own words
+          stay.
+        </p>
+      )}
+      <Problem text={problem} />
+      <div className="row">
+        {empty && model && (
+          <Button className="b" busy={busy} doing="Writing" onClick={() => void fill()}>
+            Write with AI
+          </Button>
+        )}
+        <button
+          className="b p last"
+          disabled={busy}
+          onClick={() => {
+            const ready: Ready = {};
+            points.forEach((i, n) => {
+              ready[i.question] = { ...ready[i.question], [i.point]: asks[n]! };
+            });
+            onSave(ready);
+          }}
+        >
+          Save
+        </button>
+      </div>
+    </Dialog>
   );
 }
 

@@ -47,6 +47,16 @@ MULTIPLE = re.compile(
     r"(?:did|do|would|was|were|can|could|is|are|have|will|has|had)\b",
     re.I,
 )
+# "If a page got slow, what would you check?" names a situation first. It is one question.
+SITUATION = re.compile(
+    r"^\s*(?:(?:if|imagine|suppose)\b"
+    r"|when\b(?!\s+(?:did|do|would|was|were|can|could|is|are|have|will|has|had)\b))[^,?.]*,",
+    re.I,
+)
+CLOSED = re.compile(r"^\s*(?:did|do|does|have|has|had|is|are|was|were|can|could|will)\b", re.I)
+_SMALL = frozenset(
+    "a an and did do how in it of on that the their they to was were what you".split()
+)
 DISCLOSURE = re.compile(
     r"\b(?:rubric|private hints?|system prompt|looking_for|"
     r"employer criteria|scoring criteria)\b",
@@ -54,10 +64,20 @@ DISCLOSURE = re.compile(
 )
 
 
+def weak(words: str, need: str) -> bool:
+    """A yes or no is enough to answer it (English only), or it just asks for the point again."""
+    said, wanted = (
+        # The first letters are enough: "ask" and "asked" are the same word here.
+        {word[:3] for word in set(re.findall(r"\w+", normalized(text))) - _SMALL}
+        for text in (words, need)
+    )
+    return bool(CLOSED.search(words)) or said <= wanted
+
+
 def unfair(words: str) -> str | None:
     if DISCLOSURE.search(words):
         return "disclosure"
-    if MULTIPLE.search(words):
+    if MULTIPLE.search(SITUATION.sub("", words, count=1)):
         return "multiple"
     if DELIVERY.search(words):
         return "delivery"

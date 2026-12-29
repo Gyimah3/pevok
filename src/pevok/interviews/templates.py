@@ -16,6 +16,7 @@ from pevok.interviews.conductor import MOST_IMPORTANT, Important, Plan, PlanQues
 from pevok.interviews.evidence import points
 from pevok.interviews.important import chosen
 from pevok.interviews.planning import Preparation, opening_seconds, require_brief, review
+from pevok.interviews.question_checks import private, unfair
 from pevok.interviews.run import Refused
 
 ONE_SITTING = timedelta(minutes=30)
@@ -46,6 +47,10 @@ class DraftQuestion(BaseModel):
     text: Long = ""
     looking_for: Long = ""
     follow_up_about: Long = ""
+    deeper: dict[Long, Annotated[Storable, Field(max_length=400)]] = Field(
+        default={}, max_length=20
+    )
+    """A follow-up kept ready for a point, by its exact words."""
     seconds: int = Field(default=180, ge=30, le=3600)
     required: bool = True
 
@@ -86,6 +91,9 @@ def missing(draft: Draft) -> list[str]:
     for number, q in enumerate(draft.questions, start=1):
         if not q.text.strip() or not q.looking_for.strip():
             gaps.append(f"question_{number}")
+        ready = [q.deeper[point] for point in points(q.looking_for) if point in q.deeper]
+        if any(unfair(words) or private(words) for words in ready):
+            gaps.append(f"follow_up_{number}")
     if sum(q.seconds for q in draft.questions if q.required) > draft.minutes * 60:
         gaps.append("too_long")
     return gaps

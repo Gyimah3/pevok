@@ -24,6 +24,7 @@ from pevok.accounts import accounts as people
 from pevok.accounts.accounts import EMPLOYER_SESSION, Accounts
 from pevok.ai import credentials
 from pevok.ai.chosen import AiTestResult, ChosenAI, Connections, LimitReached, ProviderView, own_ai
+from pevok.ai.deeper import Prepared
 from pevok.ai.planning import Planned
 from pevok.ai.use import used
 from pevok.api.account import account_step, add_account_routes, our_page
@@ -176,8 +177,11 @@ class ReviewVersion(BaseModel):
     version: int = Field(ge=1)
 
 
-class PlanRequest(ReviewVersion):
+class PrepareRequest(ReviewVersion):
     model: Model
+
+
+class PlanRequest(PrepareRequest):
     rewrite: int | None = Field(default=None, ge=0, le=5)
     guidance: Annotated[Storable, Field(max_length=500)] | None = None
     add: bool = False
@@ -551,6 +555,19 @@ def employer_routes(sessions: Sessions, settings: Settings, ai: ChosenAI) -> API
         # Never hold a database connection while waiting for a provider.
         try:
             return await ai.plan(draft, given.model, given.rewrite, given.guidance, given.add)
+        except Refused as error:
+            raise HTTPException(409, error.code) from None
+
+    @routes.post("/templates/{template_id}/deeper")
+    async def prepare(_: Employer, template_id: UUID, given: PrepareRequest) -> Prepared:
+        """Nothing is saved. The employer sees them first."""
+        async with database() as db:
+            row = await templates.find_template(db, template_id)
+            if row.version != given.version:
+                raise Refused("changed_elsewhere")
+            draft = templates.Draft.model_validate(row.draft)
+        try:
+            return await ai.prepare(draft, given.model)
         except Refused as error:
             raise HTTPException(409, error.code) from None
 

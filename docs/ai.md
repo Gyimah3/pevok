@@ -1,6 +1,6 @@
 # Connecting an AI
 
-In an interview, the AI does one job: it points at the candidate's words for each thing you look for, and suggests a follow-up question. Pevok's code decides whether to ask it. Without an AI, candidates get only your questions. Before an interview, an AI can also [suggest a plan](question-assistant.md).
+In an interview, the AI does one job: it points at the candidate's words for each thing you look for, and suggests a follow-up question. Pevok's code decides whether to ask it. Without an AI, candidates get only your questions, and the follow-ups you kept ready. Before an interview, an AI can also [suggest a plan](question-assistant.md).
 
 Run `uv run pevok connect` in a terminal or `./install/connect.sh` with Docker. Choose a provider, enter its key privately and pick a model. You can type a name if the list is unavailable. The optional test sends a made-up answer. Follow the restart message if you changed server settings.
 
@@ -126,7 +126,7 @@ You can choose a backup in Company Settings once there is a main AI. It is optio
 - Pevok asks two times at most for one follow-up, and waits up to 20 seconds each time. A backup does not make candidates wait longer.
 - Without a backup, the main AI is asked a second time. Not if the key or the model is wrong, or the money has run out.
 - A model that fails 3 times in a row is left alone for 60 seconds. A failure that one candidate's answer can cause does not count towards this, such as a reply in the wrong form or a refused request. Each server process keeps its own count.
-- If nothing works, the interview goes on without a follow-up.
+- If nothing works, Pevok asks the follow-up you kept ready for what matters most. Without one, the interview goes on.
 
 The libraries that connect to the providers could also ask again by themselves. Pevok turns that off, so your provider sees the same number of requests as Pevok counts. The same holds for `pevok bench`, so a busy provider can cost it an opinion.
 
@@ -144,7 +144,7 @@ Before the interview, candidates are told who may read their answers: the main A
 | Your own and OpenAI | "An AI model run by the company may read my answers. They may also be sent to OpenAI." |
 
 - Answers go only to companies the candidate agreed to. A backup added later gets nothing from them.
-- If none of the agreed companies is chosen any more, that candidate gets no follow-ups.
+- If none of the agreed companies is chosen any more, that candidate gets only the follow-ups you kept ready.
 - Changing the model but not the company needs no new agreement.
 - Your own server is known by its host name. A new host name needs a new agreement. A new path or port does not.
 - The same is true of Ollama on another computer.
@@ -165,7 +165,7 @@ The AI receives the question, what you are looking for, what to ask about, and w
 
 Providers charge by tokens, which are pieces of words. Under **Company Settings, AI** you see this month's tokens, and can set the most tokens a month with **Set Limit**. The smallest limit is 1,000. Months follow UTC.
 
-- At the limit, interviews go on without follow-ups until next month, or until you raise it.
+- At the limit, interviews go on with only the follow-ups you kept ready until next month, or until you raise it.
 - Requests already on their way still finish, including the backup's. So a month can end a little over the limit.
 - **Test** counts too, and is refused at the limit.
 - A reply that Pevok cannot use counts too, because the provider charges for it.

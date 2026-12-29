@@ -6,7 +6,8 @@ from uuid import uuid4
 import pytest
 
 from pevok.db.tables import Event
-from pevok.interviews.conductor import Plan, PlanQuestion, Progress
+from pevok.interviews.conductor import Important, Plan, PlanQuestion, Progress
+from pevok.interviews.evidence import points
 from pevok.interviews.follow_up import LEAD, Covered, LeadDecision, build_messages
 from pevok.interviews.harness import Notebook, replay
 
@@ -23,7 +24,15 @@ def lead(*words: str) -> LeadDecision:
 def book(*answers: str, looking_for: str = LOOKING_FOR, probed: tuple[int, ...] = ()) -> Notebook:
     uid = uuid4()
     q = PlanQuestion(id="a", text="Tell me about a fix.", looking_for=looking_for, seconds=60)
-    plan = Plan(title="Engineer", company="Example", seconds=600, questions=[q])
+    # What matters most is in another question. `test_deeper.py` has the rules for those.
+    other = q.model_copy(update={"id": "b", "text": "And a mistake?"})
+    plan = Plan(
+        title="Engineer",
+        company="Example",
+        seconds=600,
+        questions=[q, other],
+        important=[Important(question="b", point=points(looking_for)[0])],
+    )
     history = []
     for turn, answer in enumerate(answers, 1):
         for kind, text in (("question", f"Question {turn}?"), ("answer", answer)):
@@ -61,6 +70,7 @@ def test_it_asks_about_the_first_point_with_no_proof() -> None:
     assert review.record == {
         "turn": 1,
         "asked": 1,
+        "why": "missing",
         "covered": [{"point": 2, "answer_seq": 2, "start": 2, "end": 16}],
     }
     assert answer[2:16] == "added an index"

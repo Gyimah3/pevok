@@ -331,7 +331,18 @@ function Evidence({
     const q = questions.find((one) => one.id === f.question);
     const answer = f.state === "evidence" && f.part !== null && q?.said[f.part]?.answer;
     const words = answer ? sentence(answer, f.start, f.end) : f.words;
-    if (words) return <span dir="auto">“{shorten(words)}”</span>;
+    if (words)
+      return (
+        <>
+          {f.related && "They did not know, so Pevok asked something easier. "}
+          <span dir="auto">“{shorten(words)}”</span>
+          {f.then && (
+            <span className="then">
+              Asked more about it: <span dir="auto">“{shorten(f.then)}”</span>
+            </span>
+          )}
+        </>
+      );
     return (q && NO_ANSWER[q.state]?.[1]) ?? "Open to read the answer.";
   };
   return (
@@ -420,7 +431,7 @@ function Question({
                 ),
                 part.follow_up && (
                   <p key={`asked${n}`} className="aside">
-                    <b>AI follow-up:</b> {part.asked}
+                    <b>Follow-up:</b> {part.asked}
                   </p>
                 ),
                 part.answer === null ? (

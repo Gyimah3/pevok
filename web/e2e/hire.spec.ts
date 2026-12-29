@@ -1042,3 +1042,30 @@ test("what a good answer shows is a list of points", async ({ page }, info) => {
   await expect(page.getByLabel("Point 1", { exact: true })).toHaveValue("What they noticed");
   await expect(page.getByLabel("Point 2", { exact: true })).toHaveValue("How they knew it helped");
 });
+
+test("a follow-up kept ready is asked even without an AI", async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  await employer(page);
+  await prepare(page, unique("Engineer"));
+  await page.getByRole("button", { name: "Follow-Ups" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Who used it").fill("What made you sure of that?");
+  await noSidewaysScroll(page);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  const name = unique("Sam");
+  const link = await inviteSomeone(page, name);
+  const sam = await (await browser.newContext()).newPage();
+  await begin(sam, link);
+  await reply(sam, "Two clinics used it every day.");
+  await expect(sam.getByRole("heading", { name: "What made you sure of that?" })).toBeVisible();
+  await reply(sam, "I watched them use it.");
+  // Nothing was kept ready for this one, so it has no follow-up.
+  await expect(sam.getByRole("heading", { name: "What went wrong?" })).toBeVisible();
+  await reply(sam, "The import was slow.");
+  await expect(sam.getByRole("heading", { name: "Answers submitted" })).toBeVisible();
+  await page.goto("/hire/candidates");
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await page.getByRole("button", { name: "Open All" }).click();
+  await expect(page.getByText("Follow-up: What made you sure of that?")).toBeVisible();
+});

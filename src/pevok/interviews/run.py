@@ -178,6 +178,9 @@ def handlers(
             review = book.review(reply)
             if review.record:
                 await append(db, interview_id, "lead_review", review.record, "employer")
+            if review.probe is not None:
+                probe = {"turn": turn, "asked": review.probe}
+                await append(db, interview_id, "prepared_asked", probe, "employer")
             if reason := review.blocked:
                 await append(
                     db,
@@ -189,7 +192,8 @@ def handlers(
             if failed:
                 await append(db, interview_id, "follow_up_failed", {"turn": turn}, "employer")
                 await _read_later(db, interview_id, progress)
-            await _apply(db, row, *conductor.move_on(plan, progress, now, review.words))
+            step = conductor.move_on(plan, progress, now, review.words, review.easier)
+            await _apply(db, row, *step)
 
     async def review(job: dict[str, Any]) -> None:
         """If the AI fails, the worker tries again later."""
@@ -286,7 +290,7 @@ async def _apply(
 ) -> None:
     for action in actions:
         match action:
-            case Ask(turn, number, question_id, text, follow_up, seconds):
+            case Ask(turn, number, question_id, text, follow_up, seconds, easier):
                 data = {
                     "turn": turn,
                     "number": number,
@@ -294,7 +298,7 @@ async def _apply(
                     "text": text,
                     "follow_up": follow_up,
                     "seconds": seconds,
-                }
+                } | ({"easier": True} if easier else {})
                 await append(db, row.id, "question", data, "candidate")
                 alarm = timedelta(seconds=seconds + GRACE_SECONDS)
                 await _set_alarm(db, row.id, turn, alarm)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AddQuestion } from "./AddQuestion";
 import { each } from "./planTime";
+import { withReady, type Ready } from "./Important";
 import { Rewrite } from "./Rewrite";
 import { Button, say, Spinner } from "../feedback";
 import { Icon, plural } from "../parts";
@@ -34,6 +35,15 @@ const labels: Record<keyof Area, string> = {
   question: "Opening question",
   evidence: "What a good answer shows",
 };
+
+/** Saves one deeper question for each thing that matters most. The employer can change them. */
+async function prepared(made: Template, model: string): Promise<Template> {
+  const path = "/templates/" + made.id;
+  const { version, draft } = made;
+  const { questions } = await api.post<{ questions: Ready }>(path + "/deeper", { version, model });
+  const next = { ...draft, questions: withReady(draft.questions, questions) };
+  return api.put<Template>(path, { version, draft: next });
+}
 
 export function Assistant({ id, draft, brief, change, saver, approved, setPlanning }: Props) {
   const settings = useLoad<Settings>("/settings");
@@ -82,7 +92,12 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
         if (!mounted.current) return;
         const version = saver.revision();
         if (kind === "approve") {
-          const updated = await api.post<Template>("/templates/" + id + "/approve", { version });
+          let updated = await api.post<Template>("/templates/" + id + "/approve", { version });
+          if (model && draft.follow_ups) {
+            setWorking("Preparing follow-ups");
+            // The questions are approved already. Without these, the AI's own follow-ups remain.
+            updated = await prepared(updated, model).catch(() => updated);
+          }
           if (mounted.current) {
             approved(updated);
             say("Questions approved. No invitations sent.");
@@ -108,7 +123,9 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
   const about = (
     <p className="s">
       Only the job details and any earlier openings go to {model || "your Main AI"}. Each draft or
-      rewrite uses one request and may cost money. Leave out personal details.
+      rewrite uses one request and may cost money.{" "}
+      {draft.follow_ups > 0 && "Approving uses one more, to prepare follow-ups. "} Leave out
+      personal details.
     </p>
   );
   const generate = (
@@ -379,7 +396,7 @@ export function Assistant({ id, draft, brief, change, saver, approved, setPlanni
           </h2>
           <p>
             {auto
-              ? "Everyone starts with the same questions. Pevok can ask about missing evidence, then moves on when the time or follow-up limit is reached."
+              ? "Everyone starts with the same questions. Pevok goes one step deeper on what matters most, asks about anything missing, and moves on when the time is up."
               : "Start with three questions. Edit, rewrite or remove any of them before adding them to your interview."}
           </p>
           {reviewing && (

@@ -17,6 +17,7 @@ people who hesitated for proof they had already given.
   for a dropped "um" or a tidied verb, because an exact match punished people who hesitate. It
   refuses a quote that drops a "not".
 - Our code asks about the first point with no proof. Each point gets one question, for everyone.
+  Since [decision 8](0008-one-certain-follow-up.md) what matters most always gets a follow-up.
 - The question still passes the checks for private, leading, double and repeated questions. If it
   fails one, we try the next point with no proof.
 - A private `lead_review` event keeps which point had proof, and where the words are. It is a place

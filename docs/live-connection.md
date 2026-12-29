@@ -20,7 +20,7 @@ Connect to `/live`. Every message is JSON.
 
 Event numbers can skip: some events are only for the employer.
 
-The kinds are `question`, `answer`, `time_up`, `passed` and `finished`. To show the time left, compare the question's `at` with the server's `now`, not with the clock on the candidate's device. If `ready` names a `turn`, its `left` seconds are right for that question, because they include time given back after a lost connection.
+A follow-up after "I don't know" also has `"easier": true`. The kinds are `question`, `answer`, `time_up`, `passed` and `finished`. To show the time left, compare the question's `at` with the server's `now`, not with the clock on the candidate's device. If `ready` names a `turn`, its `left` seconds are right for that question, because they include time given back after a lost connection.
 
 **3. The browser starts** when the candidate is ready and has agreed. Sending it again is harmless.
 

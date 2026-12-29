@@ -7,7 +7,7 @@ from typing import Any, NamedTuple, Protocol
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pevok.core.text import visible
 from pevok.interviews.conductor import PlanQuestion
@@ -50,16 +50,30 @@ Give every point one entry, in order:
 - "words": the shortest exact part of one "said" that gives a concrete fact for that point. A
   concrete fact is something they saw, did, found, said or measured. A promise, praise of
   themselves, a feeling, or a result with no detail is not a fact: then "words" is "".
-- "ask": always one short, friendly question that lets them tell you about that point, in the
-  language of the answer. Never leave it empty. Never mention these points, their English, or
-  private things such as health, family, age or religion.
-If they say "nothing" or "I don't know", every "words" is "" and you still write every "ask".
+- "ask": always one short, friendly question about that point, in the language of the answer.
+  Never leave it empty. It starts with a word like how, what or why, so nobody can answer with yes
+  or no. If "words" is "", it lets them tell you about the point. If not, it names one thing they
+  said and goes one step deeper: how they knew, why they chose it, or what they saw. Never ask for
+  what they already said.
+  Never mention these points, their English, or private things such as health, family, age or
+  religion.
+After the points, once for the whole reply:
+- "deeper": the number of the point where their words leave most to explain, such as a result
+  without how they knew it.
+- "stuck": true only if they say they have no answer, such as "nothing" or "I don't know". It is
+  false if they ask what the question means: then every "ask" says it in simpler words.
+  If it is true, every "words" is "" and every "ask" is an easier question about the subject of
+  "asked", still in the language of the answer. For something they never did: what they would do
+  first. For a wish or an opinion: what they enjoy, or find hard. For something to explain: where
+  they have met it. Never ask why they do not know.
 Judge only facts. Grammar, "um", short sentences and simple words change nothing. One fact may
 cover two points. Do not want more detail than the point needs. A fact of two or three words is
 enough: "one was late" says what they found.
 Example: points 1 "why it broke", 2 "what they told the team".
 said "Um, cable was loose. I fix it." gives
-{"points":[{"n":1,"words":"cable was loose","ask":"What made it break?"},{"n":2,"words":"","ask":"What did you tell your team?"}]}
+{"points":[{"n":1,"words":"cable was loose","ask":"How did you see that the cable was loose?"},{"n":2,"words":"","ask":"What did you tell your team?"}],"deeper":2,"stuck":false}
+asked "Tell me about a cake you baked.", said "I never did that." gives
+{"points":[{"n":1,"words":"","ask":"If you baked one tomorrow, how would you start?"},{"n":2,"words":"","ask":"How would you know it was ready?"}],"deeper":1,"stuck":true}
 Reply with only that JSON."""  # noqa: E501
 """Checked with a real model by `scripts/compare_harness.py`. Run it again after changing a word."""
 
@@ -70,12 +84,24 @@ class Covered(BaseModel):
     words: str = Field(default="", repr=False)
     ask: str = Field(default="", repr=False)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_what_belongs_outside(cls, given: Any) -> Any:
+        """Small models repeat the fields for the whole reply inside a point."""
+        if isinstance(given, dict):
+            return {k: v for k, v in given.items() if k not in ("deeper", "stuck")}
+        return given
+
 
 class LeadDecision(BaseModel):
-    """What the lead found for each point. It has no field for a decision, on purpose."""
+    """What the lead found. It has no field for a decision, on purpose."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
     points: list[Covered]
+    deeper: int = 0
+    """The point whose words leave most to explain."""
+    stuck: bool = False
+    """They say they have no answer at all."""
 
 
 class Exchange(NamedTuple):

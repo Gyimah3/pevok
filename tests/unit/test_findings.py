@@ -105,3 +105,29 @@ def test_only_the_chosen_things_are_important() -> None:
 def test_an_older_interview_without_a_choice_still_has_a_short_list() -> None:
     old = plan(*({"looking_for": "one\ntwo"} for _ in range(20)), seconds=3000)
     assert sum(f.important for f in findings(old, [], set())) == 5
+
+
+def test_a_related_answer_is_shown_but_never_as_proof() -> None:
+    first = [asked(1, "q1", "Question 1?"), answer(1, "q1", "I don't know.")]
+    kind, data = asked(2, "q1", "What would you check first?", True)
+    related = [(kind, {**data, "easier": True}), answer(2, "q1", "The logs.")]
+    cause, check = of(*first, read(1, 1), *related, read(2))
+    assert (cause.state, cause.words, cause.related) == ("not_enough", "The logs.", True)
+    assert (check.state, check.words, check.related) == ("not_enough", "I don't know.", False)
+
+
+def test_a_prepared_question_counts_as_asked() -> None:
+    asked_it = ("prepared_asked", {"turn": 1, "asked": 2})
+    check = of(*FIRST, asked_it, *AGAIN, read(2, None, CAUSE), follow_ups=2)[1]
+    assert (check.state, check.words) == ("not_enough", "I don't know.")
+
+
+def test_what_they_said_when_we_asked_more_stands_beside_the_evidence() -> None:
+    kind, data = read(1, 1, CAUSE)
+    deeper = (kind, {**data, "why": "deeper"})
+    asked_more = [asked(2, "q1", "How did you know?", True), answer(2, "q1", "I guessed.")]
+    cause = of(*FIRST, deeper, *asked_more, read(2))[0]
+    assert (cause.state, cause.words, cause.then) == ("evidence", "index was missing", "I guessed.")
+    # Skipped, or proof that comes from that very answer: nothing to add.
+    assert of(*FIRST, deeper, asked_more[0], read(2))[0].then == ""
+    assert of(*FIRST, deeper, *asked_more, read(2, None, (1, 5, 0, 9)))[0].then == ""

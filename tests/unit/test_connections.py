@@ -348,7 +348,7 @@ async def test_one_lead_reply_is_data_only(provider: str, company: Server, extra
         assert await call == LeadDecision.model_validate(result)
     assert len(company.asked) == meter.requests == 1
     assert meter.tokens_in + meter.tokens_out == 220
-    assert "400" in company.asked[0].body
+    assert "450" in company.asked[0].body
 
 
 @pytest.mark.parametrize(("level", "real"), [(0, False), (1, True), (2, True)])

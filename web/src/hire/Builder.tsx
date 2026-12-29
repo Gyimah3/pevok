@@ -17,7 +17,7 @@ import {
 import { DeleteDraft, gapText, Invite } from "./Invite";
 import { Choices, Do, go, None, Page, Problem, Section, useRun } from "./parts";
 import { Assistant } from "./Assistant";
-import { follow, MostImportant } from "./Important";
+import { follow, keep, MostImportant, withReady, type Ready } from "./Important";
 import { KINDS } from "./ready";
 import { Points } from "./Points";
 import { Saver, type SaveStatus } from "./saver";
@@ -105,7 +105,10 @@ function Editor({
   }
   const { questions } = draft;
   const edit = (index: number, changes: Partial<DraftQuestion>) => {
-    const [before, after] = [questions[index]!, { ...questions[index]!, ...changes }];
+    const [before, after] = [
+      questions[index]!,
+      keep(questions[index]!, { ...questions[index]!, ...changes }),
+    ];
     change({
       questions: questions.with(index, after),
       ...(draft.important ? { important: follow(draft.important, before, after) } : {}),
@@ -320,8 +323,8 @@ function Editor({
                 </div>
                 {draft.follow_ups > 0 && !ai && (
                   <p className="s">
-                    No AI is set up, so candidates get your questions without follow-ups. Choose one
-                    in Company Settings.
+                    No AI is set up, so the only follow-ups are the ones you keep ready. Choose an
+                    AI in Company Settings.
                   </p>
                 )}
                 <div className="fld">
@@ -416,6 +419,17 @@ function Editor({
               onChoose={(important) => {
                 change({ important });
                 say("Saved. Results show these first");
+              }}
+              followUps={draft.follow_ups > 0}
+              write={async (model) => {
+                if (!(await saver.flush())) throw Error();
+                const version = saver.revision();
+                const path = `/templates/${first.id}/deeper`;
+                return (await api.post<{ questions: Ready }>(path, { version, model })).questions;
+              }}
+              onReady={(ready) => {
+                change({ questions: withReady(questions, ready) });
+                say("Follow-ups saved");
               }}
             />
             <section className="card pad">

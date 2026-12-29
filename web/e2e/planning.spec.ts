@@ -86,8 +86,31 @@ test("a plan stays private until reviewed, survives a reload and allows a single
   await nothingOverlaps(page);
   await press("Close");
   await noSidewaysScroll(page);
+  const ready = "What made you sure of that?";
+  await page.route("**/templates/*/deeper", async (route) => {
+    const made = route.request().url().replace("/deeper", "");
+    const reply = await page.request.get(made, { headers: { "X-Pevok": "1" } });
+    const { draft } = await reply.json();
+    const id = draft.questions[0].id;
+    return route.fulfill({ json: { questions: { [id]: { "What they check first": ready } } } });
+  });
   await press("Approve Plan");
   await expect(page.getByText("Ready to invite")).toBeVisible();
+  // One was written. The employer writes the next one, and both stay.
+  await press("Follow-Ups");
+  await expect(modal.getByLabel("What they check first").first()).toHaveValue(ready);
+  await expect(modal.getByRole("button", { name: "Write with AI" })).toBeVisible();
+  await modal.getByLabel("What they check first").nth(1).fill("Why did you start there?");
+  await nothingOverlaps(page);
+  await modal.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved automatically")).toBeVisible();
+  await page.reload();
+  await press("Follow-Ups");
+  const kept = modal.getByLabel("What they check first");
+  await expect(kept.first()).toHaveValue(ready);
+  await expect(kept.nth(1)).toHaveValue("Why did you start there?");
+  await press("Close");
+  await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.getByText("Which records would you check?")).toBeVisible();
   expect(calls).toBe(4);
 });

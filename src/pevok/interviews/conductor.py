@@ -41,6 +41,9 @@ class PlanQuestion(BaseModel):
     max_follow_ups: int = Field(default=1, ge=0, le=3)
     follow_up_about: str = Field(default="", max_length=2_000)
     """What the employer wants a follow-up to ask about, if anything special."""
+    deeper: dict[str, str] = Field(default={}, max_length=20)
+    """For each point, a question ready for when the AI has none. The candidate never sees these
+    before they are asked."""
 
 
 class Plan(BaseModel):
@@ -113,6 +116,8 @@ class Ask:
     text: str
     follow_up: bool
     seconds: float
+    easier: bool = False
+    """After "I don't know": a related question, and leaving it is fine."""
 
 
 @dataclass(frozen=True)
@@ -162,11 +167,14 @@ def may_follow_up(plan: Plan, p: Progress) -> bool:
     )
 
 
-def move_on(plan: Plan, p: Progress, now: datetime, follow_up: str | None) -> Step:
+def move_on(
+    plan: Plan, p: Progress, now: datetime, follow_up: str | None, easier: bool = False
+) -> Step:
     if follow_up is None or not may_follow_up(plan, p):
         return _next_question(plan, p, now)
     p = p.model_copy(update={"follow_ups": p.follow_ups + 1})
-    return _ask(p, now, plan.questions[p.question].id, follow_up, True, plan.follow_up_seconds)
+    question_id = plan.questions[p.question].id
+    return _ask(p, now, question_id, follow_up, True, plan.follow_up_seconds, easier)
 
 
 def time_up(plan: Plan, p: Progress, turn: int, now: datetime, last_seen: datetime | None) -> Step:
@@ -246,9 +254,15 @@ def _next_question(plan: Plan, p: Progress, now: datetime) -> Step:
 
 
 def _ask(
-    p: Progress, now: datetime, question_id: str, text: str, follow_up: bool, seconds: float
+    p: Progress,
+    now: datetime,
+    question_id: str,
+    text: str,
+    follow_up: bool,
+    seconds: float,
+    easier: bool = False,
 ) -> Step:
     p = p.model_copy(
         update={"status": "asking", "turn": p.turn + 1, "allowed": seconds, "asked_at": now}
     )
-    return p, [Ask(p.turn, p.question + 1, question_id, text, follow_up, seconds)]
+    return p, [Ask(p.turn, p.question + 1, question_id, text, follow_up, seconds, easier)]

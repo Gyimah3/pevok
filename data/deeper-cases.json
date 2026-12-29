@@ -1,0 +1,426 @@
+[
+  {
+    "set": "tuned",
+    "id": "slow-page",
+    "asked": "Tell me about a slow page or service you made faster.",
+    "looking_for": [
+      "How they found the cause",
+      "What they changed",
+      "How they checked that it worked"
+    ],
+    "said": "The orders page took nine seconds. I profiled the queries and saw one lookup ran again for every row. I loaded them together and added an index. It felt much better after that.",
+    "dig_at": [
+      3
+    ]
+  },
+  {
+    "set": "tuned",
+    "id": "disagreed",
+    "asked": "Describe a technical decision your team disagreed on.",
+    "looking_for": [
+      "What the choices were",
+      "How they decided"
+    ],
+    "said": "We argued about splitting the service in two. In the end we kept it as one.",
+    "dig_at": [
+      2
+    ]
+  },
+  {
+    "set": "tuned",
+    "id": "release",
+    "asked": "Tell me about a time a release broke something for customers.",
+    "looking_for": [
+      "What they did first",
+      "How they told people",
+      "What they changed afterwards"
+    ],
+    "said": "I rolled it back within ten minutes so people could pay. I wrote to the shops with failed payments. Now we are more careful.",
+    "dig_at": [
+      3
+    ]
+  },
+  {
+    "set": "tuned",
+    "id": "ai-code",
+    "asked": "Tell me about code you wrote with help from AI.",
+    "looking_for": [
+      "What they asked the AI to do",
+      "How they checked its work"
+    ],
+    "said": "I asked it for tests for a date parser. I looked over it and it seemed right.",
+    "dig_at": [
+      2
+    ]
+  },
+  {
+    "set": "tuned",
+    "id": "good-all",
+    "asked": "How did you make a report faster?",
+    "looking_for": [
+      "What was slow",
+      "How they checked it was faster"
+    ],
+    "said": "Reading the big table took forty seconds. I timed it five times before and after, and it went down to two seconds.",
+    "dig_at": [
+      1,
+      2
+    ]
+  },
+  {
+    "set": "tuned",
+    "id": "hesitant",
+    "asked": "Tell me about a bug you fixed.",
+    "looking_for": [
+      "How they found the cause",
+      "What they did"
+    ],
+    "said": "Um, app crash every night. I read log, see memory full. Er, I close the old files, then no crash one month.",
+    "dig_at": [
+      1,
+      2
+    ]
+  },
+  {
+    "set": "tuned",
+    "id": "dont-know",
+    "asked": "Tell me about a time you tuned a database.",
+    "looking_for": [
+      "What was slow",
+      "What they tried"
+    ],
+    "said": "I don't know, I have never done that.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "no-idea",
+    "asked": "Tell me about a security problem you found.",
+    "looking_for": [
+      "How they noticed it",
+      "Who they told"
+    ],
+    "said": "Honestly nothing comes to mind.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "part-unsure",
+    "asked": "Tell me about an outage.",
+    "looking_for": [
+      "What broke",
+      "Why it happened"
+    ],
+    "said": "The login service stopped for an hour. I don't know why, another team looked into it."
+  },
+  {
+    "set": "tuned",
+    "id": "plain",
+    "asked": "Tell me about a time you helped a customer.",
+    "looking_for": [
+      "What the problem was",
+      "What they did"
+    ],
+    "said": "I helped a lot of customers and they were always happy."
+  },
+  {
+    "set": "unseen",
+    "id": "migration",
+    "asked": "Tell me about moving data to a new system.",
+    "looking_for": [
+      "What could go wrong",
+      "How they checked the data was complete"
+    ],
+    "said": "The biggest worry was orders going missing during the switch. I moved them on a Sunday night. Everything looked fine on Monday.",
+    "dig_at": [
+      2
+    ]
+  },
+  {
+    "set": "unseen",
+    "id": "tool-choice",
+    "asked": "Tell me about a tool you picked for your team.",
+    "looking_for": [
+      "What the options were",
+      "Why they chose it",
+      "What happened after"
+    ],
+    "said": "We looked at Redis and Kafka. I went with Redis because one person could run it and we only had a few thousand messages a day. It went well.",
+    "dig_at": [
+      3
+    ]
+  },
+  {
+    "set": "unseen",
+    "id": "mentor",
+    "asked": "How did you help a newer teammate?",
+    "looking_for": [
+      "What the teammate needed",
+      "What changed for them"
+    ],
+    "said": "She did not know how to read stack traces. We did pair debugging twice a week. She improved a lot.",
+    "dig_at": [
+      2
+    ]
+  },
+  {
+    "set": "unseen",
+    "id": "simple",
+    "asked": "Tell me about a test you wrote.",
+    "looking_for": [
+      "What it protects",
+      "How they know it works"
+    ],
+    "said": "Test for the payment. If card is declined, order must not be made. I break the code and test go red.",
+    "dig_at": [
+      1,
+      2
+    ]
+  },
+  {
+    "set": "unseen",
+    "id": "spanish",
+    "asked": "Cuéntame de un error que arreglaste.",
+    "looking_for": [
+      "Cómo encontró la causa",
+      "Cómo comprobó el arreglo"
+    ],
+    "said": "Miré los registros y vi que el servicio se quedaba sin memoria. Lo arreglé y ya funcionaba mejor.",
+    "dig_at": [
+      2
+    ]
+  },
+  {
+    "set": "unseen",
+    "id": "es-no-se",
+    "asked": "Cuéntame de una migración.",
+    "looking_for": [
+      "Qué movió",
+      "Qué salió mal"
+    ],
+    "said": "No lo sé, nunca he hecho una.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "new-grad",
+    "asked": "Tell me about working with a difficult deadline.",
+    "looking_for": [
+      "What they dropped",
+      "How they told people"
+    ],
+    "said": "I haven't had a job yet so I'm not sure what to say.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "nobody-knew",
+    "asked": "Tell me about a bug that was hard to find.",
+    "looking_for": [
+      "How they searched",
+      "What it was"
+    ],
+    "said": "Nobody knew why the totals were wrong. I compared two exports line by line and found a rounding rule used twice.",
+    "dig_at": [
+      1,
+      2
+    ]
+  },
+  {
+    "set": "unseen",
+    "id": "what-do-you-mean",
+    "asked": "Tell me about a trade-off you made.",
+    "looking_for": [
+      "What they gave up",
+      "Why it was worth it"
+    ],
+    "said": "Sorry, I don't understand the question. What do you mean by trade-off?"
+  },
+  {
+    "set": "unseen",
+    "id": "french",
+    "asked": "Parlez-moi d'une panne que vous avez réglée.",
+    "looking_for": [
+      "Comment ils ont trouvé la cause",
+      "Comment ils ont vérifié"
+    ],
+    "said": "Aucune idée, je n'ai jamais fait ça.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-1",
+    "asked": "What would you like to learn next?",
+    "looking_for": [
+      "One clear thing",
+      "Why it matters to their work"
+    ],
+    "said": "I don't know.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-2",
+    "asked": "Why do you want to work here?",
+    "looking_for": [
+      "What draws them to the job",
+      "What they know about the company"
+    ],
+    "said": "I'm not sure, to be honest.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-3",
+    "asked": "How do you decide what to work on first?",
+    "looking_for": [
+      "How they choose",
+      "What they do when two things are urgent"
+    ],
+    "said": "No idea.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-4",
+    "asked": "What is an index in a database for?",
+    "looking_for": [
+      "What it speeds up",
+      "What it costs"
+    ],
+    "said": "I don't know.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-5",
+    "asked": "Tell me about a time you calmed an angry customer.",
+    "looking_for": [
+      "What they did first",
+      "How it ended"
+    ],
+    "said": "That never happened to me.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-6",
+    "asked": "How would you store passwords safely?",
+    "looking_for": [
+      "That they are hashed",
+      "Why plain text is dangerous"
+    ],
+    "said": "I have no idea, sorry.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-7",
+    "asked": "What makes a good teammate?",
+    "looking_for": [
+      "A concrete habit",
+      "An example from their work"
+    ],
+    "said": "Nothing comes to mind.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-8",
+    "asked": "Cuéntame de un informe que hiciste más rápido.",
+    "looking_for": [
+      "Qué era lento",
+      "Cómo lo comprobó"
+    ],
+    "said": "No lo sé, nunca lo hice.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-9",
+    "asked": "Pourquoi voulez-vous changer de travail ?",
+    "looking_for": [
+      "Ce qu'ils cherchent",
+      "Ce qui compte pour eux"
+    ],
+    "said": "Je ne sais pas.",
+    "does_not_know": true
+  },
+  {
+    "set": "tuned",
+    "id": "stuck-10",
+    "asked": "Tell me about code you wrote with help from AI.",
+    "looking_for": [
+      "What they asked the AI to do",
+      "How they checked its work"
+    ],
+    "said": "I never used AI for code.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "stuck-1",
+    "asked": "What kind of work do you enjoy most?",
+    "looking_for": [
+      "One kind of work",
+      "An example of it"
+    ],
+    "said": "I don't really know.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "stuck-2",
+    "asked": "How would you find out why a server is slow?",
+    "looking_for": [
+      "Where they look first",
+      "What they measure"
+    ],
+    "said": "No idea, sorry.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "stuck-3",
+    "asked": "Tell me about a time you taught someone something.",
+    "looking_for": [
+      "What they taught",
+      "How they knew it was understood"
+    ],
+    "said": "I can't think of any.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "stuck-4",
+    "asked": "What is a memory leak?",
+    "looking_for": [
+      "That memory is never given back",
+      "How to notice one"
+    ],
+    "said": "I don't know.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "stuck-5",
+    "asked": "Was würdest du an deinem letzten Projekt ändern?",
+    "looking_for": [
+      "Was sie ändern",
+      "Warum"
+    ],
+    "said": "Keine Ahnung.",
+    "does_not_know": true
+  },
+  {
+    "set": "unseen",
+    "id": "stuck-6",
+    "asked": "Tell me about a deadline you missed.",
+    "looking_for": [
+      "Why it was missed",
+      "Who they told"
+    ],
+    "said": "I have never missed one, so nothing to say.",
+    "does_not_know": true
+  }
+]
